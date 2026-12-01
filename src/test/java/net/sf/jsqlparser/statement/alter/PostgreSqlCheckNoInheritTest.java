@@ -40,6 +40,58 @@ class PostgreSqlCheckNoInheritTest {
         roundTrip(statement);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ALTER TABLE t ADD CONSTRAINT ck CHECK (id > 0) NO INHERIT",
+            "ALTER TABLE t ADD CHECK (id > 0) NO INHERIT NOT VALID",
+            "ALTER TABLE t ADD CONSTRAINT ck CHECK (id > 0) NO INHERIT NOT ENFORCED",
+            "ALTER TABLE t ADD COLUMN extra INT CHECK (extra > 0) NO INHERIT",
+            "CREATE TABLE t (id INT, CONSTRAINT ck CHECK (id > 0) NO INHERIT)",
+            "CREATE TABLE t (id INT CHECK (id > 0) NO INHERIT)",
+            "CREATE TABLE t (id INT CONSTRAINT ck CHECK (id > 0) NO INHERIT)",
+            "CREATE TABLE t (id INT CHECK (id > 0) NO INHERIT NOT ENFORCED)"})
+    void readsNoInheritWithoutADialect(String sql) throws JSQLParserException {
+        Statement statement = CCJSqlParserUtil.parse(sql);
+        assertEquals(sql, statement.toString());
+        assertEquals(parse(sql).toString(), statement.toString());
+        roundTrip(statement);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ALTER TABLE t ADD CONSTRAINT ck CHECK (id > 0) NOT ENFORCED NO INHERIT",
+            "CREATE TABLE t (id INT, CONSTRAINT ck CHECK (id > 0) NOT ENFORCED NO INHERIT)"})
+    void ordersNoInheritOfTableConstraintsLikeThePostgreSqlDialect(String sql)
+            throws JSQLParserException {
+        Statement statement = CCJSqlParserUtil.parse(sql);
+        assertEquals(sql.replace("NOT ENFORCED NO INHERIT", "NO INHERIT NOT ENFORCED"),
+                statement.toString());
+        assertEquals(parse(sql).toString(), statement.toString());
+        roundTrip(statement);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "CREATE TABLE t (id INT CHECK (id > 0) NOT ENFORCED NO INHERIT)",
+            "CREATE TABLE t (id INT CHECK (id > 0) NO INHERIT NO INHERIT)"})
+    void rejectsWhatPostgreSqlRejectsWithAndWithoutTheDialect(String sql) {
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(sql));
+        assertThrows(JSQLParserException.class, () -> parse(sql));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ALTER TABLE t ADD CONSTRAINT ck CHECK (id > 0) NO INHERIT",
+            "CREATE TABLE t (id INT, CONSTRAINT ck CHECK (id > 0) NO INHERIT)",
+            "CREATE TABLE t (id INT CHECK (id > 0) NO INHERIT)"})
+    void otherDialectsStillRejectNoInherit(String sql) {
+        for (Dialect dialect : new Dialect[] {Dialect.MYSQL, Dialect.ORACLE}) {
+            assertThrows(JSQLParserException.class,
+                    () -> CCJSqlParserUtil.parse(sql, p -> p.withDialect(dialect)),
+                    dialect + ": " + sql);
+        }
+    }
+
     @Test
     void exposesIndependentInheritanceAndValidationFlags() throws JSQLParserException {
         Alter alter = (Alter) parse(

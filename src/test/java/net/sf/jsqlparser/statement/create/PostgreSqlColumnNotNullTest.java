@@ -51,6 +51,34 @@ class PostgreSqlColumnNotNullTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"NOT NULL NO INHERIT", "CONSTRAINT nn NOT NULL",
+            "CONSTRAINT nn NOT NULL NO INHERIT", "CONSTRAINT \"Named NN\" NOT NULL NO INHERIT"})
+    void readsTheSameConstraintWithoutADialect(String clause) throws JSQLParserException {
+        for (String sql : List.of("CREATE TABLE t (id INT " + clause + " DEFAULT 7)",
+                "ALTER TABLE t ADD COLUMN id INT " + clause + " DEFAULT 7")) {
+            Statement statement = CCJSqlParserUtil.parse(sql);
+            assertEquals(sql, statement.toString());
+            assertEquals(parse(sql).toString(), statement.toString());
+            NotNullConstraint constraint = assertInstanceOf(NotNullConstraint.class,
+                    column(statement).getColumnOptions().get(0).getConstraint());
+            assertTrue(constraint.isColumnConstraint());
+            assertEquals(clause.endsWith("NO INHERIT"), constraint.isNoInherit());
+            assertEquals(clause.startsWith("CONSTRAINT"), constraint.getName() != null);
+        }
+    }
+
+    @Test
+    void otherDialectsKeepTheirReading() throws JSQLParserException {
+        for (Dialect dialect : new Dialect[] {Dialect.MYSQL, Dialect.ORACLE}) {
+            assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(
+                    "CREATE TABLE t (id INT NOT NULL NO INHERIT)", p -> p.withDialect(dialect)));
+            ColumnDefinition column = column(CCJSqlParserUtil.parse(
+                    "CREATE TABLE t (id INT CONSTRAINT nn NOT NULL)", p -> p.withDialect(dialect)));
+            assertNull(column.getColumnOptions().get(0).getConstraint(), dialect.name());
+        }
+    }
+
     @Test
     void retainsPlainNullabilityAndUsesTheExistingTableModel() throws JSQLParserException {
         ColumnOption option =
