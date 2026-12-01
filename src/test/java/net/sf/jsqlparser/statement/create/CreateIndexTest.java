@@ -186,20 +186,18 @@ public class CreateIndexTest {
     @Test
     public void testCreateIndexKeyPartWithPrefixLengthAndDirectionIssue2490()
             throws JSQLParserException {
-        // MySQL writes the prefix length without a space, JSqlParser deparses it with one.
+        // The prefix length is structured and deparsed without a space, as MySQL writes it.
         String statement = "CREATE INDEX i03 ON t (c1(20) DESC)";
         CreateIndex createIndex = (CreateIndex) parserManager.parse(new StringReader(statement));
 
-        List<String> params = createIndex.getIndex().getColumns().get(0).getParams();
-        assertEquals(2, params.size());
-        assertEquals("(20)", params.get(0));
-        assertEquals("DESC", params.get(1));
-        assertEquals(KeyElement.SortOrder.DESC,
-                createIndex.getIndex().getColumns().get(0).getSortOrder());
+        KeyElement key = createIndex.getIndex().getColumns().get(0);
+        assertEquals(20, key.getPrefixLength());
+        assertEquals(List.of("DESC"), key.getParams());
+        assertEquals(KeyElement.SortOrder.DESC, key.getSortOrder());
 
-        assertSqlCanBeParsedAndDeparsed("CREATE INDEX i03 ON t (c1 (20) DESC)");
-        assertSqlCanBeParsedAndDeparsed("CREATE INDEX i04 ON t (c1 (20) ASC, c2 (10) DESC)");
-        assertSqlCanBeParsedAndDeparsed("CREATE UNIQUE INDEX i25 ON t (c1 (10) DESC)");
+        assertSqlCanBeParsedAndDeparsed("CREATE INDEX i03 ON t (c1(20) DESC)");
+        assertSqlCanBeParsedAndDeparsed("CREATE INDEX i04 ON t (c1(20) ASC, c2(10) DESC)");
+        assertSqlCanBeParsedAndDeparsed("CREATE UNIQUE INDEX i25 ON t (c1(10) DESC)");
     }
 
     @Test
