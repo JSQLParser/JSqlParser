@@ -2140,8 +2140,9 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             case K_UNION: case K_EXCEPT: case K_INTERSECT: case K_MINUS:
 
             // TABLE and COLUMN are always followed by the object name, as in
-            // CREATE TABLE value (...) or ADD COLUMN offset INT
-            case K_TABLE: case K_COLUMN:
+            // CREATE TABLE value (...) or ADD COLUMN offset INT, and so is the CHANGE of
+            // ALTER TABLE t CHANGE value v INT
+            case K_TABLE: case K_COLUMN: case K_CHANGE:
 
             // DDL / utility keywords (never identifiers)
             case K_FOREIGN: case K_CONSTRAINT: case K_UNIQUE: case K_CHECK:
@@ -7138,40 +7139,6 @@ TOKEN:
             matchedToken.kind = charLiteralIndex;
         }
     }
-}
-
-/**
- * Parses identifiers including standard SQL identifiers, quoted identifiers, and specific keywords.
- *
- * This is used in cases where certain SQL keywords (like NAME, NEXT, VALUE, etc.) can appear
- * as identifiers (e.g., table names, column names) depending on the SQL dialect or context.
- *
- * Supported tokens:
- *  - <S_IDENTIFIER>: Standard unquoted SQL identifier
- *  - <S_QUOTED_IDENTIFIER>: Quoted identifier (e.g., `identifier` or "identifier")
- *  - <K_NAME>, <K_NEXT>, <K_VALUE>, <K_PUBLIC>, <K_STRING>, <K_DATA>, <K_TYPE>: Specific keywords treated as identifiers
- *
- * @return Token representing the identifier or keyword used as identifier
- */
-Token KeywordOrIdentifier():
-{
-    Token tk;
-}
-{
-    (
-        tk = <S_IDENTIFIER>
-      | tk = <S_QUOTED_IDENTIFIER>
-      | tk = <K_NAME>
-      | tk = <K_NEXT>
-      | tk = <K_VALUE>
-      | tk = <K_PUBLIC>
-      | tk = <K_STRING>
-      | tk = <K_DATA>
-      | tk = <K_TYPE>
-      | tk = <K_VERSION>
-      | tk = <K_COMMENT>
-    )
-    { return tk; }
 }
 
 Statement Statement() #Statement:
@@ -22298,7 +22265,7 @@ CreateTrigger CreateTrigger(boolean orReplace):
 
 CreateSchema CreateSchema():
 {
-    Token tk = null;
+    String name;
     Statement element = null;
     CreateSchema schema = new CreateSchema();
     List<String> schemaPath = null;
@@ -22307,12 +22274,15 @@ CreateSchema CreateSchema():
 {
     <K_SCHEMA>
     [ LOOKAHEAD(2) <K_IF> <K_NOT> <K_EXISTS> { schema.setIfNotExists(true); } ]
-    [ LOOKAHEAD(1)
-        ( tk=<S_IDENTIFIER> | tk=<S_QUOTED_IDENTIFIER>) { schema.setSchemaName(tk.image); }
+    // The name is optional before AUTHORIZATION and before a MySQL database option. A plain
+    // identifier is always the name, as in CREATE SCHEMA charset.
+    [ LOOKAHEAD(1, { getToken(1).kind == S_IDENTIFIER || getToken(1).kind == S_QUOTED_IDENTIFIER
+            || getToken(1).kind != K_AUTHORIZATION && !isMySqlDatabaseOptionAhead() })
+        name=RelObjectName() { schema.setSchemaName(name); }
 
         (
-            "." { schema.setCatalogName(tk.image); }
-            ( tk=<S_IDENTIFIER> | tk=<S_QUOTED_IDENTIFIER>) { schema.setSchemaName(tk.image); }
+            "." { schema.setCatalogName(name); }
+            name=RelObjectName() { schema.setSchemaName(name); }
         )?
     ]
 
@@ -22322,7 +22292,7 @@ CreateSchema CreateSchema():
     )*
 
     [ <K_AUTHORIZATION>
-        (tk=<S_IDENTIFIER> | tk=<S_QUOTED_IDENTIFIER>) { schema.setAuthorization(tk.image); }
+        name=RelObjectName() { schema.setAuthorization(name); }
     ]
 
     [schemaPath=PathSpecification() { schema.setSchemaPath(schemaPath); }]
@@ -26549,6 +26519,7 @@ AlterExpression AlterExpressionDrop():
     List<String> columnNames = null;
     List<String> partitions = null;
     Index index = null;
+    String name;
 }
 {
     <K_DROP> { alterExp.setOperation(AlterOperation.DROP); }
@@ -26556,7 +26527,8 @@ AlterExpression AlterExpressionDrop():
         LOOKAHEAD({ isNamedConstraintDropAhead() })
         MySqlDropNamedConstraint(alterExp)
         |
-        (
+        // PARTITION, INDEX, KEY and PRIMARY are not reserved: alone, each one names the column to drop.
+        LOOKAHEAD(2) (
             <K_PARTITION> {
                 alterExp = new AlterExpressionPartition();
                 alterExp.setOperation(AlterOperation.DROP_PARTITION);
@@ -26576,22 +26548,10 @@ AlterExpression AlterExpressionDrop():
             ]
         )
         |
-        (
-            ( LOOKAHEAD(2) <K_COLUMN> { alterExp.hasColumn(true); } )?
-            [<K_IF> <K_EXISTS> { alterExp.setUsingIfExists(true); } ]
-            (tk=KeywordOrIdentifier() ) { alterExp.setColumnName(tk.image); }
-            [ "INVALIDATE" { alterExp.addParameters("INVALIDATE"); } ]
-            [
-                // Oracle CASCADE CONSTRAINTS remains a raw parameter
-                LOOKAHEAD(2) "CASCADE" "CONSTRAINTS" { alterExp.addParameters("CASCADE", "CONSTRAINTS"); }
-                | behavior=TypeAlterBehavior() { drop.setBehavior(behavior); }
-            ]
-        )
-        |
-        (
+        LOOKAHEAD(2) (
            ( tk=<K_INDEX> | tk=<K_KEY> )
-           ( tk2=<S_IDENTIFIER> | tk2=<S_QUOTED_IDENTIFIER> ) {
-               index = new Index().withType(tk.image).withName(tk2.image);
+           name=RelObjectName() {
+               index = new Index().withType(tk.image).withName(name);
                alterExp.setIndex(index);
            }
         )
@@ -26602,7 +26562,7 @@ AlterExpression AlterExpressionDrop():
            [ behavior=TypeAlterBehavior() { drop.setBehavior(behavior); } ]
         )
         |
-        (
+        LOOKAHEAD(2) (
            tk=<K_PRIMARY> tk2=<K_KEY> { alterExp.setOperation(AlterOperation.DROP_PRIMARY_KEY); }
            [ behavior=TypeAlterBehavior() { drop.setBehavior(behavior); } ]
         )
@@ -26614,9 +26574,21 @@ AlterExpression AlterExpressionDrop():
         )
         |
         (
-            <K_CONSTRAINT> [<K_IF> <K_EXISTS> { alterExp.setUsingIfExists(true); } ]
-            ( tk=<S_IDENTIFIER> | tk=<S_QUOTED_IDENTIFIER>) { alterExp.setConstraintName(tk.image); }
+            <K_CONSTRAINT> [ LOOKAHEAD(2) <K_IF> <K_EXISTS> { alterExp.setUsingIfExists(true); } ]
+            name=RelObjectName() { alterExp.setConstraintName(name); }
             [ behavior=TypeAlterBehavior() { drop.setBehavior(behavior); } ]
+        )
+        |
+        (
+            ( LOOKAHEAD(2) <K_COLUMN> { alterExp.hasColumn(true); } )?
+            [ LOOKAHEAD(2) <K_IF> <K_EXISTS> { alterExp.setUsingIfExists(true); } ]
+            name=RelObjectName() { alterExp.setColumnName(name); }
+            [ "INVALIDATE" { alterExp.addParameters("INVALIDATE"); } ]
+            [
+                // Oracle CASCADE CONSTRAINTS remains a raw parameter
+                LOOKAHEAD(2) "CASCADE" "CONSTRAINTS" { alterExp.addParameters("CASCADE", "CONSTRAINTS"); }
+                | behavior=TypeAlterBehavior() { drop.setBehavior(behavior); }
+            ]
         )
     )
     { return alterExp; }
@@ -26962,14 +26934,17 @@ AlterExpression AlterExpressionRenameOp():
 {
     AlterExpression alterExp = new AlterExpressionRename();
     Token tk;
-    Token tk2;
+    String name;
+    String newName;
     Index index;
     Table newTable;
 }
 {
     <K_RENAME>
     (
-        LOOKAHEAD(2) (
+        // INDEX, KEY and CONSTRAINT start the target only when a name and TO follow,
+        // so RENAME key TO k2 still renames a column named key.
+        LOOKAHEAD(3) (
             (
                 <K_INDEX> { alterExp.setOperation(AlterOperation.RENAME_INDEX); }
                 | <K_KEY> { alterExp.setOperation(AlterOperation.RENAME_KEY); }
@@ -26977,19 +26952,19 @@ AlterExpression AlterExpressionRenameOp():
             |
             <K_CONSTRAINT> { alterExp.setOperation(AlterOperation.RENAME_CONSTRAINT); }
         )
-        (tk=<S_IDENTIFIER> | tk=<S_QUOTED_IDENTIFIER>) {
+        name=RelObjectName() {
             if (alterExp.getOperation() == AlterOperation.RENAME_CONSTRAINT) {
-                alterExp.setConstraintName(tk.image);
+                alterExp.setConstraintName(name);
             } else {
-                alterExp.setOldIndex(new Index().withName(tk.image));
+                alterExp.setOldIndex(new Index().withName(name));
             }
         }
         <K_TO>
-        (tk2=<S_IDENTIFIER> | tk2=<S_QUOTED_IDENTIFIER>) {
+        newName=RelObjectName() {
             if (alterExp.getOperation() == AlterOperation.RENAME_CONSTRAINT) {
-                alterExp.setNewConstraintName(tk2.image);
+                alterExp.setNewConstraintName(newName);
             } else {
-                index = new Index().withName(tk2.image);
+                index = new Index().withName(newName);
                 alterExp.setIndex(index);
             }
         }
@@ -27006,10 +26981,10 @@ AlterExpression AlterExpressionRenameOp():
         LOOKAHEAD(3)
         (
             { alterExp.setOperation(AlterOperation.RENAME); }
-            [ <K_COLUMN> { alterExp.hasColumn(true); } ]
-            (tk=KeywordOrIdentifier()) { alterExp.setColOldName(tk.image); }
+            [ LOOKAHEAD(2) <K_COLUMN> { alterExp.hasColumn(true); } ]
+            name=RelObjectName() { alterExp.setColOldName(name); }
             <K_TO>
-            (tk2=KeywordOrIdentifier()) { alterExp.setColumnName(tk2.image); }
+            newName=RelObjectName() { alterExp.setColumnName(newName); }
         )
         |
         (
@@ -27132,11 +27107,11 @@ AlterExpression AlterExpression():
       (
         { alterExp = new AlterExpression(); }
         <K_CHANGE> { alterExp.setOperation(AlterOperation.CHANGE); }
-        [ <K_COLUMN> { alterExp.hasColumn(true); alterExp.setOptionalSpecifier("COLUMN"); } ]
+        [ LOOKAHEAD(2) <K_COLUMN> { alterExp.hasColumn(true); alterExp.setOptionalSpecifier("COLUMN"); } ]
         (
           { AlterExpression.ColumnDataType alterExpressionColumnDataType; }
-          (tk=KeywordOrIdentifier())
-          alterExpressionColumnDataType = AlterExpressionColumnDataType() {  alterExp.withColumnOldName(tk.image).addColDataType(alterExpressionColumnDataType); }
+          sk3=RelObjectName()
+          alterExpressionColumnDataType = AlterExpressionColumnDataType() {  alterExp.withColumnOldName(sk3).addColDataType(alterExpressionColumnDataType); }
         )
       )
       |
