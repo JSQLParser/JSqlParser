@@ -9,6 +9,7 @@
  */
 package net.sf.jsqlparser.statement.select;
 
+import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -101,5 +102,29 @@ class NestedCommentTest {
     @Test
     void testOracleHintPreserved() {
         assertParses("SELECT /*+ FULL(t) */ * FROM t");
+    }
+
+    @Test
+    void testUnbalancedNestingClosesAtFirstDelimiter() {
+        // Dialects such as Snowflake do not nest, so the inner "/*" is comment text and
+        // the comment ends at the only closing delimiter.
+        assertParses("SELECT /* a /* b */ 1");
+    }
+
+    @Test
+    void testUnbalancedNestingAcrossLines() {
+        assertParses(
+                "SELECT * FROM t WHERE 1 = 1\n"
+                        + "/* commented out:\n"
+                        + "   AND x = /* default 42\n"
+                        + "   AND y = 0\n"
+                        + "*/\n"
+                        + "AND z = 2");
+    }
+
+    @Test
+    void testUnterminatedBlockCommentStillFails() {
+        assertThrows(JSQLParserException.class,
+                () -> CCJSqlParserUtil.parse("SELECT /* never closed"));
     }
 }

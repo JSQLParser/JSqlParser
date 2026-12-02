@@ -6187,19 +6187,27 @@ TOKEN_MGR_DECLS : {
      * Consumes the body of a block comment after the opening delimiter has been matched,
      * honouring nesting, up to and including the outermost closing delimiter. Then backs
      * up 2 characters so the MULTI_LINE_COMMENT rule matches the closing delimiter and
-     * terminates the MORE chain.
+     * terminates the MORE chain. If nesting runs past the end of the input and a closing
+     * delimiter was seen along the way, the comment is closed at the first one instead,
+     * which is how dialects that do not nest block comments read it.
      */
     void consumeBlockCommentBody() {
         int nesting = 1;
         char prev = 0;
+        int read = 0;
+        int firstCloseEnd = -1;
         try {
             while (nesting > 0) {
                 char c = input_stream.readChar();
+                read++;
                 if (prev == '/' && c == '*') {
                     nesting++;
                     prev = 0;
                 } else if (prev == '*' && c == '/') {
                     nesting--;
+                    if (firstCloseEnd < 0) {
+                        firstCloseEnd = read;
+                    }
                     prev = 0;
                 } else {
                     prev = c;
@@ -6207,8 +6215,14 @@ TOKEN_MGR_DECLS : {
             }
             input_stream.backup(2);
         } catch (java.io.IOException e) {
-            // Unterminated comment: leave the stream at EOF and let the token
-            // manager raise the lexical error from IN_BLOCK_COMMENT.
+            if (firstCloseEnd < 0) {
+                // Nothing closed the comment at all: leave the stream at EOF and let
+                // the token manager raise the lexical error from IN_BLOCK_COMMENT.
+                return;
+            }
+            // Nesting ran off the end of the input, so the inner "/*" was comment text,
+            // not a delimiter: close at the first "*/" as a non-nesting dialect would.
+            input_stream.backup(read - firstCloseEnd + 2);
         }
     }
 }
