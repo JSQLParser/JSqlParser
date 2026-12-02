@@ -504,6 +504,47 @@ public class TablesNamesFinder<Void>
         withItemsInScope = scope;
     }
 
+    /**
+     * The tables listed between DELETE and FROM (T-SQL {@code DELETE t FROM t JOIN u ...}, MySQL
+     * {@code DELETE t1, t2 FROM t1 JOIN t2 ...}) are the ones rows are deleted from. An entry
+     * naming the alias of a FROM item stands for that item, which is visited with the FROM clause.
+     */
+    private <S> void visitDeleteTargets(Delete delete, S context) {
+        if (delete.getTables() != null) {
+            for (Table target : delete.getTables()) {
+                if (!isAliasInDelete(delete, target.getFullyQualifiedName())) {
+                    visitTargetTable(target, context);
+                }
+            }
+        }
+    }
+
+    private static boolean isAliasInDelete(Delete delete, String name) {
+        boolean found = hasAlias(delete.getTable(), name) || hasAlias(delete.getJoins(), name)
+                || hasAlias(delete.getUsingJoins(), name);
+        if (!found && delete.getUsingFromItemList() != null) {
+            for (FromItem usingFromItem : delete.getUsingFromItemList()) {
+                found |= hasAlias(usingFromItem, name);
+            }
+        }
+        return found;
+    }
+
+    private static boolean hasAlias(List<Join> joins, String name) {
+        boolean found = false;
+        if (joins != null) {
+            for (Join join : joins) {
+                found |= hasAlias(join.getRightItem(), name);
+            }
+        }
+        return found;
+    }
+
+    private static boolean hasAlias(FromItem fromItem, String name) {
+        return fromItem != null && fromItem.getAlias() != null
+                && name.equalsIgnoreCase(fromItem.getAlias().getName());
+    }
+
     @Override
     public <S> Void visit(WithItem<?> withItem, S context) {
         if (withItem.getAlias() != null) {
@@ -1601,6 +1642,7 @@ public class TablesNamesFinder<Void>
     public <S> Void visit(Delete delete, S context) {
         visitWithItems(delete.getWithItemsList(), context);
         visitTargetTable(delete.getTable(), context);
+        visitDeleteTargets(delete, context);
 
         if (delete.getUsingFromItemList() != null) {
             for (FromItem usingFromItem : delete.getUsingFromItemList()) {
@@ -2401,6 +2443,7 @@ public class TablesNamesFinder<Void>
     @Override
     public <S> Void visit(Upsert upsert, S context) {
         visit(upsert.getTable(), context);
+        visitUpdateSets(upsert.getUpdateSets(), context);
         if (upsert.getExpressions() != null) {
             upsert.getExpressions().accept(this, context);
         }
