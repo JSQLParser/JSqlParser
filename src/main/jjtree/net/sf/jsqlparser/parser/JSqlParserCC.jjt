@@ -5370,6 +5370,15 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     }
 
     /**
+     * Whether PostgreSQL's NO INHERIT starts at the given token. Like PostgreSQL's table constraints,
+     * it is read with that dialect and without one, never with another dialect.
+     */
+    private boolean isPostgreSqlNoInheritAhead(int index) {
+        return isPostgreSqlTableConstraintDialect() && getToken(index).kind == K_NO
+                && "INHERIT".equalsIgnoreCase(getToken(index + 1).image);
+    }
+
+    /**
      * Whether IS [NOT] [NFC | NFD | NFKC | NFKD] NORMALIZED follows. The form names and NORMALIZED
      * are identifiers everywhere else.
      */
@@ -21085,8 +21094,8 @@ ColumnOption ColumnDefinitionOption(): {
         generated=GeneratedColumnDefinition() { option = ColumnOption.generated(generated); }
         |
         LOOKAHEAD([ <K_CONSTRAINT> RelObjectName() ] <K_NOT> <K_NULL>,
-                { Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
-                    && (getToken(1).kind == K_CONSTRAINT || getToken(3).kind == K_NO) })
+                { isPostgreSqlTableConstraintDialect() && getToken(1).kind == K_CONSTRAINT
+                    || isPostgreSqlNoInheritAhead(3) })
         constraint=PostgreSqlColumnNotNullConstraint() { option = ColumnOption.constraint(constraint); }
         |
         LOOKAHEAD(<K_NOT> <K_NULL>) <K_NOT> <K_NULL> { option = ColumnOption.nullability(false); }
@@ -22776,8 +22785,7 @@ void PostgreSqlConstraintAttributes(TableElement element):
 }
 {
     attributes=PostgreSqlConstraintAttributeList(constraint == null ? null : constraint.getConstraintAttributes())
-    ( LOOKAHEAD({ Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
-            && getToken(1).kind == K_NO && "INHERIT".equalsIgnoreCase(getToken(2).image) })
+    ( LOOKAHEAD({ isPostgreSqlNoInheritAhead(1) })
         <K_NO> TypeDdlKeyword("INHERIT") {
             requireDdlSyntax(constraint instanceof CheckConstraint && !((CheckConstraint) constraint).isNoInherit(),
                     "NO INHERIT requires a CHECK constraint and cannot be repeated");
@@ -24963,8 +24971,7 @@ CheckConstraint CheckConstraintSpec(String constraintName):
 }
 {
     <K_CHECK> "(" exp = Expression() ")"
-    [ LOOKAHEAD({ Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
-            && getToken(1).kind == K_NO && "INHERIT".equalsIgnoreCase(getToken(2).image) })
+    [ LOOKAHEAD({ isPostgreSqlNoInheritAhead(1) })
         <K_NO> TypeDdlKeyword("INHERIT") { noInherit = true; } ]
     [ LOOKAHEAD(2) enforced=ConstraintEnforcement() ]
     {
@@ -26499,6 +26506,11 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
             |
             (
                 checkCs = CheckConstraintSpec(sk3)
+                // A PostgreSQL table constraint also takes NO INHERIT after ENFORCED.
+                [ LOOKAHEAD({ isPostgreSqlNoInheritAhead(1) }) <K_NO> TypeDdlKeyword("INHERIT") {
+                    requireDdlSyntax(!checkCs.isNoInherit(), "NO INHERIT cannot be repeated");
+                    checkCs.setNoInherit(true);
+                } ]
                 { alterExp.setConstraint(checkCs); }
             )
             |
