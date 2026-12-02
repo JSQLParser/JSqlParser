@@ -54,6 +54,7 @@ import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.SampleClause;
 import net.sf.jsqlparser.statement.select.WithItem;
+import net.sf.jsqlparser.statement.truncate.Truncate;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -783,5 +784,80 @@ public class KeywordsTest {
         // With PostgreSQL, XOR names the column alias instead
         assertEquals("xor", ((PlainSelect) assertRoundTrip("SELECT a xor FROM t",
                 Dialect.POSTGRESQL)).getSelectItem(0).getAlias().getName());
+    }
+
+    // MySQL does not reserve OFFSET, ONLY and RETURNING, and ANY, SOME and VALUE are its index and
+    // referenced table names; PostgreSQL does not reserve SET, and takes BETWEEN, IF, GROUPING and
+    // VALUES as these names too.
+    public static Stream<Arguments> dialectNamePositions() {
+        Stream<Arguments> mySqlClauseWords = Stream.of("offset", "only", "returning")
+                .flatMap(word -> Stream.of("ALTER TABLE t ADD COLUMN c INT AFTER " + word,
+                        "ALTER TABLE t DROP " + word, "ALTER TABLE t ADD " + word + " INT",
+                        "ALTER TABLE t MODIFY " + word + " INT NOT NULL",
+                        "ALTER TABLE t ALTER " + word + " DROP DEFAULT",
+                        "ALTER TABLE t RENAME COLUMN c TO " + word,
+                        "ALTER TABLE t RENAME TO " + word,
+                        "ALTER TABLE t ADD INDEX " + word + " (a)",
+                        "ALTER TABLE t RENAME INDEX " + word + " TO ix",
+                        "CREATE INDEX " + word + " ON t (a)",
+                        "CREATE VIEW " + word + " AS SELECT 1"))
+                .map(sql -> Arguments.of(sql, Dialect.MYSQL));
+        Stream<Arguments> mySqlIndexWords = Stream.of("any", "some", "value")
+                .flatMap(word -> Stream.of("CREATE TABLE t (a INT, KEY " + word + " (a))",
+                        "ALTER TABLE t ADD UNIQUE INDEX " + word + " (a)",
+                        "ALTER TABLE t ADD FOREIGN KEY " + word + " (a) REFERENCES p (b)",
+                        "ALTER TABLE t ADD FOREIGN KEY (a) REFERENCES " + word + " (b)"))
+                .map(sql -> Arguments.of(sql, Dialect.MYSQL));
+        Stream<Arguments> postgreSqlWords = Stream.of("set", "between")
+                .flatMap(word -> Stream.of("ALTER TABLE t ADD " + word + " INT",
+                        "ALTER TABLE t ALTER " + word + " TYPE BIGINT",
+                        "ALTER TABLE t DROP " + word,
+                        "ALTER TABLE t RENAME COLUMN c TO " + word,
+                        "ALTER INDEX " + word + " RENAME TO ix",
+                        "CREATE INDEX " + word + " ON t (a)",
+                        "DROP INDEX " + word, "ALTER TABLE t SET SCHEMA " + word,
+                        "CREATE SEQUENCE " + word, "CREATE VIEW " + word + " AS SELECT 1",
+                        "ALTER TABLE t ATTACH PARTITION " + word + " FOR VALUES IN (1)",
+                        "ALTER TABLE t OWNER TO " + word))
+                .map(sql -> Arguments.of(sql, Dialect.POSTGRESQL));
+        Stream<Arguments> postgreSqlReferences = Stream.of("set", "between", "if", "grouping",
+                "values")
+                .map(word -> Arguments.of(
+                        "ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (a) REFERENCES " + word
+                                + " (b)",
+                        Dialect.POSTGRESQL));
+        return Stream.of(mySqlClauseWords, mySqlIndexWords, postgreSqlWords, postgreSqlReferences)
+                .flatMap(stream -> stream);
+    }
+
+    @ParameterizedTest(name = "{1}: {0}")
+    @MethodSource("dialectNamePositions")
+    void testDialectNonReservedKeywordAsName(String sql, Dialect dialect)
+            throws JSQLParserException {
+        assertRoundTrip(sql, dialect);
+    }
+
+    @Test
+    void testDialectNonReservedKeywordsKeepTheirClauses() throws JSQLParserException {
+        assertRoundTrip("SELECT a FROM t LIMIT 10 OFFSET 5", Dialect.MYSQL);
+        assertRoundTrip("START TRANSACTION READ ONLY", Dialect.MYSQL);
+        assertRoundTrip("SELECT JSON_VALUE(j, '$.a' RETURNING DECIMAL (10, 2)) FROM t",
+                Dialect.MYSQL);
+        assertRoundTrip("SELECT * FROM t WHERE a = ANY (SELECT b FROM u)", Dialect.MYSQL);
+        assertRoundTrip("INSERT INTO t VALUES (1)", Dialect.MYSQL);
+
+        assertRoundTrip("UPDATE t SET a = 1", Dialect.POSTGRESQL);
+        assertRoundTrip("SELECT * FROM t WHERE a BETWEEN 1 AND 2", Dialect.POSTGRESQL);
+        assertRoundTrip("CREATE INDEX ON t (a)", Dialect.POSTGRESQL);
+        assertRoundTrip("CREATE INDEX IF NOT EXISTS i ON t (a)", Dialect.POSTGRESQL);
+        assertRoundTrip("DROP INDEX IF EXISTS i", Dialect.POSTGRESQL);
+        assertRoundTrip("ALTER TYPE ty ADD VALUE 'x'", Dialect.POSTGRESQL);
+        assertRoundTrip("ALTER TABLE t ALTER COLUMN c SET DEFAULT 1", Dialect.POSTGRESQL);
+
+        // PostgreSQL's ONLY prefix
+        assertTrue(((Alter) assertRoundTrip("ALTER TABLE ONLY t ADD COLUMN c INT",
+                Dialect.POSTGRESQL)).isUseOnly());
+        assertTrue(((Truncate) assertRoundTrip("TRUNCATE ONLY t", Dialect.POSTGRESQL))
+                .isOnly());
     }
 }

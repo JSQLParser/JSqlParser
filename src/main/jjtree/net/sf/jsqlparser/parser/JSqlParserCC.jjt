@@ -2072,6 +2072,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return false;
         }
 
+        // A keyword the dialect does not reserve, after a word that DDL follows with a name
+        if (DialectKeywordNames.isNameAfter(getAsString(Feature.dialect), prev, getToken(1).kind)) {
+            return true;
+        }
+
         // ── 2. After delimiters and operators: expression position ─────
         //    With K_FROM/K_SELECT removed from RelObjectName's
         //    token list, accepting all remaining keywords after these
@@ -4725,6 +4730,56 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                     return true;
                 default:
                     return false;
+            }
+        }
+
+        /**
+         * Whether the keyword is a name right after a word that DDL always follows with a name,
+         * although elsewhere it starts a clause or an operator. MySQL does not reserve OFFSET,
+         * ONLY, RETURNING, ANY, SOME and VALUE, as in ADD COLUMN c INT AFTER offset or
+         * KEY any (a), and PostgreSQL does not reserve SET and takes BETWEEN, IF, GROUPING and
+         * VALUES as names there, as in ADD set INT or REFERENCES if (b).
+         */
+        static boolean isNameAfter(String dialect, Token previous, int kind) {
+            if (Dialect.MYSQL.name().equals(dialect)) {
+                switch (kind) {
+                    case K_OFFSET: case K_ONLY: case K_RETURNING:
+                    case K_ANY: case K_SOME: case K_VALUE:
+                        return isMySqlNameIntroducer(previous);
+                    default:
+                        return false;
+                }
+            }
+            if (Dialect.POSTGRESQL.name().equals(dialect)) {
+                if (kind == K_SET || kind == K_BETWEEN) {
+                    return isPostgreSqlNameIntroducer(previous);
+                }
+                return (kind == K_IF || kind == K_GROUPING || kind == K_VALUES)
+                        && previous.kind == K_REFERENCES;
+            }
+            return false;
+        }
+
+        private static boolean isMySqlNameIntroducer(Token previous) {
+            switch (previous.kind) {
+                case K_ADD: case K_ALTER: case K_DROP: case K_MODIFY: case K_TO: case K_INDEX:
+                case K_KEY: case K_REFERENCES: case K_DATABASE: case K_SCHEMA: case K_VIEW:
+                case K_TRIGGER: case K_PARTITION:
+                    return true;
+                default:
+                    return "AFTER".equalsIgnoreCase(previous.image);
+            }
+        }
+
+        private static boolean isPostgreSqlNameIntroducer(Token previous) {
+            switch (previous.kind) {
+                case K_ADD: case K_ALTER: case K_DROP: case K_TO: case K_INDEX: case K_PARTITION:
+                case K_SCHEMA: case K_SEQUENCE: case K_VIEW: case K_TRIGGER: case K_REFERENCES:
+                case K_AUTHORIZATION:
+                    return true;
+                default:
+                    return "INHERIT".equalsIgnoreCase(previous.image)
+                            || "ATTRIBUTE".equalsIgnoreCase(previous.image);
             }
         }
     }
