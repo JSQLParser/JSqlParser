@@ -134,9 +134,11 @@ class PostgreSqlDdlKeyOptionsTest {
             CreateIndex index =
                     (CreateIndex) parse("CREATE INDEX ix ON t (label(10) DESC, code(5))",
                             dialect);
-            for (KeyElement key : index.getIndex().getColumns()) {
+            List<KeyElement> keys = index.getIndex().getColumns();
+            assertEquals(10, keys.get(0).getPrefixLength(), String.valueOf(dialect));
+            assertEquals(5, keys.get(1).getPrefixLength(), String.valueOf(dialect));
+            for (KeyElement key : keys) {
                 assertNull(key.getExpression(), String.valueOf(dialect));
-                assertTrue(key.getParams().get(0).matches("\\(\\d+\\)"), String.valueOf(dialect));
             }
         }
         CreateIndex postgreSql = (CreateIndex) parse("CREATE INDEX ix ON t (label(10))");
