@@ -3945,6 +3945,12 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                     || "VALID".equalsIgnoreCase(getToken(offset + 1).image));
     }
 
+    /** Whether OPTIONS and its parenthesized list start at the given token. */
+    private boolean isForeignDataOptionsAt(int offset) {
+        return "OPTIONS".equalsIgnoreCase(getToken(offset).image)
+                && getToken(offset + 1).kind == OPENING_BRACKET;
+    }
+
     /** EXCLUDE starts an exclusion constraint only before USING, its elements or WHERE. */
     private boolean isExcludeConstraintAhead() {
         int next = getToken(2).kind;
@@ -4032,11 +4038,37 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         switch (getToken(1).kind) {
             case K_PRIMARY:
             case K_UNIQUE:
+                return true;
+            // PostgreSQL has no inline index definition, so these words name a column there
             case K_INDEX:
             case K_KEY:
             case K_FULLTEXT:
             case K_SPATIAL:
+                return !isPostgreSqlDialect();
+            default:
+                return false;
+        }
+    }
+
+    /**
+     * Whether the word after CONSTRAINT is the constraint's name although it could start a
+     * constraint itself, as KEY in PostgreSQL's CONSTRAINT key UNIQUE (a): the constraint kind
+     * follows the word.
+     */
+    private boolean isConstraintNameBeforeKindAhead() {
+        int kind = getToken(1).kind;
+        // PRIMARY is reserved in MySQL and PostgreSQL, and MySQL reserves the index words too
+        if (!isIdentifierishNameToken(getToken(1)) || kind == K_PRIMARY || isMySqlDialect()
+                && (kind == K_KEY || kind == K_INDEX || kind == K_FULLTEXT || kind == K_SPATIAL)) {
+            return false;
+        }
+        switch (getToken(2).kind) {
+            case K_PRIMARY:
+                return getToken(3).kind == K_KEY;
+            case K_UNIQUE: case K_FOREIGN: case K_CHECK: case K_EXCLUDE:
                 return true;
+            case K_NOT:
+                return getToken(3).kind == K_NULL;
             default:
                 return false;
         }
@@ -22902,8 +22934,9 @@ TableElement TableConstraint(boolean createContext):
         LOOKAHEAD({ isTableIndexAhead() }) index=TableIndexSpec(createContext)
         |
         <K_CONSTRAINT>
-        [ LOOKAHEAD({ !isTableIndexAhead() && getToken(1).kind != K_FOREIGN
-                && getToken(1).kind != K_CHECK && getToken(1).kind != K_EXCLUDE
+        [ LOOKAHEAD({ isConstraintNameBeforeKindAhead() || !isTableIndexAhead()
+                && getToken(1).kind != K_FOREIGN && getToken(1).kind != K_CHECK
+                && getToken(1).kind != K_EXCLUDE
                 && !(getToken(1).kind == K_NOT && getToken(2).kind == K_NULL) }) constraintName=RelObjectName() ]
         (
             LOOKAHEAD({ isTableIndexAhead() }) index=TableIndexSpec(createContext) {
@@ -26794,8 +26827,9 @@ AlterExpression AlterExpressionAddAlterModify():
             alterExp.setConstraint(constraint);
         }
         |
+        // MySQL's ALTER INDEX name {VISIBLE | INVISIBLE}; PostgreSQL's ALTER index alters a column
         LOOKAHEAD({ alterExp.getOperation() == AlterOperation.ALTER
-                && getToken(1).kind == K_INDEX })
+                && getToken(1).kind == K_INDEX && !isPostgreSqlDialect() })
         tk=<K_INDEX> sk3=RelObjectName() TableIndexOptions(false, indexSpec) {
             index = new Index().withIndexKeyword(tk.image).withName(sk3)
                     .withKind(Index.Kind.INDEX).withSpecOptions(indexSpec);
@@ -26822,7 +26856,7 @@ AlterExpression AlterExpressionAddAlterModify():
                     || Dialect.MYSQL.name().equals(getAsString(Feature.dialect)))
                 && (getToken(1).kind == K_CONSTRAINT || getToken(1).kind == K_PRIMARY
                     || getToken(1).kind == K_UNIQUE || getToken(1).kind == K_FOREIGN
-                    || getToken(1).kind == K_CHECK || getToken(1).kind == K_EXCLUDE
+                    || getToken(1).kind == K_CHECK || isExcludeConstraintAhead()
                     || getToken(1).kind == K_NOT
                         && Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect)))
                     || AlterConstraintLookahead.needsSharedTableConstraint(getToken(1), token_source)
@@ -27129,8 +27163,10 @@ AlterExpression AlterExpression():
 {
 
     (
-        LOOKAHEAD({ isKeywordAhead("OPTIONS") || getToken(1).kind == K_ALTER
-                && "OPTIONS".equalsIgnoreCase(getToken(getToken(2).kind == K_COLUMN ? 4 : 3).image) })
+        // OPTIONS takes a parenthesized list; otherwise it names an index or a constraint, as in
+        // ALTER INDEX options INVISIBLE
+        LOOKAHEAD({ isKeywordAhead("OPTIONS") && getToken(2).kind == OPENING_BRACKET
+                || getToken(1).kind == K_ALTER && isForeignDataOptionsAt(getToken(2).kind == K_COLUMN ? 4 : 3) })
         alterExp=AlterForeignDataOptions()
         |
         LOOKAHEAD({ isAlterValidationModifierAhead() }) validationMode=AlterValidationMode()
