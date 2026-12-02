@@ -1095,7 +1095,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             if      (op == K_AND || op == OP_DOUBLEAND) prec = 4;
             // MySQL puts XOR between AND and OR; other dialects keep one
             // left-associative level for OR and XOR.
-            else if (op == K_XOR)
+            else if (op == K_XOR && !isDialectIdentifierKeyword(op))
                 prec = Dialect.MYSQL.name().equals(getAsString(Feature.dialect)) ? 3 : 2;
             else if (op == K_OR)                        prec = 2;
             else if (ternary)                           prec = 2;
@@ -1425,7 +1425,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
      * alternatives accepted there (base identifiers, DATA_TYPE, non-reserved keywords
      * and the reserved-keyword-as-identifier list).
      */
-    private static boolean isIdentifierishNameToken(Token t) {
+    private boolean isIdentifierishNameToken(Token t) {
         switch (t.kind) {
             case S_IDENTIFIER: case S_QUOTED_IDENTIFIER: case DATA_TYPE:
             case K_DATETIMELITERAL: case K_DATE_LITERAL:
@@ -1438,7 +1438,8 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             case K_TOP: case K_VALUE: case K_VALUES:
                 return true;
             default:
-                return t.kind >= MIN_NON_RESERVED_WORD && t.kind <= MAX_NON_RESERVED_WORD;
+                return t.kind >= MIN_NON_RESERVED_WORD && t.kind <= MAX_NON_RESERVED_WORD
+                        || isDialectIdentifierKeyword(t.kind);
         }
     }
 
@@ -2393,7 +2394,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     /** SEMI/ANTI stay contextual identifiers unless they prefix a JOIN. */
     private boolean isSemiAntiJoinAhead() {
         int kind = getToken(1).kind;
-        if (kind != K_SEMI && kind != K_ANTI) {
+        if (kind != K_SEMI && kind != K_ANTI || isDialectIdentifierKeyword(kind)) {
             return false;
         }
         return getToken(2).kind == K_JOIN;
@@ -2511,6 +2512,9 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         }
         Token next = getToken(2);
         int following = getToken(3).kind;
+        if (isDialectIdentifierKeyword(next.kind)) {
+            return false;
+        }
         switch (next.kind) {
             case CLOSING_BRACKET:
             case K_FROM: case K_WHERE: case K_HAVING: case K_WINDOW: case K_INTO:
@@ -2695,6 +2699,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         // GRANT after a CREATE SCHEMA element starts the next element
         if (kind == K_GRANT && schemaElementDepth > 0) {
             return false;
+        }
+
+        // A keyword of another dialect is a plain name in a dialect that lacks it
+        if (isDialectIdentifierKeyword(kind)) {
+            return true;
         }
 
         // For reserved keywords in alias position, skip the structural-
@@ -3762,7 +3771,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     }
 
     /** Whether the token can name a cursor: PostgreSQL takes any column identifier (ColId). */
-    private static boolean isCursorNameToken(Token token) {
+    private boolean isCursorNameToken(Token token) {
         if (!isIdentifierishNameToken(token)) {
             return false;
         }
@@ -4631,6 +4640,39 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return Dialect.MYSQL.name().equals(dialect) || Dialect.MARIADB.name().equals(dialect);
     }
 
+    /**
+     * Whether the keyword belongs only to clauses of other dialects and the selected dialect does
+     * not know it as a keyword at all, so it is a plain identifier there. MySQL 8.4 and
+     * PostgreSQL 18 have no PIVOT, MINUS, OUTPUT or SEMI JOIN, MySQL no ILIKE, and PostgreSQL
+     * neither XOR, QUALIFY nor MySQL's select modifiers. Without a dialect they stay reserved.
+     */
+    private boolean isDialectIdentifierKeyword(int kind) {
+        String dialect = getAsString(Feature.dialect);
+        if (Dialect.MYSQL.name().equals(dialect)) {
+            switch (kind) {
+                case K_CONNECT_BY_ROOT: case K_EXCLUDES: case K_FINAL: case K_ILIKE:
+                case K_INCLUDES: case K_MINUS: case K_NOCYCLE: case K_OUTPUT: case K_PIVOT:
+                case K_PREFERRING: case K_SEMI: case K_TOP: case K_UNPIVOT:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+        if (Dialect.POSTGRESQL.name().equals(dialect)) {
+            switch (kind) {
+                case K_CONNECT_BY_ROOT: case K_DISTINCTROW: case K_EXCLUDES: case K_FINAL:
+                case K_INCLUDES: case K_MINUS: case K_NOCYCLE: case K_OUTPUT: case K_PIVOT:
+                case K_PREFERRING: case K_QUALIFY: case K_SEMI: case K_SQL_CACHE:
+                case K_SQL_CALC_FOUND_ROWS: case K_STRAIGHT: case K_TOP: case K_UNPIVOT:
+                case K_USE: case K_XOR:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+        return false;
+    }
+
     /** MySQL's EXPLAIN, PREPARE, EXECUTE, DROP PREPARE and DO: MySQL, MariaDB or no dialect. */
     private boolean isMySqlUtilityDialect() {
         return getAsString(Feature.dialect) == null || isMySqlDialect();
@@ -5173,7 +5215,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         // These existing modifiers remain available without a dialect preset.
         if (token.kind == K_STRAIGHT || token.kind == K_SQL_CACHE
                 || token.kind == K_SQL_CALC_FOUND_ROWS) {
-            return true;
+            return !isDialectIdentifierKeyword(token.kind);
         }
         // Keep qualified names, aliases and standalone identifier expressions intact.
         int next = getToken(2).kind;
@@ -5924,6 +5966,9 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     }
 
     private boolean isConditionKeywordAhead(int offset) {
+        if (isDialectIdentifierKeyword(getToken(offset).kind)) {
+            return false;
+        }
         switch (getToken(offset).kind) {
             // Each suffix's start token:
             case K_OVERLAPS:          // OVERLAPS
@@ -12637,6 +12682,15 @@ String RelObjectName() :
                         && getToken(1).kind <= MAX_NON_RESERVED_WORD })
         result = NonReservedWord()
 
+      /* ── Keywords of other dialects that the selected dialect lacks ──── */
+      /*    (before the guarded list, whose guard checks the position only) */
+      | LOOKAHEAD({ isDialectIdentifierKeyword(getToken(1).kind) })
+        ( tk=<K_CONNECT_BY_ROOT> | tk=<K_DISTINCTROW> | tk=<K_EXCLUDES> | tk=<K_FINAL>
+          | tk=<K_ILIKE> | tk=<K_INCLUDES> | tk=<K_MINUS> | tk=<K_NOCYCLE> | tk=<K_OUTPUT>
+          | tk=<K_PIVOT> | tk=<K_PREFERRING> | tk=<K_QUALIFY> | tk=<K_SEMI> | tk=<K_SQL_CACHE>
+          | tk=<K_SQL_CALC_FOUND_ROWS> | tk=<K_STRAIGHT> | tk=<K_TOP> | tk=<K_UNPIVOT>
+          | tk=<K_USE> | tk=<K_XOR> )
+
       /* ── Reserved keywords usable as identifiers (context-guarded) ─── */
       | LOOKAHEAD({ isReservedKeywordAsIdentifier() })
         ( tk=<K_ALL> | tk=<K_ANY> | tk=<K_BETWEEN> | tk=<K_CASEWHEN> | tk=<K_CONNECT>
@@ -13473,8 +13527,9 @@ void MySqlSelectModifier(PlainSelect select):
 }
 {
     ( LOOKAHEAD({ getToken(1).kind == K_HIGH_PRIORITY && isMySqlSelectModifierAhead() }) token=<K_HIGH_PRIORITY>
-        | token=<K_STRAIGHT>
-        | token=<K_SQL_CALC_FOUND_ROWS> | token=<K_SQL_CACHE>
+        | LOOKAHEAD({ (getToken(1).kind == K_STRAIGHT || getToken(1).kind == K_SQL_CALC_FOUND_ROWS
+                || getToken(1).kind == K_SQL_CACHE) && isMySqlSelectModifierAhead() })
+          ( token=<K_STRAIGHT> | token=<K_SQL_CALC_FOUND_ROWS> | token=<K_SQL_CACHE> )
         | LOOKAHEAD({ getToken(1).kind == K_SQL_NO_CACHE && isMySqlSelectModifierAhead() }) token=<K_SQL_NO_CACHE>
         | LOOKAHEAD({ getToken(1).kind == S_IDENTIFIER && isMySqlSelectModifierAhead() }) token=<S_IDENTIFIER> )
     {
@@ -13667,7 +13722,13 @@ PlainSelect PlainSelect() #PlainSelect:
 {
     <K_SELECT>
 
-    [ LOOKAHEAD(2) <K_STRAIGHT> { plainSelect.setMySqlHintStraightJoin(true); } ]
+    // A choice rather than [ ... ], so that the dialect check also holds while scanning ahead
+    (
+        LOOKAHEAD({ getToken(1).kind == K_STRAIGHT && !isDialectIdentifierKeyword(K_STRAIGHT) })
+        <K_STRAIGHT> { plainSelect.setMySqlHintStraightJoin(true); }
+        |
+        {}
+    )
 
     { plainSelect.setOracleHint(getOracleHint()); }
 
@@ -13678,7 +13739,7 @@ PlainSelect PlainSelect() #PlainSelect:
     // Redshift allows TOP before DISTINCT
     // https://docs.aws.amazon.com/redshift/latest/dg/r_SELECT_list.html
     // @Todo: reflect the order when de-parsing
-    [ LOOKAHEAD(2) top = Top() { plainSelect.setTop(top);    } ]
+    [ LOOKAHEAD(2, { !isDialectIdentifierKeyword(K_TOP) }) top = Top() { plainSelect.setTop(top);    } ]
 
     ( LOOKAHEAD({ isMySqlSelectModifierAhead() }) MySqlSelectModifier(plainSelect) )*
 
@@ -13691,6 +13752,7 @@ PlainSelect PlainSelect() #PlainSelect:
             [ LOOKAHEAD(2) "ON" "(" distinctOn=SelectItemsList() { plainSelect.getDistinct().setOnSelectItems(distinctOn); } ")" ]
         )
         |
+        LOOKAHEAD({ getToken(1).kind == K_DISTINCTROW && !isDialectIdentifierKeyword(K_DISTINCTROW) })
         <K_DISTINCTROW> { distinct = new Distinct(); distinct.setUseDistinctRow(true); plainSelect.setDistinct(distinct); }
         |
         <K_UNIQUE> { distinct = new Distinct(true); plainSelect.setDistinct(distinct); }
@@ -13715,7 +13777,7 @@ PlainSelect PlainSelect() #PlainSelect:
         )
     ]
 
-    [ LOOKAHEAD(2) top = Top() { plainSelect.setTop(top);    } ]
+    [ LOOKAHEAD(2, { !isDialectIdentifierKeyword(K_TOP) }) top = Top() { plainSelect.setTop(top);    } ]
 
     (
         // PostgreSQL allows SELECT with no target expressions.
@@ -15653,14 +15715,14 @@ OracleHierarchicalExpression OracleHierarchicalQueryClause():
     (
         (
             <K_START> <K_WITH>  expr=XorExpression() {result.setStartExpression(expr);}
-            <K_CONNECT> <K_BY> [ <K_NOCYCLE> { result.setNoCycle(true); } ] expr=XorExpression()
+            <K_CONNECT> <K_BY> [ LOOKAHEAD(1, { !isDialectIdentifierKeyword(K_NOCYCLE) }) <K_NOCYCLE> { result.setNoCycle(true); } ] expr=XorExpression()
             {
                 result.setConnectExpression(expr);
             }
         )
         |
         (
-            <K_CONNECT> <K_BY> [ <K_NOCYCLE> { result.setNoCycle(true); } ] expr=XorExpression()
+            <K_CONNECT> <K_BY> [ LOOKAHEAD(1, { !isDialectIdentifierKeyword(K_NOCYCLE) }) <K_NOCYCLE> { result.setNoCycle(true); } ] expr=XorExpression()
             {
                 result.setConnectExpression(expr);
                 result.setConnectFirst(true);
@@ -16382,7 +16444,7 @@ Expression XorExpression():
 {
     result=AndChain()
     (
-        LOOKAHEAD(2)
+        LOOKAHEAD(2, { getToken(1).kind != K_XOR || !isDialectIdentifierKeyword(K_XOR) })
         (
             <K_OR>  right=AndChain() { result = new OrExpression(result, right); linkAST(result, first); }
             |
@@ -17618,7 +17680,9 @@ Expression PrimaryExpression() #PrimaryExpression:
 
         | LOOKAHEAD(2, {!interrupted}) retval = NextValExpression()
 
-        | retval=ConnectByRootOperator()
+        | LOOKAHEAD({ getToken(1).kind == K_CONNECT_BY_ROOT
+                && !isDialectIdentifierKeyword(K_CONNECT_BY_ROOT) })
+          retval=ConnectByRootOperator()
 
         | LOOKAHEAD({ isPriorOperatorAhead() }) retval=ConnectByPriorOperator()
 
