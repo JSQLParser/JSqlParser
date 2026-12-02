@@ -9,6 +9,7 @@
  */
 package net.sf.jsqlparser.statement;
 
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.stream.Stream;
 import net.sf.jsqlparser.JSQLParserException;
@@ -38,7 +39,10 @@ import net.sf.jsqlparser.parser.ParserKeywordsUtils;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.alter.Alter;
+import net.sf.jsqlparser.statement.alter.AlterExpression;
+import net.sf.jsqlparser.statement.alter.AlterOperation;
 import net.sf.jsqlparser.statement.create.index.CreateIndex;
+import net.sf.jsqlparser.statement.create.schema.CreateSchema;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
 import net.sf.jsqlparser.statement.create.table.ExcludeConstraint;
 import net.sf.jsqlparser.statement.delete.Delete;
@@ -553,5 +557,159 @@ public class KeywordsTest {
         assertSqlCanBeParsedAndDeparsed(
                 "SELECT * FROM JSON_TABLE(doc, '$' COLUMNS (a PATH '$.a', b INT PATH '$.b')) jt",
                 true);
+    }
+
+    // The lexer reads SIMILAR TO as one operator, so SIMILAR cannot be the name before TO.
+    public static Stream<String> nonReservedKeywordsBeforeTo() {
+        return nonReservedKeywords().filter(keyword -> !"SIMILAR".equals(keyword));
+    }
+
+    // An omitted schema name ends at AUTHORIZATION or at the word that starts a MySQL database
+    // option, so these words are not schema names.
+    public static Stream<String> nonReservedSchemaNames() {
+        Set<String> optionWords = Set.of("AUTHORIZATION", "CHARACTER", "COLLATE", "ENCRYPTION");
+        return nonReservedKeywords().filter(keyword -> !optionWords.contains(keyword));
+    }
+
+    private static AlterExpression alterExpression(String sql) throws JSQLParserException {
+        Alter alter = (Alter) assertSqlCanBeParsedAndDeparsed(sql, true);
+        return alter.getAlterExpressions().get(0);
+    }
+
+    // The existing column of DROP, CHANGE and AFTER takes every non-reserved keyword, like the
+    // name of a new column. DROP COLUMN status used to fail.
+    @ParameterizedTest(name = "Keyword {0}")
+    @MethodSource("nonReservedKeywords")
+    void testAlterTableExistingColumnName(String keyword) throws JSQLParserException {
+        assertEquals(keyword,
+                alterExpression("ALTER TABLE t DROP COLUMN " + keyword).getColumnName());
+
+        AlterExpression dropIfExists =
+                alterExpression("ALTER TABLE t DROP COLUMN IF EXISTS " + keyword);
+        assertTrue(dropIfExists.isUsingIfExists());
+        assertEquals(keyword, dropIfExists.getColumnName());
+
+        assertEquals(keyword, alterExpression(
+                "ALTER TABLE t CHANGE COLUMN " + keyword + " " + keyword + " INT")
+                .getColumnOldName());
+
+        assertEquals(keyword, alterExpression("ALTER TABLE t ADD COLUMN c INT AFTER " + keyword)
+                .getColDataTypeList().get(0).getPosition().getColumnName());
+    }
+
+    @ParameterizedTest(name = "Keyword {0}")
+    @MethodSource("nonReservedKeywords")
+    void testAlterTableDropIndexAndConstraintName(String keyword) throws JSQLParserException {
+        for (String type : new String[] {"INDEX", "KEY"}) {
+            AlterExpression index = alterExpression("ALTER TABLE t DROP " + type + " " + keyword);
+            assertNull(index.getColumnName());
+            assertEquals(keyword, index.getIndex().getName());
+        }
+
+        assertEquals(keyword,
+                alterExpression("ALTER TABLE t DROP CONSTRAINT " + keyword).getConstraintName());
+
+        AlterExpression dropIfExists =
+                alterExpression("ALTER TABLE t DROP CONSTRAINT IF EXISTS " + keyword);
+        assertTrue(dropIfExists.isUsingIfExists());
+        assertEquals(keyword, dropIfExists.getConstraintName());
+    }
+
+    @ParameterizedTest(name = "Keyword {0}")
+    @MethodSource("nonReservedKeywordsBeforeTo")
+    void testAlterTableRenameExistingName(String keyword) throws JSQLParserException {
+        AlterExpression column =
+                alterExpression("ALTER TABLE t RENAME COLUMN " + keyword + " TO " + keyword);
+        assertEquals(AlterOperation.RENAME, column.getOperation());
+        assertEquals(keyword, column.getColOldName());
+        assertEquals(keyword, column.getColumnName());
+
+        for (String type : new String[] {"INDEX", "KEY"}) {
+            AlterExpression index = alterExpression(
+                    "ALTER TABLE t RENAME " + type + " " + keyword + " TO " + keyword);
+            assertEquals(AlterOperation.valueOf("RENAME_" + type), index.getOperation());
+            assertEquals(keyword, index.getOldIndex().getName());
+            assertEquals(keyword, index.getIndex().getName());
+        }
+
+        AlterExpression constraint =
+                alterExpression("ALTER TABLE t RENAME CONSTRAINT " + keyword + " TO " + keyword);
+        assertEquals(AlterOperation.RENAME_CONSTRAINT, constraint.getOperation());
+        assertEquals(keyword, constraint.getConstraintName());
+        assertEquals(keyword, constraint.getNewConstraintName());
+    }
+
+    @ParameterizedTest(name = "Keyword {0}")
+    @MethodSource("nonReservedSchemaNames")
+    void testCreateSchemaName(String keyword) throws JSQLParserException {
+        CreateSchema schema = (CreateSchema) assertSqlCanBeParsedAndDeparsed(
+                "CREATE SCHEMA " + keyword + "." + keyword + " AUTHORIZATION " + keyword, true);
+        assertEquals(keyword, schema.getCatalogName());
+        assertEquals(keyword, schema.getSchemaName());
+        assertEquals(keyword, schema.getAuthorization());
+    }
+
+    // Type names such as NUMBER are separate tokens, and the old rule for these positions took
+    // the reserved VALUE; both stay names.
+    @ParameterizedTest
+    @ValueSource(strings = {"number", "enum", "bool", "int4", "value"})
+    void testAlterTableExistingNameTypeWordsAndValue(String name) throws JSQLParserException {
+        assertEquals(name, alterExpression("ALTER TABLE t DROP " + name).getColumnName());
+        assertEquals(name, alterExpression("ALTER TABLE t CHANGE " + name + " " + name + " INT")
+                .getColumnOldName());
+        assertEquals(name,
+                alterExpression("ALTER TABLE t RENAME " + name + " TO " + name).getColOldName());
+        assertEquals(name,
+                alterExpression("ALTER TABLE t DROP INDEX " + name).getIndex().getName());
+        assertEquals(name, alterExpression("ALTER TABLE t RENAME INDEX " + name + " TO " + name)
+                .getOldIndex().getName());
+        assertEquals(name,
+                alterExpression("ALTER TABLE t DROP CONSTRAINT " + name).getConstraintName());
+        assertEquals(name, ((CreateSchema) assertSqlCanBeParsedAndDeparsed(
+                "CREATE SCHEMA " + name, true)).getSchemaName());
+    }
+
+    // PARTITION, INDEX, KEY and PRIMARY are not reserved: they keep their meaning when a name or
+    // KEY follows and name a column otherwise.
+    @Test
+    void testAlterTableDropAndRenameKeepTheirTargetKeywords() throws JSQLParserException {
+        assertEquals("key", alterExpression("ALTER TABLE t DROP key").getColumnName());
+        assertEquals("k", alterExpression("ALTER TABLE t DROP KEY k").getIndex().getName());
+        assertEquals("index", alterExpression("ALTER TABLE t DROP index").getColumnName());
+        assertEquals("primary", alterExpression("ALTER TABLE t DROP primary").getColumnName());
+        assertEquals(AlterOperation.DROP_PRIMARY_KEY,
+                alterExpression("ALTER TABLE t DROP PRIMARY KEY").getOperation());
+        assertEquals("partition", alterExpression("ALTER TABLE t DROP partition").getColumnName());
+        assertEquals(AlterOperation.DROP_PARTITION,
+                alterExpression("ALTER TABLE t DROP PARTITION p1, p2").getOperation());
+
+        AlterExpression dropIfExists = alterExpression("ALTER TABLE t DROP IF EXISTS link");
+        assertTrue(dropIfExists.isUsingIfExists());
+        assertEquals("link", dropIfExists.getColumnName());
+
+        AlterExpression renameColumn = alterExpression("ALTER TABLE t RENAME key TO k2");
+        assertEquals(AlterOperation.RENAME, renameColumn.getOperation());
+        assertEquals("key", renameColumn.getColOldName());
+        assertEquals(AlterOperation.RENAME_KEY,
+                alterExpression("ALTER TABLE t RENAME KEY k TO k2").getOperation());
+        assertEquals(AlterOperation.RENAME_TABLE,
+                alterExpression("ALTER TABLE t RENAME link").getOperation());
+    }
+
+    @Test
+    void testCreateSchemaWithoutName() throws JSQLParserException {
+        CreateSchema authorization = (CreateSchema) assertSqlCanBeParsedAndDeparsed(
+                "CREATE SCHEMA AUTHORIZATION link", true);
+        assertNull(authorization.getSchemaName());
+        assertEquals("link", authorization.getAuthorization());
+
+        CreateSchema option = (CreateSchema) assertSqlCanBeParsedAndDeparsed(
+                "CREATE SCHEMA DEFAULT CHARACTER SET utf8mb4", true);
+        assertNull(option.getSchemaName());
+        assertEquals(1, option.getDatabaseOptions().size());
+
+        // A plain identifier is the name even when it is an option word
+        assertEquals("charset", ((CreateSchema) assertSqlCanBeParsedAndDeparsed(
+                "CREATE SCHEMA charset", true)).getSchemaName());
     }
 }
