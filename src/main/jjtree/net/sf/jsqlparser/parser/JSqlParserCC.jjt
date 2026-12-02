@@ -4674,13 +4674,37 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
 
     /**
      * Whether the keyword belongs only to clauses of other dialects and the selected dialect does
-     * not know it as a keyword at all, so it is a plain identifier there. MySQL 8.4 and
-     * PostgreSQL 18 have no PIVOT, MINUS, OUTPUT or SEMI JOIN, MySQL no ILIKE, and PostgreSQL
-     * neither XOR, QUALIFY nor MySQL's select modifiers. Without a dialect they stay reserved.
+     * not know it as a keyword at all, so it is a plain identifier there. Without a dialect it
+     * stays reserved.
      */
     private boolean isDialectIdentifierKeyword(int kind) {
-        String dialect = getAsString(Feature.dialect);
-        if (Dialect.MYSQL.name().equals(dialect)) {
+        return DialectKeywordNames.isIdentifier(getAsString(Feature.dialect), kind);
+    }
+
+    /**
+     * The reserved keywords of this parser that MySQL 8.4 or PostgreSQL 18 reads as names. A nested
+     * class keeps these lists out of CCJSqlParser.class, whose constant pool is close to what JaCoCo
+     * can still instrument.
+     */
+    private static final class DialectKeywordNames {
+        private DialectKeywordNames() {}
+
+        /**
+         * Whether the keyword is a name wherever the dialect takes one. MySQL 8.4 and PostgreSQL 18
+         * have no PIVOT, MINUS, OUTPUT or SEMI JOIN, MySQL no ILIKE, and PostgreSQL neither XOR,
+         * QUALIFY nor MySQL's select modifiers.
+         */
+        static boolean isIdentifier(String dialect, int kind) {
+            if (Dialect.MYSQL.name().equals(dialect)) {
+                return isMySqlIdentifier(kind);
+            }
+            if (Dialect.POSTGRESQL.name().equals(dialect)) {
+                return isPostgreSqlIdentifier(kind);
+            }
+            return false;
+        }
+
+        private static boolean isMySqlIdentifier(int kind) {
             switch (kind) {
                 case K_CONNECT_BY_ROOT: case K_EXCLUDES: case K_FINAL: case K_ILIKE:
                 case K_INCLUDES: case K_MINUS: case K_NOCYCLE: case K_OUTPUT: case K_PIVOT:
@@ -4690,7 +4714,8 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                     return false;
             }
         }
-        if (Dialect.POSTGRESQL.name().equals(dialect)) {
+
+        private static boolean isPostgreSqlIdentifier(int kind) {
             switch (kind) {
                 case K_CONNECT_BY_ROOT: case K_DISTINCTROW: case K_EXCLUDES: case K_FINAL:
                 case K_INCLUDES: case K_MINUS: case K_NOCYCLE: case K_OUTPUT: case K_PIVOT:
@@ -4702,7 +4727,6 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                     return false;
             }
         }
-        return false;
     }
 
     /** MySQL's EXPLAIN, PREPARE, EXECUTE, DROP PREPARE and DO: MySQL, MariaDB or no dialect. */
