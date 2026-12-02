@@ -5379,6 +5379,23 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     }
 
     /**
+     * PostgreSQL's function-call index elements, such as lower(s), CAST(...) and EXTRACT(...), are
+     * read with that dialect and without one, never with another dialect.
+     */
+    private boolean isPostgreSqlIndexFunctionDialect() {
+        return getAsString(Feature.dialect) == null || isPostgreSqlDialect();
+    }
+
+    /**
+     * Without a dialect, a column name followed by one integer in parentheses stays a MySQL key-part
+     * prefix length, as in KEY k (s(10)). PostgreSQL reads the same text as a function call.
+     */
+    private boolean isMySqlKeyPartPrefixAhead() {
+        return !isPostgreSqlDialect() && getToken(2).kind == OPENING_BRACKET
+                && getToken(3).kind == S_LONG && getToken(4).kind == CLOSING_BRACKET;
+    }
+
+    /**
      * Whether IS [NOT] [NFC | NFD | NFKC | NFKD] NORMALIZED follows. The form names and NORMALIZED
      * are identifiers everywhere else.
      */
@@ -20740,15 +20757,16 @@ KeyElement IndexColumnWithParams(): {
 }
 {
     (
-        LOOKAHEAD({ Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
+        LOOKAHEAD({ isPostgreSqlIndexFunctionDialect()
                 && getToken(1).kind == K_CAST && getToken(2).kind == OPENING_BRACKET }) expression=CastExpression()
         { expressionParenthesized = false; }
         |
-        LOOKAHEAD({ Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
+        LOOKAHEAD({ isPostgreSqlIndexFunctionDialect()
                 && getToken(1).kind == K_EXTRACT && getToken(2).kind == OPENING_BRACKET }) expression=ExtractExpression()
         { expressionParenthesized = false; }
         |
-        LOOKAHEAD({ Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect)) && isFunctionAhead() }) expression=Function()
+        LOOKAHEAD({ isPostgreSqlIndexFunctionDialect() && isFunctionAhead() && !isMySqlKeyPartPrefixAhead() })
+        expression=Function()
         { expressionParenthesized = false; }
         |
         columnName=RelObjectName()

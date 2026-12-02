@@ -38,6 +38,7 @@ import net.sf.jsqlparser.statement.alter.Alter;
 import net.sf.jsqlparser.statement.alter.AlterExpressionPartition;
 import net.sf.jsqlparser.statement.create.index.CreateIndex;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
+import net.sf.jsqlparser.statement.create.table.ExcludeConstraint;
 import net.sf.jsqlparser.statement.create.table.IdentityDefinition;
 import net.sf.jsqlparser.statement.create.table.KeyElement;
 import net.sf.jsqlparser.statement.create.table.PartitionBound;
@@ -99,6 +100,56 @@ class PostgreSqlDdlKeyOptionsTest {
         assertFalse(attributed.getPartitioning().getKeyColumns().get(0)
                 .isExpressionParenthesized());
         roundTrip(attributed);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "CREATE INDEX ix ON t (lower(label))",
+            "CREATE INDEX ix ON t (lower(label) text_pattern_ops DESC NULLS LAST)",
+            "CREATE INDEX ix ON t (coalesce(n, 0), date_trunc('day', d))",
+            "CREATE INDEX ix ON t (CAST(n AS bigint) int8_ops DESC NULLS LAST, EXTRACT(YEAR FROM d))",
+            "CREATE INDEX ix ON t (public.lower(label) COLLATE \"C\")",
+            "CREATE INDEX ix ON t USING gist (r, int4range(n, n + 1))",
+            "CREATE TABLE t (r int4range, n integer, label text, "
+                    + "EXCLUDE USING gist (lower(label) WITH =, int4range(n, n + 1) WITH &&))",
+            "ALTER TABLE t ADD CONSTRAINT x EXCLUDE USING gist (lower(label) WITH =)"})
+    void readsFunctionKeyElementsWithoutADialect(String sql) throws JSQLParserException {
+        Statement statement = parse(sql, null);
+        assertEquals(sql, statement.toString());
+        assertEquals(parse(sql).toString(), statement.toString());
+        List<KeyElement> keys = keyElements(statement);
+        List<KeyElement> postgreSqlKeys = keyElements(parse(sql));
+        assertEquals(postgreSqlKeys.size(), keys.size());
+        for (int i = 0; i < keys.size(); i++) {
+            assertEquals(expressionType(postgreSqlKeys.get(i)), expressionType(keys.get(i)));
+            assertEquals(postgreSqlKeys.get(i).getColumnName(), keys.get(i).getColumnName());
+        }
+        assertTrue(keys.stream().anyMatch(key -> key.getExpression() != null));
+        roundTrip(statement, null);
+    }
+
+    @Test
+    void keepsMySqlPrefixLengthsWithoutADialect() throws JSQLParserException {
+        for (Dialect dialect : new Dialect[] {null, Dialect.MYSQL, Dialect.ORACLE}) {
+            CreateIndex index =
+                    (CreateIndex) parse("CREATE INDEX ix ON t (label(10) DESC, code(5))",
+                            dialect);
+            for (KeyElement key : index.getIndex().getColumns()) {
+                assertNull(key.getExpression(), String.valueOf(dialect));
+                assertTrue(key.getParams().get(0).matches("\\(\\d+\\)"), String.valueOf(dialect));
+            }
+        }
+        CreateIndex postgreSql = (CreateIndex) parse("CREATE INDEX ix ON t (label(10))");
+        assertInstanceOf(Function.class, postgreSql.getIndex().getColumns().get(0).getExpression());
+    }
+
+    @Test
+    void otherDialectsKeepTheirKeyElementReading() throws JSQLParserException {
+        CreateIndex mySql =
+                (CreateIndex) parse("CREATE INDEX ix ON t (lower(label))", Dialect.MYSQL);
+        assertNull(mySql.getIndex().getColumns().get(0).getExpression());
+        assertThrows(JSQLParserException.class,
+                () -> parse("CREATE INDEX ix ON t (CAST(n AS bigint))", Dialect.MYSQL));
     }
 
     @Test
@@ -255,6 +306,25 @@ class PostgreSqlDdlKeyOptionsTest {
         statement.accept(new StatementVisitorAdapter<>(new SelectVisitorAdapter<>(expressions)),
                 "context");
         return columns;
+    }
+
+    private static List<KeyElement> keyElements(Statement statement) {
+        List<KeyElement> keys = new ArrayList<>();
+        if (statement instanceof CreateIndex) {
+            keys.addAll(((CreateIndex) statement).getIndex().getColumns());
+        } else if (statement instanceof CreateTable) {
+            ((CreateTable) statement).getTableElements().stream()
+                    .filter(ExcludeConstraint.class::isInstance)
+                    .forEach(element -> keys.addAll(((ExcludeConstraint) element).getColumns()));
+        } else {
+            keys.addAll(((ExcludeConstraint) ((Alter) statement).getAlterExpressions().get(0)
+                    .getConstraint()).getColumns());
+        }
+        return keys;
+    }
+
+    private static Class<?> expressionType(KeyElement key) {
+        return key.getExpression() == null ? null : key.getExpression().getClass();
     }
 
     private static Statement checked(String sql) throws JSQLParserException {
