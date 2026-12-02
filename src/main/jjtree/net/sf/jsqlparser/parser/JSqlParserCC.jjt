@@ -976,6 +976,12 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return result;
     }
 
+    /** Whether the token can name a function: an identifier or a non-reserved keyword. */
+    private static boolean isFunctionNameToken(Token t) {
+        return t.kind == S_IDENTIFIER || t.kind == S_QUOTED_IDENTIFIER
+                || t.kind >= MIN_NON_RESERVED_WORD && t.kind <= MAX_NON_RESERVED_WORD;
+    }
+
     // True when a fresh evaluation started at this token would pass all
     // first-token guards and run the same chain walk.
     private boolean isFunctionAheadChainStartEligible(Token t) {
@@ -996,8 +1002,9 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return getToken(2).kind == K_FN ? 1 : 0;
         }
 
-        // Optional APPROXIMATE keyword
-        if (t.kind == K_APPROXIMATE) {
+        // Optional APPROXIMATE keyword, only before a function name: approximate IN (1, 2)
+        // compares a column named approximate, and approximate(x) calls a function of that name
+        if (t.kind == K_APPROXIMATE && isFunctionNameToken(getToken(2))) {
             t = getToken(2);
         }
 
@@ -17751,8 +17758,11 @@ Expression PrimaryExpression() #PrimaryExpression:
 
         | LOOKAHEAD(2, {!interrupted}) retval= CastExpression()
 
+        // RUNNING and FINAL start a row pattern function only before a function name, so
+        // running IN (1, 2) compares a column named running
         | LOOKAHEAD({ !interrupted && (isKeywordAhead("RUNNING") || getToken(1).kind == K_FINAL)
-                && getToken(3).kind == OPENING_BRACKET }) retval=RowPatternFunction()
+                && isFunctionNameToken(getToken(2)) && getToken(3).kind == OPENING_BRACKET })
+          retval=RowPatternFunction()
 
         | LOOKAHEAD({ !interrupted && isFunctionAhead() })
                   retval = Function() [ LOOKAHEAD(2) retval = AnalyticExpression( (Function) retval ) ]
@@ -19956,7 +19966,13 @@ Function InternalFunction(boolean escaped):
     ColDataType castType = null;
 }
 {
-    [ LOOKAHEAD(2) prefixToken = <K_APPROXIMATE> ]
+    // A choice rather than [ ... ], so that the check also holds while scanning ahead
+    (
+        LOOKAHEAD({ getToken(1).kind == K_APPROXIMATE && isFunctionNameToken(getToken(2)) })
+        prefixToken = <K_APPROXIMATE>
+        |
+        {}
+    )
     funcName = RelObjectNames() { if (prefixToken!=null) funcName.getNames().add(0, prefixToken.image ); retval.setName(funcName.getNames()); }
 
     "(" { consumeXmlLeadingKeyword(retval); }

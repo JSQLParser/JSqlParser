@@ -19,6 +19,7 @@ import net.sf.jsqlparser.expression.JsonAggregateOnNullType;
 import net.sf.jsqlparser.expression.JsonFunction;
 import net.sf.jsqlparser.expression.TernaryExpression;
 import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.expression.RowPatternFunction;
 import net.sf.jsqlparser.expression.WindowElement;
 import net.sf.jsqlparser.expression.WindowOffset;
 import net.sf.jsqlparser.expression.XMLSerializeExpr;
@@ -859,5 +860,45 @@ public class KeywordsTest {
                 Dialect.POSTGRESQL)).isUseOnly());
         assertTrue(((Truncate) assertRoundTrip("TRUNCATE ONLY t", Dialect.POSTGRESQL))
                 .isOnly());
+    }
+
+    // RUNNING, FINAL and APPROXIMATE start a function call only before a function name.
+    public static Stream<Arguments> functionPrefixWordsAsNames() {
+        return Stream.of(Arguments.of("running", null), Arguments.of("running", Dialect.MYSQL),
+                Arguments.of("running", Dialect.POSTGRESQL), Arguments.of("approximate", null),
+                Arguments.of("approximate", Dialect.MYSQL),
+                Arguments.of("approximate", Dialect.POSTGRESQL),
+                Arguments.of("final", Dialect.MYSQL), Arguments.of("final", Dialect.POSTGRESQL));
+    }
+
+    @ParameterizedTest(name = "{1} {0}")
+    @MethodSource("functionPrefixWordsAsNames")
+    void testFunctionPrefixWordBeforeParenthesis(String word, Dialect dialect)
+            throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertRoundTrip(
+                "SELECT * FROM t WHERE " + word + " IN (1, 2)", dialect);
+        assertEquals(word, assertInstanceOf(Column.class,
+                assertInstanceOf(InExpression.class, select.getWhere()).getLeftExpression())
+                .getColumnName());
+        assertRoundTrip("SELECT * FROM t WHERE " + word + " LIKE ('a%')", dialect);
+        assertRoundTrip("SELECT " + word + " = (1) FROM t", dialect);
+        assertRoundTrip("CREATE TABLE t (" + word + " INT, CHECK (" + word + " IN (1, 2)))",
+                dialect);
+    }
+
+    @Test
+    void testFunctionPrefixWordsKeepTheirFunctionCalls() throws JSQLParserException {
+        assertRoundTrip("CREATE TABLE t (running INT) PARTITION BY RANGE (running)"
+                + " (PARTITION p0 VALUES LESS THAN (10))", Dialect.MYSQL);
+        assertEquals("approximate", assertInstanceOf(Function.class, ((PlainSelect) assertRoundTrip(
+                "SELECT approximate(x) FROM t", null)).getSelectItem(0).getExpression()).getName());
+        assertInstanceOf(Function.class, ((PlainSelect) assertRoundTrip(
+                "SELECT APPROXIMATE COUNT(DISTINCT a) FROM t", null)).getSelectItem(0)
+                .getExpression());
+        assertSqlCanBeParsedAndDeparsed("SELECT * FROM t MATCH_RECOGNIZE (ORDER BY a"
+                + " MEASURES FINAL COUNT(*) AS c, RUNNING LAST(a) AS l PATTERN (x+)"
+                + " DEFINE x AS a > 0)", true);
+        assertInstanceOf(RowPatternFunction.class,
+                CCJSqlParserUtil.parseExpression("FINAL COUNT(*)"));
     }
 }
