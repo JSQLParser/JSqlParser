@@ -32,6 +32,7 @@ import net.sf.jsqlparser.expression.operators.relational.InExpression;
 import net.sf.jsqlparser.expression.operators.relational.ExistsExpression;
 import net.sf.jsqlparser.expression.operators.relational.IsUnknownExpression;
 import net.sf.jsqlparser.expression.operators.relational.SupportsOldOracleJoinSyntax;
+import net.sf.jsqlparser.expression.operators.conditional.XorExpression;
 import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParser;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -50,6 +51,7 @@ import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.select.Join;
 import net.sf.jsqlparser.statement.select.MySqlSelectModifier;
 import net.sf.jsqlparser.statement.select.PlainSelect;
+import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.SampleClause;
 import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.util.TablesNamesFinder;
@@ -711,5 +713,75 @@ public class KeywordsTest {
         // A plain identifier is the name even when it is an option word
         assertEquals("charset", ((CreateSchema) assertSqlCanBeParsedAndDeparsed(
                 "CREATE SCHEMA charset", true)).getSchemaName());
+    }
+
+    // Keywords that only other dialects use: MySQL 8.4 and PostgreSQL 18 do not know them, so with
+    // these dialects they are plain names. Without a dialect they keep their clauses.
+    public static Stream<Arguments> otherDialectKeywords() {
+        Stream<Arguments> mysql = Stream.of("connect_by_root", "excludes", "final", "ilike",
+                "includes", "minus", "nocycle", "output", "pivot", "preferring", "semi", "top",
+                "unpivot").map(keyword -> Arguments.of(keyword, Dialect.MYSQL));
+        Stream<Arguments> postgresql = Stream.of("connect_by_root", "distinctrow", "excludes",
+                "final", "includes", "minus", "nocycle", "output", "pivot", "preferring", "qualify",
+                "semi", "sql_cache", "sql_calc_found_rows", "straight_join", "top", "unpivot",
+                "use", "xor").map(keyword -> Arguments.of(keyword, Dialect.POSTGRESQL));
+        return Stream.concat(mysql, postgresql);
+    }
+
+    @ParameterizedTest(name = "{1} {0}")
+    @MethodSource("otherDialectKeywords")
+    void testOtherDialectKeywordAsName(String keyword, Dialect dialect)
+            throws JSQLParserException {
+        CreateTable createTable = (CreateTable) assertRoundTrip(
+                "CREATE TABLE " + keyword + " (id INT, " + keyword + " INT, CONSTRAINT " + keyword
+                        + " UNIQUE (" + keyword + "))",
+                dialect);
+        assertEquals(keyword, createTable.getTable().getName());
+        assertEquals(keyword, createTable.getColumnDefinitions().get(1).getColumnName());
+
+        Alter add = (Alter) assertRoundTrip("ALTER TABLE t ADD COLUMN " + keyword + " INT",
+                dialect);
+        assertEquals(keyword,
+                add.getAlterExpressions().get(0).getColDataTypeList().get(0).getColumnName());
+        Alter drop = (Alter) assertRoundTrip("ALTER TABLE t DROP COLUMN " + keyword, dialect);
+        assertEquals(keyword, drop.getAlterExpressions().get(0).getColumnName());
+        Alter rename = (Alter) assertRoundTrip(
+                "ALTER TABLE t RENAME COLUMN " + keyword + " TO " + keyword, dialect);
+        assertEquals(keyword, rename.getAlterExpressions().get(0).getColOldName());
+        assertRoundTrip("CREATE INDEX " + keyword + " ON t (" + keyword + ")", dialect);
+
+        PlainSelect select = (PlainSelect) assertRoundTrip("SELECT " + keyword + ", a "
+                + keyword + " FROM t " + keyword + " WHERE " + keyword + " = 1", dialect);
+        assertEquals(keyword, assertInstanceOf(Column.class,
+                select.getSelectItem(0).getExpression()).getColumnName());
+        assertEquals(keyword, select.getSelectItem(1).getAlias().getName());
+        assertEquals(keyword, select.getFromItem().getAlias().getName());
+        assertRoundTrip("INSERT INTO t (" + keyword + ") VALUES (1)", dialect);
+        assertRoundTrip("UPDATE t SET " + keyword + " = 1", dialect);
+    }
+
+    @Test
+    void testOtherDialectKeywordsKeepTheirClausesWithoutTheDialect() throws JSQLParserException {
+        assertTrue(((PlainSelect) assertSqlCanBeParsedAndDeparsed("SELECT * FROM t FINAL", true))
+                .isUsingFinal());
+        assertInstanceOf(SetOperationList.class,
+                assertSqlCanBeParsedAndDeparsed("SELECT a FROM t MINUS SELECT b FROM u", true));
+        assertInstanceOf(XorExpression.class, ((PlainSelect) assertSqlCanBeParsedAndDeparsed(
+                "SELECT a XOR b FROM t", true)).getSelectItem(0).getExpression());
+        assertTrue(((PlainSelect) assertSqlCanBeParsedAndDeparsed(
+                "SELECT * FROM a LEFT SEMI JOIN b ON a.id = b.id", true)).getJoins().get(0)
+                .isSemi());
+        assertNotNull(((PlainSelect) assertSqlCanBeParsedAndDeparsed("SELECT TOP 10 a FROM t",
+                true)).getTop());
+
+        // MySQL keeps its own XOR and select modifiers
+        assertInstanceOf(XorExpression.class, ((PlainSelect) assertRoundTrip(
+                "SELECT a XOR b FROM t", Dialect.MYSQL)).getSelectItem(0).getExpression());
+        assertTrue(((PlainSelect) assertRoundTrip("SELECT DISTINCTROW a FROM t", Dialect.MYSQL))
+                .getDistinct().isUseDistinctRow());
+
+        // With PostgreSQL, XOR names the column alias instead
+        assertEquals("xor", ((PlainSelect) assertRoundTrip("SELECT a xor FROM t",
+                Dialect.POSTGRESQL)).getSelectItem(0).getAlias().getName());
     }
 }
