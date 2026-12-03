@@ -60,6 +60,7 @@ import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -882,6 +883,26 @@ public class KeywordsTest {
                 "ALTER TABLE and.t ADD COLUMN c INT",
                 parser -> parser.withDialect(Dialect.POSTGRESQL)));
         assertRoundTrip("SELECT a FROM t WHERE b = 1 AND c = 2", Dialect.MYSQL);
+    }
+
+    // SEL, which this parser reads as SELECT, is no keyword of MySQL or PostgreSQL.
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Dialect.class, names = {"MYSQL", "POSTGRESQL"})
+    void testSelIsAName(Dialect dialect) throws JSQLParserException {
+        CreateTable createTable =
+                (CreateTable) assertRoundTrip("CREATE TABLE sel (sel INT)", dialect);
+        assertEquals("sel", createTable.getTable().getName());
+        assertEquals("sel", createTable.getColumnDefinitions().get(0).getColumnName());
+        PlainSelect select = (PlainSelect) assertRoundTrip(
+                "SELECT sel, a sel FROM t sel WHERE sel.sel = 1", dialect);
+        assertEquals("sel", assertInstanceOf(Column.class,
+                select.getSelectItem(0).getExpression()).getColumnName());
+        assertEquals("sel", select.getSelectItem(1).getAlias().getName());
+        assertEquals("sel", select.getFromItem().getAlias().getName());
+
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse("SEL a FROM t",
+                parser -> parser.withDialect(dialect)));
+        assertInstanceOf(PlainSelect.class, CCJSqlParserUtil.parse("SEL a FROM t"));
     }
 
     // RUNNING, FINAL and APPROXIMATE start a function call only before a function name.

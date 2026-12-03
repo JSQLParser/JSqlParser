@@ -6022,6 +6022,7 @@ TOKEN_MGR_DECLS : {
 		t.absoluteBegin = getCurrentTokenAbsolutePosition();
 		t.absoluteEnd = t.absoluteBegin + t.image.length();
         positionComments(t);
+        lexSelAsName(t);
         lexMySqlNameBeforeDot(t);
         lastToken = t;
         // Track the lexical region independently of parser lookahead: nested SELECT
@@ -6039,6 +6040,20 @@ TOKEN_MGR_DECLS : {
 
     // the last token handed out with a token action, whose successor is the first end-of-file token
     private Token lastToken;
+
+    /**
+     * SEL, the short form of SELECT that this parser reads, is no keyword of MySQL or PostgreSQL:
+     * with their dialects it is an identifier.
+     */
+    private void lexSelAsName(Token t) {
+        if (t.kind == K_SELECT && t.image.length() == 3) {
+            Object dialect = configuration.getValue(Feature.dialect);
+            if (AbstractJSqlParser.Dialect.MYSQL.name().equals(dialect)
+                    || AbstractJSqlParser.Dialect.POSTGRESQL.name().equals(dialect)) {
+                t.kind = S_IDENTIFIER;
+            }
+        }
+    }
 
     /**
      * MySQL's lexer does not look a word up as a keyword when "." and an identifier character
