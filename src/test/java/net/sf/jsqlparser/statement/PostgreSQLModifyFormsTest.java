@@ -248,12 +248,22 @@ class PostgreSQLModifyFormsTest {
 
     @Test
     void mySqlHasNoOnlyTargets() throws JSQLParserException {
-        // MySQL's ONLY is no keyword of UPDATE or DELETE; the forms stay as they were
+        // MySQL has no ONLY in UPDATE or DELETE and reads it as the table, t as its alias
+        Update onlyTable =
+                (Update) assertSqlCanBeParsedAndDeparsed("UPDATE ONLY t SET a = 1", false,
+                        MYSQL);
+        assertEquals("ONLY", onlyTable.getTable().getName());
+        assertEquals("t", onlyTable.getTable().getAlias().getName());
+        assertFalse(onlyTable.getTableReference().hasInheritanceScope());
+        Delete onlyDelete = (Delete) assertSqlCanBeParsedAndDeparsed(
+                "DELETE FROM ONLY t WHERE a = 1", false, MYSQL);
+        assertEquals("ONLY", onlyDelete.getTable().getName());
+        assertFalse(onlyDelete.getTableReference().isOnly());
+        assertThrows(JSQLParserException.class,
+                () -> CCJSqlParserUtil.parse("UPDATE ONLY t SET a = 1", MARIADB));
+        assertThrows(JSQLParserException.class,
+                () -> CCJSqlParserUtil.parse("DELETE FROM ONLY t WHERE a = 1", MARIADB));
         for (Consumer<CCJSqlParser> dialect : Arrays.asList(MYSQL, MARIADB)) {
-            assertThrows(JSQLParserException.class,
-                    () -> CCJSqlParserUtil.parse("UPDATE ONLY t SET a = 1", dialect));
-            assertThrows(JSQLParserException.class,
-                    () -> CCJSqlParserUtil.parse("DELETE FROM ONLY t WHERE a = 1", dialect));
             Delete delete = (Delete) assertSqlCanBeParsedAndDeparsed("DELETE FROM only WHERE a = 1",
                     false, dialect);
             assertEquals("only", delete.getTable().getName());
