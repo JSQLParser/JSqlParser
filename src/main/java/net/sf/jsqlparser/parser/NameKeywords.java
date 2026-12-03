@@ -9,6 +9,11 @@
  */
 package net.sf.jsqlparser.parser;
 
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
+import java.util.Set;
+
 /**
  * The keyword sets that decide which keywords the parser reads as names: in
  * {@code RelObjectName()}, and with MySQL and PostgreSQL in {@code ObjectName()} and
@@ -24,6 +29,115 @@ package net.sf.jsqlparser.parser;
 final class NameKeywords implements CCJSqlParserConstants {
 
     private NameKeywords() {}
+
+    /**
+     * PostgreSQL 18's reserved keywords. Its grammar takes none of them as the name or the word
+     * value of a utility option, except ANALYZE and ANALYSE as names.
+     */
+    private static final Set<String> POSTGRESQL_RESERVED_KEYWORDS =
+            new HashSet<String>(Arrays.asList(
+                    "ALL", "ANALYSE", "ANALYZE", "AND", "ANY", "ARRAY", "AS", "ASC", "ASYMMETRIC",
+                    "BOTH",
+                    "CASE", "CAST", "CHECK", "COLLATE", "COLUMN", "CONSTRAINT", "CREATE",
+                    "CURRENT_CATALOG",
+                    "CURRENT_DATE", "CURRENT_ROLE", "CURRENT_TIME", "CURRENT_TIMESTAMP",
+                    "CURRENT_USER",
+                    "DEFAULT", "DEFERRABLE", "DESC", "DISTINCT", "DO", "ELSE", "END", "EXCEPT",
+                    "FALSE",
+                    "FETCH", "FOR", "FOREIGN", "FROM", "GRANT", "GROUP", "HAVING", "IN",
+                    "INITIALLY",
+                    "INTERSECT", "INTO", "LATERAL", "LEADING", "LIMIT", "LOCALTIME",
+                    "LOCALTIMESTAMP", "NOT",
+                    "NULL", "OFFSET", "ON", "ONLY", "OR", "ORDER", "PLACING", "PRIMARY",
+                    "REFERENCES",
+                    "RETURNING", "SELECT", "SESSION_USER", "SOME", "SYMMETRIC", "SYSTEM_USER",
+                    "TABLE", "THEN",
+                    "TO", "TRAILING", "TRUE", "UNION", "UNIQUE", "USER", "USING", "VARIADIC",
+                    "WHEN", "WHERE",
+                    "WINDOW", "WITH"));
+
+    /**
+     * PostgreSQL 18's type and function name keywords. Like its reserved keywords, its grammar
+     * takes none of them as a column identifier (ColId).
+     */
+    private static final Set<String> POSTGRESQL_TYPE_FUNC_NAME_KEYWORDS =
+            new HashSet<String>(Arrays.asList(
+                    "AUTHORIZATION", "BINARY", "COLLATION", "CONCURRENTLY", "CROSS",
+                    "CURRENT_SCHEMA",
+                    "FREEZE", "FULL", "ILIKE", "INNER", "IS", "ISNULL", "JOIN", "LEFT", "LIKE",
+                    "NATURAL",
+                    "NOTNULL", "OUTER", "OVERLAPS", "RIGHT", "SIMILAR", "TABLESAMPLE", "VERBOSE"));
+
+    /**
+     * PostgreSQL 18's column name keywords that are not a type name by themselves, so its grammar
+     * takes none of them as the single word of a definition value. NONE is one more, but a
+     * definition value takes it as the keyword it is.
+     */
+    private static final Set<String> POSTGRESQL_NON_TYPE_COL_NAME_KEYWORDS =
+            new HashSet<String>(Arrays.asList(
+                    "BETWEEN", "COALESCE", "EXISTS", "EXTRACT", "GREATEST", "GROUPING", "INOUT",
+                    "JSON_ARRAY",
+                    "JSON_ARRAYAGG", "JSON_EXISTS", "JSON_OBJECT", "JSON_OBJECTAGG", "JSON_QUERY",
+                    "JSON_SCALAR", "JSON_SERIALIZE", "JSON_TABLE", "JSON_VALUE", "LEAST",
+                    "MERGE_ACTION",
+                    "NATIONAL", "NORMALIZE", "NULLIF", "OUT", "OVERLAY", "POSITION", "PRECISION",
+                    "ROW",
+                    "SETOF", "SUBSTRING", "TREAT", "TRIM", "VALUES", "XMLATTRIBUTES", "XMLCONCAT",
+                    "XMLELEMENT", "XMLEXISTS", "XMLFOREST", "XMLNAMESPACES", "XMLPARSE", "XMLPI",
+                    "XMLROOT",
+                    "XMLSERIALIZE", "XMLTABLE"));
+
+    /**
+     * PostgreSQL 18's unreserved keywords and its column name keywords that are type names: the
+     * keywords that are in none of the sets above.
+     */
+    private static final Set<String> POSTGRESQL_OTHER_KEYWORDS = new HashSet<String>(Arrays.asList(
+            "ABORT", "ABSENT", "ABSOLUTE", "ACCESS", "ACTION", "ADD", "ADMIN", "AFTER",
+            "AGGREGATE", "ALSO", "ALTER", "ALWAYS", "ASENSITIVE", "ASSERTION", "ASSIGNMENT",
+            "AT", "ATOMIC", "ATTACH", "ATTRIBUTE", "BACKWARD", "BEFORE", "BEGIN", "BIGINT",
+            "BIT", "BOOLEAN", "BREADTH", "BY", "CACHE", "CALL", "CALLED", "CASCADE", "CASCADED",
+            "CATALOG", "CHAIN", "CHAR", "CHARACTER", "CHARACTERISTICS", "CHECKPOINT", "CLASS",
+            "CLOSE", "CLUSTER", "COLUMNS", "COMMENT", "COMMENTS", "COMMIT", "COMMITTED",
+            "COMPRESSION", "CONDITIONAL", "CONFIGURATION", "CONFLICT", "CONNECTION",
+            "CONSTRAINTS", "CONTENT", "CONTINUE", "CONVERSION", "COPY", "COST", "CSV", "CUBE",
+            "CURRENT", "CURSOR", "CYCLE", "DATA", "DATABASE", "DAY", "DEALLOCATE", "DEC",
+            "DECIMAL", "DECLARE", "DEFAULTS", "DEFERRED", "DEFINER", "DELETE", "DELIMITER",
+            "DELIMITERS", "DEPENDS", "DEPTH", "DETACH", "DICTIONARY", "DISABLE", "DISCARD",
+            "DOCUMENT", "DOMAIN", "DOUBLE", "DROP", "EACH", "EMPTY", "ENABLE", "ENCODING",
+            "ENCRYPTED", "ENFORCED", "ENUM", "ERROR", "ESCAPE", "EVENT", "EXCLUDE", "EXCLUDING",
+            "EXCLUSIVE", "EXECUTE", "EXPLAIN", "EXPRESSION", "EXTENSION", "EXTERNAL", "FAMILY",
+            "FILTER", "FINALIZE", "FIRST", "FLOAT", "FOLLOWING", "FORCE", "FORMAT", "FORWARD",
+            "FUNCTION", "FUNCTIONS", "GENERATED", "GLOBAL", "GRANTED", "GROUPS", "HANDLER",
+            "HEADER", "HOLD", "HOUR", "IDENTITY", "IF", "IMMEDIATE", "IMMUTABLE", "IMPLICIT",
+            "IMPORT", "INCLUDE", "INCLUDING", "INCREMENT", "INDENT", "INDEX", "INDEXES",
+            "INHERIT", "INHERITS", "INLINE", "INPUT", "INSENSITIVE", "INSERT", "INSTEAD", "INT",
+            "INTEGER", "INTERVAL", "INVOKER", "ISOLATION", "JSON", "KEEP", "KEY", "KEYS",
+            "LABEL", "LANGUAGE", "LARGE", "LAST", "LEAKPROOF", "LEVEL", "LISTEN", "LOAD",
+            "LOCAL", "LOCATION", "LOCK", "LOCKED", "LOGGED", "MAPPING", "MATCH", "MATCHED",
+            "MATERIALIZED", "MAXVALUE", "MERGE", "METHOD", "MINUTE", "MINVALUE", "MODE",
+            "MONTH", "MOVE", "NAME", "NAMES", "NCHAR", "NESTED", "NEW", "NEXT", "NFC", "NFD",
+            "NFKC", "NFKD", "NO", "NONE", "NORMALIZED", "NOTHING", "NOTIFY", "NOWAIT", "NULLS",
+            "NUMERIC", "OBJECT", "OBJECTS", "OF", "OFF", "OIDS", "OLD", "OMIT", "OPERATOR",
+            "OPTION", "OPTIONS", "ORDINALITY", "OTHERS", "OVER", "OVERRIDING", "OWNED", "OWNER",
+            "PARALLEL", "PARAMETER", "PARSER", "PARTIAL", "PARTITION", "PASSING", "PASSWORD",
+            "PATH", "PERIOD", "PLAN", "PLANS", "POLICY", "PRECEDING", "PREPARE", "PREPARED",
+            "PRESERVE", "PRIOR", "PRIVILEGES", "PROCEDURAL", "PROCEDURE", "PROCEDURES",
+            "PROGRAM", "PUBLICATION", "QUOTE", "QUOTES", "RANGE", "READ", "REAL", "REASSIGN",
+            "RECURSIVE", "REF", "REFERENCING", "REFRESH", "REINDEX", "RELATIVE", "RELEASE",
+            "RENAME", "REPEATABLE", "REPLACE", "REPLICA", "RESET", "RESTART", "RESTRICT",
+            "RETURN", "RETURNS", "REVOKE", "ROLE", "ROLLBACK", "ROLLUP", "ROUTINE", "ROUTINES",
+            "ROWS", "RULE", "SAVEPOINT", "SCALAR", "SCHEMA", "SCHEMAS", "SCROLL", "SEARCH",
+            "SECOND", "SECURITY", "SEQUENCE", "SEQUENCES", "SERIALIZABLE", "SERVER", "SESSION",
+            "SET", "SETS", "SHARE", "SHOW", "SIMPLE", "SKIP", "SMALLINT", "SNAPSHOT", "SOURCE",
+            "SQL", "STABLE", "STANDALONE", "START", "STATEMENT", "STATISTICS", "STDIN",
+            "STDOUT", "STORAGE", "STORED", "STRICT", "STRING", "STRIP", "SUBSCRIPTION",
+            "SUPPORT", "SYSID", "SYSTEM", "TABLES", "TABLESPACE", "TARGET", "TEMP", "TEMPLATE",
+            "TEMPORARY", "TEXT", "TIES", "TIME", "TIMESTAMP", "TRANSACTION", "TRANSFORM",
+            "TRIGGER", "TRUNCATE", "TRUSTED", "TYPE", "TYPES", "UESCAPE", "UNBOUNDED",
+            "UNCOMMITTED", "UNCONDITIONAL", "UNENCRYPTED", "UNKNOWN", "UNLISTEN", "UNLOGGED",
+            "UNTIL", "UPDATE", "VACUUM", "VALID", "VALIDATE", "VALIDATOR", "VALUE", "VARCHAR",
+            "VARYING", "VERSION", "VIEW", "VIEWS", "VIRTUAL", "VOLATILE", "WHITESPACE",
+            "WITHIN", "WITHOUT", "WORK", "WRAPPER", "WRITE", "XML", "YEAR", "YES", "ZONE"));
 
     /**
      * Whether the token is a name as it is: an identifier, a quoted identifier, a data type word or
@@ -199,14 +313,22 @@ final class NameKeywords implements CCJSqlParserConstants {
     }
 
     /**
-     * Whether the dialect reads the reserved keyword as the name of a schema object, where
-     * {@code ObjectName()} stands: one of {@link #isReservedName(int)} that the dialect does not
-     * reserve. These are the keywords that PostgreSQL 18's {@code pg_get_keywords()} lists as
-     * unreserved or col_name, or does not list, and the keywords that MySQL 8.4 does not reserve or
-     * does not know. QUALIFY is left out for MySQL: {@code INFORMATION_SCHEMA.KEYWORDS} lists it as
-     * non-reserved, but MySQL rejects it as a name.
+     * Whether the dialect reads the reserved keyword, spelled as the word it is, as the name of a
+     * schema object, where {@code ObjectName()} stands: one of {@link #isReservedName(int)} that
+     * the dialect does not reserve. With PostgreSQL that is a column identifier (ColId) of
+     * {@link #isPostgreSqlColId(String)}. With MySQL these are the keywords that MySQL 8.4 does not
+     * reserve or does not know; QUALIFY is left out, as MySQL rejects it as a name although
+     * {@code INFORMATION_SCHEMA.KEYWORDS} lists it as non-reserved.
      */
-    static boolean isObjectName(String dialect, int kind) {
+    static boolean isObjectName(String dialect, Token token) {
+        if (!isReservedName(token.kind)) {
+            return false;
+        }
+        int kind = token.kind;
+        String word = keywordOf(kind);
+        if (!word.equalsIgnoreCase(token.image)) {
+            return false;
+        }
         if (AbstractJSqlParser.Dialect.MYSQL.name().equals(dialect)) {
             switch (kind) {
                 case K_ANY:
@@ -229,29 +351,46 @@ final class NameKeywords implements CCJSqlParserConstants {
             }
         }
         if (AbstractJSqlParser.Dialect.POSTGRESQL.name().equals(dialect)) {
-            switch (kind) {
-                case K_BETWEEN:
-                case K_CASEWHEN:
-                case K_CONNECT:
-                case K_GLOBAL:
-                case K_GROUPING:
-                case K_IF:
-                case K_IIF:
-                case K_INTERVAL:
-                case K_OPTIMIZE:
-                case K_PROCEDURE:
-                case K_PUBLIC:
-                case K_SET:
-                case K_START:
-                case K_TABLES:
-                case K_VALUE:
-                case K_VALUES:
-                    return true;
-                default:
-                    return false;
-            }
+            return isPostgreSqlColId(word);
         }
         return false;
+    }
+
+    /** The word of a keyword token, from its name: K_ALL is ALL. */
+    private static String keywordOf(int kind) {
+        String image = tokenImage[kind];
+        return image.startsWith("<K_") ? image.substring(3, image.length() - 1) : image;
+    }
+
+    /** Whether the word is a keyword of PostgreSQL 18, of any kind. A quoted identifier is none. */
+    static boolean isPostgreSqlKeyword(String word) {
+        String upper = word.toUpperCase(Locale.ROOT);
+        return POSTGRESQL_RESERVED_KEYWORDS.contains(upper)
+                || POSTGRESQL_TYPE_FUNC_NAME_KEYWORDS.contains(upper)
+                || POSTGRESQL_NON_TYPE_COL_NAME_KEYWORDS.contains(upper)
+                || POSTGRESQL_OTHER_KEYWORDS.contains(upper);
+    }
+
+    /** Whether PostgreSQL 18 reserves the word. */
+    static boolean isPostgreSqlReserved(String word) {
+        return POSTGRESQL_RESERVED_KEYWORDS.contains(word.toUpperCase(Locale.ROOT));
+    }
+
+    /**
+     * Whether the word is a column name keyword of PostgreSQL 18 that is not a type name by itself.
+     */
+    static boolean isPostgreSqlNonTypeColName(String word) {
+        return POSTGRESQL_NON_TYPE_COL_NAME_KEYWORDS.contains(word.toUpperCase(Locale.ROOT));
+    }
+
+    /**
+     * Whether PostgreSQL 18 takes the word as a column identifier (ColId), the name of a table,
+     * column and most other objects: neither a reserved nor a type or function name keyword.
+     */
+    static boolean isPostgreSqlColId(String word) {
+        String upper = word.toUpperCase(Locale.ROOT);
+        return !POSTGRESQL_RESERVED_KEYWORDS.contains(upper)
+                && !POSTGRESQL_TYPE_FUNC_NAME_KEYWORDS.contains(upper);
     }
 
 }
