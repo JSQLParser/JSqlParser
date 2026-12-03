@@ -976,12 +976,6 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return result;
     }
 
-    /** Whether the token can name a function: an identifier or a non-reserved keyword. */
-    private static boolean isFunctionNameToken(Token t) {
-        return t.kind == S_IDENTIFIER || t.kind == S_QUOTED_IDENTIFIER
-                || NameKeywords.isNonReserved(t.kind);
-    }
-
     // True when a fresh evaluation started at this token would pass all
     // first-token guards and run the same chain walk.
     private boolean isFunctionAheadChainStartEligible(Token t) {
@@ -1004,7 +998,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
 
         // Optional APPROXIMATE keyword, only before a function name: approximate IN (1, 2)
         // compares a column named approximate, and approximate(x) calls a function of that name
-        if (t.kind == K_APPROXIMATE && isFunctionNameToken(getToken(2))) {
+        if (t.kind == K_APPROXIMATE && NameKeywords.isIdentifierOrNonReserved(getToken(2).kind)) {
             t = getToken(2);
         }
 
@@ -1102,7 +1096,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             if      (op == K_AND || op == OP_DOUBLEAND) prec = 4;
             // MySQL puts XOR between AND and OR; other dialects keep one
             // left-associative level for OR and XOR.
-            else if (op == K_XOR && !isDialectIdentifierKeyword(op))
+            else if (op == K_XOR && !isDialectName(op))
                 prec = Dialect.MYSQL.name().equals(getAsString(Feature.dialect)) ? 3 : 2;
             else if (op == K_OR)                        prec = 2;
             else if (ternary)                           prec = 2;
@@ -1396,7 +1390,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         Token token = getToken(offset);
         do {
             token = nextWithItemToken(token);
-            if (!isIdentifierishNameToken(token)) {
+            if (!isNameToken(token)) {
                 return false;
             }
             token = nextWithItemToken(token);
@@ -1428,13 +1422,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     }
 
     /**
-     * Whether the token could start a {@link #RelObjectName()}, mirroring the token
-     * alternatives accepted there (base identifiers, DATA_TYPE, non-reserved keywords
-     * and the reserved-keyword-as-identifier list).
+     * Whether the token could start a {@link #RelObjectName()} with the selected dialect, as
+     * NameKeywords.isName() decides from the token alternatives accepted there.
      */
-    private boolean isIdentifierishNameToken(Token t) {
-        return NameKeywords.isBaseName(t.kind) || NameKeywords.isNonReserved(t.kind)
-                || NameKeywords.isReservedName(t.kind) || isDialectIdentifierKeyword(t.kind);
+    private boolean isNameToken(Token t) {
+        return NameKeywords.isName(getAsString(Feature.dialect), t.kind);
     }
 
     private Token nextWithItemToken(Token current) {
@@ -1468,7 +1460,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             if (t1.kind == K_FUNCTION || t1.kind == K_RECURSIVE) {
                 return false;
             }
-            if (!isIdentifierishNameToken(t1)) {
+            if (!isNameToken(t1)) {
                 return true;
             }
             Token next = getToken(2);
@@ -1680,10 +1672,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return false;
         }
         int kind = getToken(2).kind;
-        if (kind == S_IDENTIFIER || kind == S_QUOTED_IDENTIFIER) {
-            return true;
-        }
-        return NameKeywords.isNonReserved(kind)
+        return NameKeywords.isIdentifierOrNonReserved(kind)
                 && kind != K_OVERRIDING && kind != K_BY && kind != K_TABLE;
     }
 
@@ -2177,7 +2166,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return true;
         }
         Token next = getToken(2);
-        return isIdentifierishNameToken(next) || relationTarget && next.kind == OPENING_BRACKET;
+        return isNameToken(next) || relationTarget && next.kind == OPENING_BRACKET;
     }
 
     /**
@@ -2406,7 +2395,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     /** SEMI/ANTI stay contextual identifiers unless they prefix a JOIN. */
     private boolean isSemiAntiJoinAhead() {
         int kind = getToken(1).kind;
-        if (kind != K_SEMI && kind != K_ANTI || isDialectIdentifierKeyword(kind)) {
+        if (kind != K_SEMI && kind != K_ANTI || isDialectName(kind)) {
             return false;
         }
         return getToken(2).kind == K_JOIN;
@@ -2481,9 +2470,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         Token next = getToken(1);
         return next.kind == OPENING_BRACKET || next.kind == OP_CARET
                 || next.kind == OPENING_CURLY_BRACKET && "-".equals(getToken(2).image)
-                || next.kind == S_IDENTIFIER || next.kind == S_QUOTED_IDENTIFIER
-                || next.kind == DATA_TYPE
-                || NameKeywords.isNonReserved(next.kind);
+                || next.kind == DATA_TYPE || NameKeywords.isIdentifierOrNonReserved(next.kind);
     }
 
     private static boolean isSliceDelimiter(Token token) {
@@ -2524,7 +2511,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         }
         Token next = getToken(2);
         int following = getToken(3).kind;
-        if (isDialectIdentifierKeyword(next.kind)) {
+        if (isDialectName(next.kind)) {
             return false;
         }
         switch (next.kind) {
@@ -2612,7 +2599,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         while (true) {
             // column [. column]* AS name
             while (true) {
-                if (!isIdentifierishNameToken(token)) {
+                if (!isNameToken(token)) {
                     return false;
                 }
                 token = nextWithItemToken(token);
@@ -2625,7 +2612,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 return false;
             }
             token = nextWithItemToken(token);
-            if (!isIdentifierishNameToken(token)) {
+            if (!isNameToken(token)) {
                 return false;
             }
             token = nextWithItemToken(token);
@@ -2656,7 +2643,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             case K_PARTITION: case K_ORDER: case K_ROWS: case K_RANGE: case K_GROUPS:
                 return false;
             default:
-                return isIdentifierishNameToken(token);
+                return isNameToken(token);
         }
     }
 
@@ -2714,7 +2701,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         }
 
         // A keyword of another dialect is a plain name in a dialect that lacks it
-        if (isDialectIdentifierKeyword(kind)) {
+        if (isDialectName(kind)) {
             return true;
         }
 
@@ -2837,8 +2824,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         int offset = 2;
         while (true) {
             int kind = getToken(offset).kind;
-            if (kind != S_IDENTIFIER && kind != S_QUOTED_IDENTIFIER && kind != DATA_TYPE
-                    && !NameKeywords.isNonReserved(kind)) {
+            if (kind != DATA_TYPE && !NameKeywords.isIdentifierOrNonReserved(kind)) {
                 return false;
             }
             String next = getToken(offset + 1).image;
@@ -2968,15 +2954,15 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return false;
         }
         int offset = 2;
-        while (isIdentifierishNameToken(getToken(offset)) && ".".equals(getToken(offset + 1).image)) {
+        while (isNameToken(getToken(offset)) && ".".equals(getToken(offset + 1).image)) {
             offset += 2;
         }
-        if (!isIdentifierishNameToken(getToken(offset))) {
+        if (!isNameToken(getToken(offset))) {
             return false;
         }
         Token next = getToken(offset + 1);
         return next.kind == K_AS || isMySqlLockTypeAhead(offset + 1)
-                || isIdentifierishNameToken(next) && isMySqlLockTypeAhead(offset + 2);
+                || isNameToken(next) && isMySqlLockTypeAhead(offset + 2);
     }
 
     private boolean isMySqlLockTypeAhead(int offset) {
@@ -3044,11 +3030,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return false;
         }
         int offset = 2;
-        while (isIdentifierishNameToken(getToken(offset)) && ".".equals(getToken(offset + 1).image)) {
+        while (isNameToken(getToken(offset)) && ".".equals(getToken(offset + 1).image)) {
             offset += 2;
         }
         int action = getToken(offset + 1).kind;
-        return isIdentifierishNameToken(getToken(offset))
+        return isNameToken(getToken(offset))
                 && (action == K_OPEN || action == K_READ || action == K_CLOSE);
     }
 
@@ -3061,9 +3047,9 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         switch (next.kind) {
             case K_FIRST: case K_NEXT: case K_LAST:
             case OP_GREATERTHANEQUALS: case OP_MINORTHANEQUALS:
-                return isIdentifierishNameToken(getToken(1));
+                return isNameToken(getToken(1));
             default:
-                return isIdentifierishNameToken(getToken(1)) && ("=".equals(next.image)
+                return isNameToken(getToken(1)) && ("=".equals(next.image)
                         || "<".equals(next.image) || ">".equals(next.image)
                         || next.kind == S_IDENTIFIER && "PREV".equalsIgnoreCase(next.image));
         }
@@ -3085,7 +3071,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         Token next = getToken(3);
         int end = getToken(4).kind;
         return dialect == null && (next.kind == K_IF && end == K_EXISTS
-                || isIdentifierishNameToken(next)
+                || isNameToken(next)
                         && (end == EOF || end == ST_SEMICOLON || ".".equals(getToken(4).image)));
     }
 
@@ -3318,7 +3304,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return false;
         }
         Token channel = getToken(2);
-        return getAsString(Feature.dialect) != null || isIdentifierishNameToken(channel)
+        return getAsString(Feature.dialect) != null || isNameToken(channel)
                 || kind == K_UNLISTEN && "*".equals(channel.image);
     }
 
@@ -3365,7 +3351,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     private boolean isCopyBinaryAhead() {
         Token next = getToken(2);
         return getToken(1).kind == K_BINARY && isPostgreSqlUtilityDialect()
-                && next.kind != K_FROM && next.kind != K_TO && isIdentifierishNameToken(next);
+                && next.kind != K_FROM && next.kind != K_TO && isNameToken(next);
     }
 
     /** Whether an option of PostgreSQL's COPY syntax from before 9.0, as copy_opt_item, follows. */
@@ -3699,7 +3685,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 || next.kind == K_ANALYSE || "FREEZE".equalsIgnoreCase(next.image))) {
             return true;
         }
-        return isIdentifierishNameToken(next) && isMaintenanceTableEnd(getToken(3), targets);
+        return isNameToken(next) && isMaintenanceTableEnd(getToken(3), targets);
     }
 
     /**
@@ -3759,7 +3745,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
 
     /** Whether the token can name a cursor: PostgreSQL takes any column identifier (ColId). */
     private boolean isCursorNameToken(Token token) {
-        if (!isIdentifierishNameToken(token)) {
+        if (!isNameToken(token)) {
             return false;
         }
         String word = token.image.toUpperCase(Locale.ROOT);
@@ -3882,7 +3868,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         }
         Token next = getToken(2);
         return getAsString(Feature.dialect) != null || next.kind == K_ONLY
-                || isIdentifierishNameToken(next) && isMaintenanceTableEnd(getToken(3), true);
+                || isNameToken(next) && isMaintenanceTableEnd(getToken(3), true);
     }
 
     /**
@@ -4055,7 +4041,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     private boolean isConstraintNameBeforeKindAhead() {
         int kind = getToken(1).kind;
         // PRIMARY is reserved in MySQL and PostgreSQL, and MySQL reserves the index words too
-        if (!isIdentifierishNameToken(getToken(1)) || kind == K_PRIMARY || isMySqlDialect()
+        if (!isNameToken(getToken(1)) || kind == K_PRIMARY || isMySqlDialect()
                 && (kind == K_KEY || kind == K_INDEX || kind == K_FULLTEXT || kind == K_SPATIAL)) {
             return false;
         }
@@ -4664,7 +4650,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
      * not know it as a keyword at all, so it is a plain identifier there. Without a dialect it
      * stays reserved.
      */
-    private boolean isDialectIdentifierKeyword(int kind) {
+    private boolean isDialectName(int kind) {
         return NameKeywords.isDialectName(getAsString(Feature.dialect), kind);
     }
 
@@ -5227,7 +5213,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         // These existing modifiers remain available without a dialect preset.
         if (token.kind == K_STRAIGHT || token.kind == K_SQL_CACHE
                 || token.kind == K_SQL_CALC_FOUND_ROWS) {
-            return !isDialectIdentifierKeyword(token.kind);
+            return !isDialectName(token.kind);
         }
         // Keep qualified names, aliases and standalone identifier expressions intact.
         int next = getToken(2).kind;
@@ -5751,7 +5737,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             boolean name = next == S_IDENTIFIER || next == S_QUOTED_IDENTIFIER || next == OPENING_BRACKET;
             switch (prev.kind) {
                 case K_FROM: case K_JOIN: case K_UPDATE: case K_INTO: case K_USING:
-                    return name || NameKeywords.isNonReserved(next);
+                    return next == OPENING_BRACKET || NameKeywords.isIdentifierOrNonReserved(next);
                 case K_COMMA:
                     // a column definition continues with its type, as in (a INT, only INT)
                     return name;
@@ -5978,7 +5964,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     }
 
     private boolean isConditionKeywordAhead(int offset) {
-        if (isDialectIdentifierKeyword(getToken(offset).kind)) {
+        if (isDialectName(getToken(offset).kind)) {
             return false;
         }
         switch (getToken(offset).kind) {
@@ -9435,7 +9421,7 @@ ResetStatement ResetPersist():
     [
         // MySQL reserves IF, so IF without EXISTS starts the next statement
         LOOKAHEAD({ getToken(1).kind == K_IF ? getToken(2).kind == K_EXISTS
-                : isIdentifierishNameToken(getToken(1)) })
+                : isNameToken(getToken(1)) })
         [ LOOKAHEAD(2) <K_IF> <K_EXISTS> { reset.setIfExists(true); } ]
         // MySQL's persisted_variable_ident: ident, ident.ident or DEFAULT.ident
         (
@@ -12703,7 +12689,7 @@ String RelObjectName() :
 
       /* ── Keywords of other dialects that the selected dialect lacks ──── */
       /*    (before the guarded list, whose guard checks the position only) */
-      | LOOKAHEAD({ isDialectIdentifierKeyword(getToken(1).kind) })
+      | LOOKAHEAD({ isDialectName(getToken(1).kind) })
         ( tk=<K_CONNECT_BY_ROOT> | tk=<K_DISTINCTROW> | tk=<K_EXCLUDES> | tk=<K_FINAL>
           | tk=<K_ILIKE> | tk=<K_INCLUDES> | tk=<K_MINUS> | tk=<K_NOCYCLE> | tk=<K_OUTPUT>
           | tk=<K_PIVOT> | tk=<K_PREFERRING> | tk=<K_QUALIFY> | tk=<K_SEMI> | tk=<K_SQL_CACHE>
@@ -12772,9 +12758,10 @@ Token ReservedKeyword() :
  * JavaCC's FIRST-set computation (which would cause choice conflicts in
  * expression parsing, subselect detection, etc.).
  *
- * Used only in specific contexts where the old grammar's RelObjectNameExt2
- * was called: dotted-name continuations, index/constraint names, type names,
- * named-parameter identifier chains, and join table references.
+ * NamePart() reads the parts of a qualified name after "." through it. It also
+ * reads the constraint and the index column of ON CONFLICT, the names of named
+ * function arguments, the field names of STRUCT types and the first part of an
+ * identifier chain.
  */
 String RelObjectNameExt() :
 { Token tk = null; String result = null; }
@@ -13851,7 +13838,7 @@ PlainSelect PlainSelect() #PlainSelect:
 
     // A choice rather than [ ... ], so that the dialect check also holds while scanning ahead
     (
-        LOOKAHEAD({ getToken(1).kind == K_STRAIGHT && !isDialectIdentifierKeyword(K_STRAIGHT) })
+        LOOKAHEAD({ getToken(1).kind == K_STRAIGHT && !isDialectName(K_STRAIGHT) })
         <K_STRAIGHT> { plainSelect.setMySqlHintStraightJoin(true); }
         |
         {}
@@ -13866,7 +13853,7 @@ PlainSelect PlainSelect() #PlainSelect:
     // Redshift allows TOP before DISTINCT
     // https://docs.aws.amazon.com/redshift/latest/dg/r_SELECT_list.html
     // @Todo: reflect the order when de-parsing
-    [ LOOKAHEAD(2, { !isDialectIdentifierKeyword(K_TOP) }) top = Top() { plainSelect.setTop(top);    } ]
+    [ LOOKAHEAD(2, { !isDialectName(K_TOP) }) top = Top() { plainSelect.setTop(top);    } ]
 
     ( LOOKAHEAD({ isMySqlSelectModifierAhead() }) MySqlSelectModifier(plainSelect) )*
 
@@ -13879,7 +13866,7 @@ PlainSelect PlainSelect() #PlainSelect:
             [ LOOKAHEAD(2) "ON" "(" distinctOn=SelectItemsList() { plainSelect.getDistinct().setOnSelectItems(distinctOn); } ")" ]
         )
         |
-        LOOKAHEAD({ getToken(1).kind == K_DISTINCTROW && !isDialectIdentifierKeyword(K_DISTINCTROW) })
+        LOOKAHEAD({ getToken(1).kind == K_DISTINCTROW && !isDialectName(K_DISTINCTROW) })
         <K_DISTINCTROW> { distinct = new Distinct(); distinct.setUseDistinctRow(true); plainSelect.setDistinct(distinct); }
         |
         <K_UNIQUE> { distinct = new Distinct(true); plainSelect.setDistinct(distinct); }
@@ -13904,7 +13891,7 @@ PlainSelect PlainSelect() #PlainSelect:
         )
     ]
 
-    [ LOOKAHEAD(2, { !isDialectIdentifierKeyword(K_TOP) }) top = Top() { plainSelect.setTop(top);    } ]
+    [ LOOKAHEAD(2, { !isDialectName(K_TOP) }) top = Top() { plainSelect.setTop(top);    } ]
 
     (
         // PostgreSQL allows SELECT with no target expressions.
@@ -15842,14 +15829,14 @@ OracleHierarchicalExpression OracleHierarchicalQueryClause():
     (
         (
             <K_START> <K_WITH>  expr=XorExpression() {result.setStartExpression(expr);}
-            <K_CONNECT> <K_BY> [ LOOKAHEAD(1, { !isDialectIdentifierKeyword(K_NOCYCLE) }) <K_NOCYCLE> { result.setNoCycle(true); } ] expr=XorExpression()
+            <K_CONNECT> <K_BY> [ LOOKAHEAD(1, { !isDialectName(K_NOCYCLE) }) <K_NOCYCLE> { result.setNoCycle(true); } ] expr=XorExpression()
             {
                 result.setConnectExpression(expr);
             }
         )
         |
         (
-            <K_CONNECT> <K_BY> [ LOOKAHEAD(1, { !isDialectIdentifierKeyword(K_NOCYCLE) }) <K_NOCYCLE> { result.setNoCycle(true); } ] expr=XorExpression()
+            <K_CONNECT> <K_BY> [ LOOKAHEAD(1, { !isDialectName(K_NOCYCLE) }) <K_NOCYCLE> { result.setNoCycle(true); } ] expr=XorExpression()
             {
                 result.setConnectExpression(expr);
                 result.setConnectFirst(true);
@@ -16571,7 +16558,7 @@ Expression XorExpression():
 {
     result=AndChain()
     (
-        LOOKAHEAD(2, { getToken(1).kind != K_XOR || !isDialectIdentifierKeyword(K_XOR) })
+        LOOKAHEAD(2, { getToken(1).kind != K_XOR || !isDialectName(K_XOR) })
         (
             <K_OR>  right=AndChain() { result = new OrExpression(result, right); linkAST(result, first); }
             |
@@ -17770,7 +17757,7 @@ Expression PrimaryExpression() #PrimaryExpression:
         // RUNNING and FINAL start a row pattern function only before a function name, so
         // running IN (1, 2) compares a column named running
         | LOOKAHEAD({ !interrupted && (isKeywordAhead("RUNNING") || getToken(1).kind == K_FINAL)
-                && isFunctionNameToken(getToken(2)) && getToken(3).kind == OPENING_BRACKET })
+                && NameKeywords.isIdentifierOrNonReserved(getToken(2).kind) && getToken(3).kind == OPENING_BRACKET })
           retval=RowPatternFunction()
 
         | LOOKAHEAD({ !interrupted && isFunctionAhead() })
@@ -17811,7 +17798,7 @@ Expression PrimaryExpression() #PrimaryExpression:
         | LOOKAHEAD(2, {!interrupted}) retval = NextValExpression()
 
         | LOOKAHEAD({ getToken(1).kind == K_CONNECT_BY_ROOT
-                && !isDialectIdentifierKeyword(K_CONNECT_BY_ROOT) })
+                && !isDialectName(K_CONNECT_BY_ROOT) })
           retval=ConnectByRootOperator()
 
         | LOOKAHEAD({ isPriorOperatorAhead() }) retval=ConnectByPriorOperator()
@@ -19977,7 +19964,7 @@ Function InternalFunction(boolean escaped):
 {
     // A choice rather than [ ... ], so that the check also holds while scanning ahead
     (
-        LOOKAHEAD({ getToken(1).kind == K_APPROXIMATE && isFunctionNameToken(getToken(2)) })
+        LOOKAHEAD({ getToken(1).kind == K_APPROXIMATE && NameKeywords.isIdentifierOrNonReserved(getToken(2).kind) })
         prefixToken = <K_APPROXIMATE>
         |
         {}
@@ -24617,7 +24604,7 @@ ClusterStatement Cluster():
             token=<K_VERBOSE> { statement.addOptions(linkToLastToken(new UtilityOption(token.image))); }
         ]
         [
-            LOOKAHEAD({ getToken(2).kind == K_ON && isIdentifierishNameToken(getToken(1)) })
+            LOOKAHEAD({ getToken(2).kind == K_ON && isNameToken(getToken(1)) })
             index=ObjectName() <K_ON> table=Table()
             {
                 statement.setTable(table);

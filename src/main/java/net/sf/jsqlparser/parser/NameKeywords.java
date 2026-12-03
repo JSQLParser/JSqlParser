@@ -42,6 +42,21 @@ final class NameKeywords implements CCJSqlParserConstants {
         }
     }
 
+    /** Whether the token is an identifier, quoted or not, or a non-reserved keyword. */
+    static boolean isIdentifierOrNonReserved(int kind) {
+        return kind == S_IDENTIFIER || kind == S_QUOTED_IDENTIFIER || isNonReserved(kind);
+    }
+
+    /**
+     * Whether the token can be a name read by {@code RelObjectName()} with the dialect, where the
+     * position allows it: a name as it is, a non-reserved keyword, a reserved keyword that can
+     * still be a name, or a keyword of another dialect that the dialect does not know.
+     */
+    static boolean isName(String dialect, int kind) {
+        return isBaseName(kind) || isNonReserved(kind) || isReservedName(kind)
+                || isDialectName(dialect, kind);
+    }
+
     /**
      * Whether the keyword is non-reserved, a name wherever a name may stand: the grammar declares
      * these keywords between the MIN_NON_RESERVED_WORD and MAX_NON_RESERVED_WORD tokens.

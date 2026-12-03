@@ -52,8 +52,7 @@ class NameKeywordsTest {
     @MethodSource("reservedKeywords")
     void testReservedKeywordIsANameExactlyWhenASetHoldsIt(String keyword, Dialect dialect) {
         int kind = CCJSqlParserUtil.newParser(keyword).getNextToken().kind;
-        boolean name = NameKeywords.isNonReserved(kind) || NameKeywords.isReservedName(kind)
-                || NameKeywords.isDialectName(dialect == null ? null : dialect.name(), kind);
+        boolean name = NameKeywords.isName(dialect == null ? null : dialect.name(), kind);
 
         assertEquals(name, parses("ALTER TABLE t ADD COLUMN " + keyword + " INT", dialect),
                 "after COLUMN");
