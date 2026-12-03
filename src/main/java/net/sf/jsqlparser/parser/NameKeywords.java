@@ -31,6 +31,54 @@ final class NameKeywords implements CCJSqlParserConstants {
     private NameKeywords() {}
 
     /**
+     * MySQL 8.4's reserved keywords, as {@code INFORMATION_SCHEMA.KEYWORDS} lists them (RESERVED =
+     * 1).
+     */
+    private static final Set<String> MYSQL_RESERVED_KEYWORDS = new HashSet<String>(Arrays.asList(
+            "ACCESSIBLE", "ADD", "ALL", "ALTER", "ANALYZE", "AND", "AS", "ASC", "ASENSITIVE",
+            "BEFORE", "BETWEEN", "BIGINT", "BINARY", "BLOB", "BOTH", "BY", "CALL", "CASCADE",
+            "CASE", "CHANGE", "CHAR", "CHARACTER", "CHECK", "CLUSTERING", "COLLATE", "COLUMN",
+            "CONDITION", "CONSTRAINT", "CONTINUE", "CONVERT", "CREATE", "CROSS", "CUME_DIST",
+            "CURRENT_DATE", "CURRENT_TIME", "CURRENT_TIMESTAMP", "CURRENT_USER", "CURSOR",
+            "DATABASE", "DATABASES", "DAY_HOUR", "DAY_MICROSECOND", "DAY_MINUTE", "DAY_SECOND",
+            "DEC", "DECIMAL", "DECLARE", "DEFAULT", "DELAYED", "DELETE", "DENSE_RANK", "DESC",
+            "DESCRIBE", "DETERMINISTIC", "DISTINCT", "DISTINCTROW", "DIV", "DOUBLE", "DROP", "DUAL",
+            "EACH", "ELSE", "ELSEIF", "EMPTY", "ENCLOSED", "ESCAPED", "EXCEPT", "EXISTS", "EXIT",
+            "EXPLAIN", "FALSE", "FETCH", "FIRST_VALUE", "FLOAT", "FLOAT4", "FLOAT8", "FOR", "FORCE",
+            "FOREIGN", "FROM", "FULLTEXT", "FUNCTION", "GENERATED", "GET", "GRANT", "GROUP",
+            "GROUPING", "GROUPS", "HAVING", "HIGH_PRIORITY", "HOUR_MICROSECOND", "HOUR_MINUTE",
+            "HOUR_SECOND", "IF", "IGNORE", "IN", "INDEX", "INFILE", "INNER", "INOUT", "INSENSITIVE",
+            "INSERT", "INT", "INT1", "INT2", "INT3", "INT4", "INT8", "INTEGER", "INTERSECT",
+            "INTERVAL", "INTO", "IO_AFTER_GTIDS", "IO_BEFORE_GTIDS", "IS", "ITERATE", "JOIN",
+            "JSON_TABLE", "KEY", "KEYS", "KILL", "LAG", "LAST_VALUE", "LATERAL", "LEAD", "LEADING",
+            "LEAVE", "LEFT", "LIKE", "LIMIT", "LINEAR", "LINES", "LOAD", "LOCALTIME",
+            "LOCALTIMESTAMP", "LOCK", "LONG", "LONGBLOB", "LONGTEXT", "LOOP", "LOW_PRIORITY",
+            "MATCH", "MAXVALUE", "MEDIUMBLOB", "MEDIUMINT", "MEDIUMTEXT", "MIDDLEINT",
+            "MINUTE_MICROSECOND", "MINUTE_SECOND", "MOD", "MODIFIES", "NATURAL", "NOT",
+            "NO_WRITE_TO_BINLOG", "NTH_VALUE", "NTILE", "NULL", "NUMERIC", "OF", "ON", "OPTIMIZE",
+            "OPTIMIZER_COSTS", "OPTION", "OPTIONALLY", "OR", "ORDER", "OUT", "OUTER", "OUTFILE",
+            "OVER", "PARTITION", "PERCENT_RANK", "PERCONA_SEQUENCE_TABLE", "PRECISION", "PRIMARY",
+            "PROCEDURE", "PURGE", "RANGE", "RANK", "READ", "READS", "READ_WRITE", "REAL",
+            "RECURSIVE", "REFERENCES", "REGEXP", "RELEASE", "RENAME", "REPEAT", "REPLACE",
+            "REQUIRE", "RESIGNAL", "RESTRICT", "RETURN", "REVOKE", "RIGHT", "RLIKE", "ROW", "ROWS",
+            "ROW_NUMBER", "SCHEMA", "SCHEMAS", "SECOND_MICROSECOND", "SELECT", "SENSITIVE",
+            "SEPARATOR", "SET", "SHOW", "SIGNAL", "SMALLINT", "SPATIAL", "SPECIFIC", "SQL",
+            "SQLEXCEPTION", "SQLSTATE", "SQLWARNING", "SQL_BIG_RESULT", "SQL_CALC_FOUND_ROWS",
+            "SQL_SMALL_RESULT", "SSL", "STARTING", "STORED", "STRAIGHT_JOIN", "SYSTEM", "TABLE",
+            "TERMINATED", "THEN", "TINYBLOB", "TINYINT", "TINYTEXT", "TO", "TRAILING", "TRIGGER",
+            "TRUE", "UNDO", "UNION", "UNIQUE", "UNLOCK", "UNSIGNED", "UPDATE", "USAGE", "USE",
+            "USING", "UTC_DATE", "UTC_TIME", "UTC_TIMESTAMP", "VALUES", "VARBINARY", "VARCHAR",
+            "VARCHARACTER", "VARYING", "VIRTUAL", "WHEN", "WHERE", "WHILE", "WINDOW", "WITH",
+            "WRITE", "XOR", "YEAR_MONTH", "ZEROFILL"));
+
+    /**
+     * Keywords that {@code INFORMATION_SCHEMA.KEYWORDS} lists as non-reserved, but that MySQL 8.4
+     * rejects as the name of a table, a column or an alias.
+     */
+    private static final Set<String> MYSQL_REJECTED_NAMES =
+            new HashSet<String>(Arrays.asList("QUALIFY", "TABLESAMPLE"));
+
+    /**
      * PostgreSQL 18's reserved keywords. Its grammar takes none of them as the name or the word
      * value of a utility option, except ANALYZE and ANALYSE as names.
      */
@@ -316,9 +364,8 @@ final class NameKeywords implements CCJSqlParserConstants {
      * Whether the dialect reads the reserved keyword, spelled as the word it is, as the name of a
      * schema object, where {@code ObjectName()} stands: one of {@link #isReservedName(int)} that
      * the dialect does not reserve. With PostgreSQL that is a column identifier (ColId) of
-     * {@link #isPostgreSqlColId(String)}. With MySQL these are the keywords that MySQL 8.4 does not
-     * reserve or does not know; QUALIFY is left out, as MySQL rejects it as a name although
-     * {@code INFORMATION_SCHEMA.KEYWORDS} lists it as non-reserved.
+     * {@link #isPostgreSqlColId(String)}, and with MySQL a word of
+     * {@link #isMySqlIdentifier(String)}.
      */
     static boolean isObjectName(String dialect, Token token) {
         if (!isReservedName(token.kind)) {
@@ -330,25 +377,7 @@ final class NameKeywords implements CCJSqlParserConstants {
             return false;
         }
         if (AbstractJSqlParser.Dialect.MYSQL.name().equals(dialect)) {
-            switch (kind) {
-                case K_ANY:
-                case K_CASEWHEN:
-                case K_CONNECT:
-                case K_FULL:
-                case K_GLOBAL:
-                case K_IIF:
-                case K_OFFSET:
-                case K_ONLY:
-                case K_PUBLIC:
-                case K_RETURNING:
-                case K_SOME:
-                case K_START:
-                case K_TABLES:
-                case K_VALUE:
-                    return true;
-                default:
-                    return false;
-            }
+            return isMySqlIdentifier(word);
         }
         if (AbstractJSqlParser.Dialect.POSTGRESQL.name().equals(dialect)) {
             return isPostgreSqlColId(word);
@@ -391,6 +420,15 @@ final class NameKeywords implements CCJSqlParserConstants {
         String upper = word.toUpperCase(Locale.ROOT);
         return !POSTGRESQL_RESERVED_KEYWORDS.contains(upper)
                 && !POSTGRESQL_TYPE_FUNC_NAME_KEYWORDS.contains(upper);
+    }
+
+    /**
+     * Whether MySQL 8.4 takes the word as an unquoted identifier: a word it does not reserve, other
+     * than QUALIFY and TABLESAMPLE, which it rejects as names.
+     */
+    static boolean isMySqlIdentifier(String word) {
+        String upper = word.toUpperCase(Locale.ROOT);
+        return !MYSQL_RESERVED_KEYWORDS.contains(upper) && !MYSQL_REJECTED_NAMES.contains(upper);
     }
 
 }
