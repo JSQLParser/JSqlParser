@@ -11,7 +11,8 @@ package net.sf.jsqlparser.parser;
 
 /**
  * The keyword sets that decide which keywords the parser reads as names: in
- * {@code RelObjectName()}, and with MySQL and PostgreSQL in {@code ObjectName()}.
+ * {@code RelObjectName()}, and with MySQL and PostgreSQL in {@code ObjectName()} and
+ * {@code AliasName()}.
  *
  * <p>
  * JavaCC needs the tokens of a choice spelled out, so the grammar lists the reserved keywords and

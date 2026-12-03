@@ -4668,6 +4668,12 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return NameKeywords.isDialectName(getAsString(Feature.dialect), kind);
     }
 
+    /** MySQL and PostgreSQL read every keyword after "." as a name. */
+    private boolean isEveryKeywordNameDialect() {
+        String dialect = getAsString(Feature.dialect);
+        return Dialect.MYSQL.name().equals(dialect) || Dialect.POSTGRESQL.name().equals(dialect);
+    }
+
     /**
      * Whether the selected dialect reads the next keyword as the name of a schema object wherever
      * ObjectName() stands, although this parser reserves it, as NameKeywords.isObjectName()
@@ -11572,7 +11578,7 @@ ReturningOutputAlias ReturningOutputAliasDefinition():
 {
     refType = ReturningReferenceKind()
     <K_AS>
-    aliasName = RelObjectName()
+    aliasName = AliasName()
     {
         return new ReturningOutputAlias(refType, aliasName);
     }
@@ -12022,7 +12028,7 @@ Insert Insert():
             [ LOOKAHEAD({ isAliasAhead() && !isColumnMatchingAhead() && !isInsertTableSourceAhead()
                     && !(getToken(1).kind == K_OVERRIDING
                     && (getToken(2).kind == K_SYSTEM || getToken(2).kind == K_USER)) })
-                [<K_AS> { useAs = true; } ] name=RelObjectName() { table.setAlias(new Alias(name,useAs)); }]
+                [<K_AS> { useAs = true; } ] name=AliasName() { table.setAlias(new Alias(name,useAs)); }]
 
             [ LOOKAHEAD(2) columns=InsertColumnList() ]
 
@@ -12598,7 +12604,7 @@ ObjectNames RelObjectNames() : {
             ( ( delimiter = "." | delimiter = ":" ) { delimiters.add(delimiter.image); } )
         )
 
-        token = RelObjectNameExt() { data.add(token); }
+        token = NamePart() { data.add(token); }
     ) *
 
     { return new ObjectNames(data, delimiters); }
@@ -12623,7 +12629,7 @@ ObjectNames ColumnIdentifier() : {
             ( delimiter = "."  { delimiters.add(delimiter.image); } )
         )
 
-        token = RelObjectNameExt() { data.add(token); }
+        token = NamePart() { data.add(token); }
     ) *
 
     { return new ObjectNames(data, delimiters); }
@@ -12675,8 +12681,10 @@ Column Column() #Column :
  * parameters (after ':'), index columns, constraint names, and similar
  * restricted contexts.  Those call sites add the two tokens inline.
  *
- * Names of schema objects are read through ObjectName(), where the dialect decides which other
- * keywords are names.
+ * Names of schema objects, parts of qualified names and aliases are read through ObjectName(),
+ * NamePart(), AliasName() and SelectItemAlias(), where the dialect decides which other keywords
+ * are names. The other words that are read as names, such as option names or field names, call
+ * RelObjectName() directly.
  */
 String RelObjectName() :
 {    Token tk = null; String result = null; }
@@ -12728,6 +12736,35 @@ Token ReservedName() :
 }
 
 /*
+ * Every keyword that this parser reserves, for the positions where a dialect takes any keyword as
+ * a name. NameKeywordsTest checks that the list is complete.
+ */
+Token ReservedKeyword() :
+{ Token tk; }
+{
+    (
+      tk=<K_ALL> | tk=<K_AND> | tk=<K_ANY> | tk=<K_AS> | tk=<K_BETWEEN> | tk=<K_BOTH>
+      | tk=<K_CASEWHEN> | tk=<K_CHECK> | tk=<K_CONNECT> | tk=<K_CONNECT_BY_ROOT>
+      | tk=<K_CONSTRAINT> | tk=<K_CREATE> | tk=<K_CROSS> | tk=<K_DISTINCT> | tk=<K_DISTINCTROW>
+      | tk=<K_ELSE> | tk=<K_EXCEPT> | tk=<K_EXCLUDES> | tk=<K_FALSE> | tk=<K_FETCH> | tk=<K_FINAL>
+      | tk=<K_FOR> | tk=<K_FOREIGN> | tk=<K_FROM> | tk=<K_FULL> | tk=<K_GLOBAL> | tk=<K_GROUP>
+      | tk=<K_GROUPING> | tk=<K_HAVING> | tk=<K_IF> | tk=<K_IIF> | tk=<K_ILIKE> | tk=<K_IN>
+      | tk=<K_INCLUDES> | tk=<K_INNER> | tk=<K_INTERSECT> | tk=<K_INTERVAL> | tk=<K_INTO>
+      | tk=<K_IS> | tk=<K_JOIN> | tk=<K_LATERAL> | tk=<K_LEFT> | tk=<K_LIKE> | tk=<K_LIMIT>
+      | tk=<K_MINUS> | tk=<K_NATURAL> | tk=<K_NOCYCLE> | tk=<K_NOT> | tk=<K_NULL> | tk=<K_OFFSET>
+      | tk=<K_ON> | tk=<K_ONLY> | tk=<K_OPTIMIZE> | tk=<K_OR> | tk=<K_ORDER> | tk=<K_OUTER>
+      | tk=<K_OUTPUT> | tk=<K_PIVOT> | tk=<K_PREFERRING> | tk=<K_PROCEDURE> | tk=<K_PUBLIC>
+      | tk=<K_QUALIFY> | tk=<K_RETURNING> | tk=<K_RIGHT> | tk=<K_SELECT> | tk=<K_SET>
+      | tk=<K_SOME> | tk=<K_SQL_CACHE> | tk=<K_SQL_CALC_FOUND_ROWS> | tk=<K_START>
+      | tk=<K_STRAIGHT> | tk=<K_TABLES> | tk=<K_TABLESAMPLE> | tk=<K_TOP> | tk=<K_TRAILING>
+      | tk=<K_TRUE> | tk=<K_UNION> | tk=<K_UNIQUE> | tk=<K_UNPIVOT> | tk=<K_USE> | tk=<K_USING>
+      | tk=<K_VALUE> | tk=<K_VALUES> | tk=<K_WHEN> | tk=<K_WHERE> | tk=<K_WINDOW> | tk=<K_WITH>
+      | tk=<K_XOR>
+    )
+    { return tk; }
+}
+
+/*
  * Extended version of RelObjectName that additionally accepts FROM and SELECT
  * as unquoted identifiers.
  *
@@ -12765,6 +12802,54 @@ String ObjectName() :
         name = RelObjectName()
     )
     { return name; }
+}
+
+/*
+ * A part of a qualified name after ".", such as the column of t.c or the table of s.t. MySQL and
+ * PostgreSQL (attr_name) take every keyword there, as only a name can follow a "."; otherwise it
+ * reads what RelObjectNameExt() reads.
+ */
+String NamePart() :
+{ String name; Token tk; }
+{
+    (
+        LOOKAHEAD(1, { isEveryKeywordNameDialect() }) tk=ReservedKeyword() { name = tk.image; }
+        |
+        name = RelObjectNameExt()
+    )
+    { return name; }
+}
+
+/*
+ * The alias of a select item, a table or another source, after AS or without it. With MySQL and
+ * PostgreSQL the keywords that the dialect does not reserve are aliases, as they are names of
+ * objects. Whether an alias starts without AS is decided before, by isAliasAhead().
+ */
+String AliasName() :
+{ String name; Token tk; }
+{
+    (
+        LOOKAHEAD({ isDialectObjectName() }) tk=ReservedName() { name = tk.image; }
+        |
+        name = RelObjectName()
+    )
+    { return name; }
+}
+
+/*
+ * The alias of a select item. PostgreSQL takes every keyword after AS there (ColLabel), as in
+ * SELECT 1 AS from, though not as the alias of a table; otherwise it is an Alias().
+ */
+Alias SelectItemAlias() :
+{ Token tk; Alias alias; }
+{
+    (
+        LOOKAHEAD(2, { isPostgreSqlDialect() }) <K_AS> tk=ReservedKeyword()
+        { alias = new Alias(tk.image, true); }
+        |
+        alias = Alias()
+    )
+    { return alias; }
 }
 
 Table Table() #TableName :
@@ -13535,20 +13620,20 @@ LateralView LateralView() #LateralView:
     <K_LATERAL> <K_VIEW> [ <K_OUTER> { useOuter=true; } ]
     generatorFunction = Function()
     [ LOOKAHEAD(2)
-        tableName=RelObjectName()
+        tableName=AliasName()
         {
             tableAlias = new Alias(tableName, false);
         }
     ]
-    <K_AS> columnName = RelObjectName() { columnAlias = new Alias(columnName, true); }
+    <K_AS> columnName = AliasName() { columnAlias = new Alias(columnName, true); }
 
     // Spark SQL supports multiple Alias Columns: https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-lateral-view.html
     // we simulate this by setting the alias name to null and then just adding the columns
     [
         LOOKAHEAD(2) ","  { columnAlias.setName(null);  columnAlias.addAliasColumns( columnName); }
-        columnName = RelObjectName() { columnAlias.addAliasColumns( columnName); }
+        columnName = AliasName() { columnAlias.addAliasColumns( columnName); }
         (
-            LOOKAHEAD(2) "," columnName = RelObjectName() { columnAlias.addAliasColumns( columnName); }
+            LOOKAHEAD(2) "," columnName = AliasName() { columnAlias.addAliasColumns( columnName); }
         )*
     ]
     {
@@ -14150,7 +14235,7 @@ WithItem<?> WithItem() #WithItem:
              // ClickHouse style expression alias: WITH <expression> AS <identifier>
              expr = WithItemExpression()
              <K_AS>
-             name = RelObjectName()
+             name = AliasName()
              {
                 withItem = new WithItem().withExpression(expr).withAlias(new Alias(name, false));
              }
@@ -14331,7 +14416,7 @@ SelectItem<?> SelectItem() #SelectItem:
 }
 {
     expression = SelectItemExpression()
-    [ LOOKAHEAD({ isAliasAhead() }) alias=Alias() ]
+    [ LOOKAHEAD({ isAliasAhead() }) alias=SelectItemAlias() ]
     {
         SelectItem<?> selectItem = new SelectItem(expression, alias);
         linkAST(selectItem,jjtThis);
@@ -14602,7 +14687,7 @@ Alias Alias():
             //      SELECT fun(x) AS (a,b,c)
             //      SELECT fun(x) AS T(a,b,c)
             <K_AS>
-            [ LOOKAHEAD(2) name=RelObjectName() ]
+            [ LOOKAHEAD(2) name=AliasName() ]
             { alias = new Alias(name, true ); }
 
             aliasColumns = AliasColumns() { alias.setAliasColumns(aliasColumns); }
@@ -14616,7 +14701,7 @@ Alias Alias():
             //      SELECT fun(x) T(a,b,c)
 
             [<K_AS> { useAs = true; } ]
-            ( name=RelObjectName() | token=<S_CHAR_LITERAL> { name=token.image; } )
+            ( name=AliasName() | token=<S_CHAR_LITERAL> { name=token.image; } )
             { alias = new Alias(name,useAs); }
 
             [ LOOKAHEAD(2) aliasColumns = AliasColumns() { alias.setAliasColumns(aliasColumns); } ]
@@ -15619,7 +15704,7 @@ Join JoinerExpression() #JoinerExpression:
                             ( "," tableColumn=Column() { columns.add(tableColumn); } ) *
                             ")" { join.setUsingColumns(columns); }
                             // PostgreSQL join_using_alias: a qualified join only, AS is required
-                            [ LOOKAHEAD(2) <K_AS> usingAlias=RelObjectName() {
+                            [ LOOKAHEAD(2) <K_AS> usingAlias=AliasName() {
                                 requireSyntax(!join.isNatural() && !join.isCross()
                                         && !join.isSimple() && hasUnqualifiedColumns(columns),
                                         "An alias of the USING columns requires a qualified join"
@@ -17578,7 +17663,7 @@ Expression NavigationStep(Expression base):
             LOOKAHEAD({ Dialect.SQLSERVER.name().equals(getAsString(Feature.dialect)) && isFunctionAhead() })
             method=Function() { step = new MethodCallExpression(base, method); }
             |
-            nm=RelObjectNameExt() { step = new RowGetExpression(base, nm); }
+            nm=NamePart() { step = new RowGetExpression(base, nm); }
         )
         |
         step = ArrayExpression(base)
@@ -20915,7 +21000,7 @@ String IndexKeyAttributeName():
 {
     name=ObjectName()
     ( LOOKAHEAD(".", { Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect)) })
-        "." part=RelObjectNameExt() { name += "." + part; }
+        "." part=NamePart() { name += "." + part; }
     )*
     { return name; }
 }
@@ -20944,7 +21029,7 @@ String PostgreSqlStorageParameterName():
 { String name; String part; }
 {
     name=RelObjectName()
-    ( LOOKAHEAD(1, ".") "." part=RelObjectNameExt() { name += "." + part; } )*
+    ( LOOKAHEAD(1, ".") "." part=NamePart() { name += "." + part; } )*
     { return name; }
 }
 
@@ -24106,7 +24191,7 @@ XmlTypeModifier XmlTypeModifier():
         token=<S_IDENTIFIER> { kind = XmlTypeModifier.Kind.valueOf(token.image.toUpperCase(Locale.ROOT)); }
     ]
     name=ObjectName() { names.add(name); }
-    [ "." name=RelObjectNameExt() { names.add(name); } ]
+    [ "." name=NamePart() { names.add(name); } ]
     ")"
     { return new XmlTypeModifier(kind, names); }
 }
@@ -24288,7 +24373,7 @@ HandlerStatement HandlerStatement():
         table=Table() <K_OPEN>
         [
             [ <K_AS> { useAs = true; } ]
-            name=RelObjectName() { table.setAlias(new Alias(name, useAs)); }
+            name=AliasName() { table.setAlias(new Alias(name, useAs)); }
         ]
         |
         name=ObjectName() { table = linkToLastToken(createTable(Arrays.asList(name))); }
@@ -28741,7 +28826,7 @@ void AccessKeyword(String expected):
 
 String AccessQualifiedName():
 { String name; String part; }
-{ name=ObjectName() ( "." part=RelObjectNameExt() { name += "." + part; } )* { return name; } }
+{ name=ObjectName() ( "." part=NamePart() { name += "." + part; } )* { return name; } }
 
 List<String> AccessNames():
 { List<String> names = new ArrayList<String>(); String name; }
@@ -29169,7 +29254,7 @@ TransitionRelation PostgreSqlTransitionRelation():
 { TransitionRelation result = new TransitionRelation(); Token token; String name; }
 {
     ( token=<S_IDENTIFIER> ) { result.setImage(accessEnum(TransitionRelation.Image.class, token.image)); }
-    <K_TABLE> [ <K_AS> { result.setUseAs(true); } ] name=RelObjectName() { result.setName(name); return result; }
+    <K_TABLE> [ <K_AS> { result.setUseAs(true); } ] name=AliasName() { result.setName(name); return result; }
 }
 
 /** PostgreSQL ALTER TRIGGER name ON table RENAME TO or [NO] DEPENDS ON EXTENSION. */
@@ -30024,7 +30109,7 @@ String TypeDdlName():
 { String name; String part; }
 {
     name=ObjectName()
-    ( LOOKAHEAD(2) "." part=RelObjectNameExt() { name += "." + part; } )*
+    ( LOOKAHEAD(2) "." part=NamePart() { name += "." + part; } )*
     { return name; }
 }
 
@@ -31166,7 +31251,7 @@ String IdentifierChain():
 }
 {
     identifierChain=RelObjectNameExt()
-    ( LOOKAHEAD(2) "." part=RelObjectNameExt() { identifierChain += "." + part; }  )*
+    ( LOOKAHEAD(2) "." part=NamePart() { identifierChain += "." + part; }  )*
 
     {
         return identifierChain;
@@ -31178,7 +31263,7 @@ String IdentifierChain2(String identifierChain):
     String part;
 }
 {
-    ( LOOKAHEAD(2) "." part=RelObjectNameExt() { identifierChain += "." + part; }  )*
+    ( LOOKAHEAD(2) "." part=NamePart() { identifierChain += "." + part; }  )*
     {
         return identifierChain;
     }

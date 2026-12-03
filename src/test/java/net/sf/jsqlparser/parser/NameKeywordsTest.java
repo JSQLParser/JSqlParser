@@ -23,13 +23,15 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 /**
- * Checks that the keyword alternatives of {@code RelObjectName()} in the grammar and the sets of
- * {@link NameKeywords} agree, in both directions: a reserved keyword is read as a name exactly when
- * one of the sets holds it.
+ * Checks that the keyword alternatives in the grammar and the sets of {@link NameKeywords} agree,
+ * in both directions: a reserved keyword is read as a name exactly when one of the sets holds it,
+ * and {@code ReservedKeyword()}, which MySQL and PostgreSQL take after "." and PostgreSQL after the
+ * AS of a select item, lists every reserved keyword.
  *
  * <p>
  * The statements put the keyword where {@code isReservedKeywordAsIdentifier()} always finds a name
- * position (after COLUMN, after "(" and after "."), so that only the token alternatives decide.
+ * position (after COLUMN, after "(", after "." and after AS), so that only the token alternatives
+ * decide.
  */
 class NameKeywordsTest {
 
@@ -57,10 +59,13 @@ class NameKeywordsTest {
                 "after COLUMN");
         assertEquals(name, parses("INSERT INTO t (" + keyword + ") VALUES (1)", dialect),
                 "in a column list");
-        // RelObjectNameExt() takes FROM and SELECT as well
+        // RelObjectNameExt() takes FROM and SELECT as well, and MySQL and PostgreSQL every keyword
         assertEquals(name || kind == CCJSqlParserConstants.K_FROM
-                || kind == CCJSqlParserConstants.K_SELECT,
+                || kind == CCJSqlParserConstants.K_SELECT || dialect != null,
                 parses("SELECT t." + keyword + " FROM t", dialect), "after a dot");
+        // PostgreSQL takes every keyword after the AS of a select item, not of a table
+        assertEquals(name || dialect == Dialect.POSTGRESQL,
+                parses("SELECT a AS " + keyword + " FROM t", dialect), "after AS");
     }
 
     private static boolean parses(String sql, Dialect dialect) {
