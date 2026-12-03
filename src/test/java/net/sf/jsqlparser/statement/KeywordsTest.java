@@ -50,6 +50,7 @@ import net.sf.jsqlparser.statement.create.schema.CreateSchema;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
 import net.sf.jsqlparser.statement.create.table.ExcludeConstraint;
 import net.sf.jsqlparser.statement.delete.Delete;
+import net.sf.jsqlparser.statement.drop.Drop;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.select.Join;
 import net.sf.jsqlparser.statement.select.MySqlSelectModifier;
@@ -933,6 +934,38 @@ public class KeywordsTest {
         }
         assertInstanceOf(IsNullExpression.class, ((PlainSelect) assertRoundTrip(
                 "SELECT a ISNULL FROM t", Dialect.POSTGRESQL)).getSelectItem(0).getExpression());
+    }
+
+    // MySQL and PostgreSQL read these words as names where an option or a clause of another
+    // dialect starts with them.
+    @Test
+    void testNamesWhereAnOptionOfAnotherDialectStarts() throws JSQLParserException {
+        assertEquals("encryption", ((CreateSchema) assertRoundTrip("CREATE SCHEMA encryption",
+                Dialect.MYSQL)).getSchemaName());
+        assertEquals("authorization", ((CreateSchema) assertRoundTrip(
+                "CREATE SCHEMA authorization", Dialect.MYSQL)).getSchemaName());
+        assertEquals("character", ((CreateSchema) assertRoundTrip("CREATE SCHEMA character",
+                Dialect.POSTGRESQL)).getSchemaName());
+        assertRoundTrip("ALTER DATABASE encryption CHARACTER SET utf8mb4", Dialect.MYSQL);
+        Drop drop = (Drop) assertRoundTrip("DROP INDEX concurrently ON t", Dialect.MYSQL);
+        assertFalse(drop.isConcurrently());
+        assertEquals("concurrently", drop.getName().getName());
+        assertRoundTrip("CREATE TABLE t (identity INT, b INT GENERATED ALWAYS AS (identity + 1)"
+                + " VIRTUAL)", Dialect.MYSQL);
+        assertRoundTrip("ALTER TABLE t ADD COLUMN c INT GENERATED ALWAYS AS (identity + 1) STORED",
+                Dialect.POSTGRESQL);
+        assertRoundTrip("INSERT INTO t (nothing) VALUES (1) ON DUPLICATE KEY UPDATE nothing = 2",
+                Dialect.MYSQL);
+
+        // the options and clauses keep their readings
+        assertRoundTrip("CREATE SCHEMA s DEFAULT CHARACTER SET utf8mb4 ENCRYPTION = 'Y'",
+                Dialect.MYSQL);
+        assertEquals("r", ((CreateSchema) assertRoundTrip("CREATE SCHEMA AUTHORIZATION r",
+                Dialect.POSTGRESQL)).getAuthorization());
+        assertTrue(((Drop) assertRoundTrip("DROP INDEX CONCURRENTLY i", Dialect.POSTGRESQL))
+                .isConcurrently());
+        assertRoundTrip("CREATE TABLE t (a INT GENERATED ALWAYS AS IDENTITY)", Dialect.POSTGRESQL);
+        assertRoundTrip("INSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE NOTHING", null);
     }
 
     // PostgreSQL's RoleSpec takes its type and function name keywords as role names, though a
