@@ -10,14 +10,15 @@
 package net.sf.jsqlparser.parser;
 
 /**
- * The keyword sets that decide which keywords {@code RelObjectName()} reads as names.
+ * The keyword sets that decide which keywords the parser reads as names: in
+ * {@code RelObjectName()}, and with MySQL and PostgreSQL in {@code ObjectName()}.
  *
  * <p>
  * JavaCC needs the tokens of a choice spelled out, so the grammar lists the reserved keywords and
- * the keywords of other dialects as alternatives of {@code RelObjectName()} as well;
- * {@code NameKeywordsTest} checks that those alternatives and these sets agree. The lookahead
- * helpers of the parser use these sets rather than copies of the lists. The class is kept apart
- * from the parser, whose constant pool is close to what JaCoCo can still instrument.
+ * the keywords of other dialects as alternatives as well; {@code NameKeywordsTest} checks that
+ * those alternatives and these sets agree. The lookahead helpers of the parser use these sets
+ * rather than copies of the lists. The class is kept apart from the parser, whose constant pool is
+ * close to what JaCoCo can still instrument.
  */
 final class NameKeywords implements CCJSqlParserConstants {
 
@@ -182,75 +183,59 @@ final class NameKeywords implements CCJSqlParserConstants {
     }
 
     /**
-     * Whether the keyword is a name right after a word that DDL always follows with a name,
-     * although elsewhere it starts a clause or an operator. MySQL does not reserve OFFSET, ONLY,
-     * RETURNING, ANY, SOME and VALUE, as in ADD COLUMN c INT AFTER offset or KEY any (a), and
-     * PostgreSQL does not reserve SET and takes BETWEEN, IF, GROUPING and VALUES as names there, as
-     * in ADD set INT or REFERENCES if (b).
+     * Whether the dialect reads the reserved keyword as the name of a schema object, where
+     * {@code ObjectName()} stands: one of {@link #isReservedName(int)} that the dialect does not
+     * reserve. These are the keywords that PostgreSQL 18's {@code pg_get_keywords()} lists as
+     * unreserved or col_name, or does not list, and the keywords that MySQL 8.4 does not reserve or
+     * does not know. QUALIFY is left out for MySQL: {@code INFORMATION_SCHEMA.KEYWORDS} lists it as
+     * non-reserved, but MySQL rejects it as a name.
      */
-    static boolean isNameAfter(String dialect, Token previous, int kind) {
+    static boolean isObjectName(String dialect, int kind) {
         if (AbstractJSqlParser.Dialect.MYSQL.name().equals(dialect)) {
             switch (kind) {
+                case K_ANY:
+                case K_CASEWHEN:
+                case K_CONNECT:
+                case K_FULL:
+                case K_GLOBAL:
+                case K_IIF:
                 case K_OFFSET:
                 case K_ONLY:
+                case K_PUBLIC:
                 case K_RETURNING:
-                case K_ANY:
                 case K_SOME:
+                case K_START:
+                case K_TABLES:
                 case K_VALUE:
-                    return isMySqlNameIntroducer(previous);
+                    return true;
                 default:
                     return false;
             }
         }
         if (AbstractJSqlParser.Dialect.POSTGRESQL.name().equals(dialect)) {
-            if (kind == K_SET || kind == K_BETWEEN) {
-                return isPostgreSqlNameIntroducer(previous);
+            switch (kind) {
+                case K_BETWEEN:
+                case K_CASEWHEN:
+                case K_CONNECT:
+                case K_GLOBAL:
+                case K_GROUPING:
+                case K_IF:
+                case K_IIF:
+                case K_INTERVAL:
+                case K_OPTIMIZE:
+                case K_PROCEDURE:
+                case K_PUBLIC:
+                case K_SET:
+                case K_START:
+                case K_TABLES:
+                case K_VALUE:
+                case K_VALUES:
+                    return true;
+                default:
+                    return false;
             }
-            return (kind == K_IF || kind == K_GROUPING || kind == K_VALUES)
-                    && previous.kind == K_REFERENCES;
         }
         return false;
     }
 
-    private static boolean isMySqlNameIntroducer(Token previous) {
-        switch (previous.kind) {
-            case K_ADD:
-            case K_ALTER:
-            case K_DROP:
-            case K_MODIFY:
-            case K_TO:
-            case K_INDEX:
-            case K_KEY:
-            case K_REFERENCES:
-            case K_DATABASE:
-            case K_SCHEMA:
-            case K_VIEW:
-            case K_TRIGGER:
-            case K_PARTITION:
-                return true;
-            default:
-                return "AFTER".equalsIgnoreCase(previous.image);
-        }
-    }
-
-    private static boolean isPostgreSqlNameIntroducer(Token previous) {
-        switch (previous.kind) {
-            case K_ADD:
-            case K_ALTER:
-            case K_DROP:
-            case K_TO:
-            case K_INDEX:
-            case K_PARTITION:
-            case K_SCHEMA:
-            case K_SEQUENCE:
-            case K_VIEW:
-            case K_TRIGGER:
-            case K_REFERENCES:
-            case K_AUTHORIZATION:
-                return true;
-            default:
-                return "INHERIT".equalsIgnoreCase(previous.image)
-                        || "ATTRIBUTE".equalsIgnoreCase(previous.image);
-        }
-    }
 }

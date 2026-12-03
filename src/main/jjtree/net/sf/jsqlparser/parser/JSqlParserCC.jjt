@@ -2066,11 +2066,6 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return false;
         }
 
-        // A keyword the dialect does not reserve, after a word that DDL follows with a name
-        if (NameKeywords.isNameAfter(getAsString(Feature.dialect), prev, getToken(1).kind)) {
-            return true;
-        }
-
         // ── 2. After delimiters and operators: expression position ─────
         //    With K_FROM/K_SELECT removed from RelObjectName's
         //    token list, accepting all remaining keywords after these
@@ -2165,6 +2160,24 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
 
         // ── 5. Conservative default: fall back to follower check ──────
         return isReservedKeywordSafeByFollower();
+    }
+
+    /**
+     * Whether ONLY starts PostgreSQL's prefix of a relation, as in ALTER TABLE ONLY t. MySQL and
+     * MariaDB have no such prefix, but the parser reads PostgreSQL's forms with them as well, so
+     * there ONLY is the prefix only before a name, or before "(" in LOCK and TRUNCATE
+     * (relationTarget), and otherwise the name of the relation, as in TRUNCATE TABLE only,
+     * ALTER TABLE only.t or CREATE INDEX i ON only (a).
+     */
+    private boolean isOnlyPrefixAhead(boolean relationTarget) {
+        if (getToken(1).kind != K_ONLY) {
+            return false;
+        }
+        if (!isMySqlDialect()) {
+            return true;
+        }
+        Token next = getToken(2);
+        return isIdentifierishNameToken(next) || relationTarget && next.kind == OPENING_BRACKET;
     }
 
     /**
@@ -4653,6 +4666,17 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
      */
     private boolean isDialectIdentifierKeyword(int kind) {
         return NameKeywords.isDialectName(getAsString(Feature.dialect), kind);
+    }
+
+    /**
+     * Whether the selected dialect reads the next keyword as the name of a schema object wherever
+     * ObjectName() stands, although this parser reserves it, as NameKeywords.isObjectName()
+     * decides. With PostgreSQL, ONLY before a relation stays its prefix; MySQL has no such prefix.
+     */
+    private boolean isDialectObjectName() {
+        int kind = getToken(1).kind;
+        return NameKeywords.isObjectName(getAsString(Feature.dialect), kind)
+                && !(kind == K_ONLY && !isMySqlDialect() && isRelationOnlyAhead(getToken(0)));
     }
 
     /** MySQL's EXPLAIN, PREPARE, EXECUTE, DROP PREPARE and DO: MySQL, MariaDB or no dialect. */
@@ -8099,7 +8123,8 @@ TableReference RelationTarget():
     TableReference target;
 }
 {
-    [ LOOKAHEAD(2) <K_ONLY> { only = true; } ]
+    // A choice rather than [ ... ], so that the check also holds while scanning ahead
+    ( LOOKAHEAD({ isOnlyPrefixAhead(true) }) <K_ONLY> { only = true; } | {} )
     ( "(" table=Table() ")" { parenthesized = true; } | table=Table() )
     [ "*" { descendants = true; } ]
     {
@@ -12586,6 +12611,8 @@ ObjectNames ColumnIdentifier() : {
     List<String> data = new ArrayList<String>();
     List<String> delimiters = new ArrayList<String>();
 } {
+    // RelObjectName() rather than ObjectName(): in an expression a keyword such as BETWEEN or
+    // INTERVAL that a dialect takes as a name may start syntax
     token = RelObjectName() { data.add(token); }
     (
         LOOKAHEAD (2) (
@@ -12648,7 +12675,8 @@ Column Column() #Column :
  * parameters (after ':'), index columns, constraint names, and similar
  * restricted contexts.  Those call sites add the two tokens inline.
  *
- * Names of schema objects are read through ObjectName(), which names that position.
+ * Names of schema objects are read through ObjectName(), where the dialect decides which other
+ * keywords are names.
  */
 String RelObjectName() :
 {    Token tk = null; String result = null; }
@@ -12675,18 +12703,28 @@ String RelObjectName() :
           | tk=<K_USE> | tk=<K_XOR> )
 
       /* ── Reserved keywords usable as identifiers (context-guarded) ─── */
-      | LOOKAHEAD({ isReservedKeywordAsIdentifier() })
-        ( tk=<K_ALL> | tk=<K_ANY> | tk=<K_BETWEEN> | tk=<K_CASEWHEN> | tk=<K_CONNECT>
-          | tk=<K_CREATE> | tk=<K_DEFAULT> | tk=<K_FULL>
-          | tk=<K_GLOBAL> | tk=<K_GROUP> | tk=<K_GROUPING> | tk=<K_IF>
-          | tk=<K_IIF> | tk=<K_IGNORE> | tk=<K_IN> | tk=<K_INTERVAL>
-          | tk=<K_LEFT> | tk=<K_LIMIT> | tk=<K_NEXTVAL> | tk=<K_OFFSET>
-          | tk=<K_ON> | tk=<K_ONLY> | tk=<K_OPTIMIZE> | tk=<K_ORDER> | tk=<K_PROCEDURE>
-          | tk=<K_PUBLIC> | tk=<K_QUALIFY> | tk=<K_RETURNING> | tk=<K_RIGHT>
-          | tk=<K_SET> | tk=<K_SOME> | tk=<K_START> | tk=<K_TABLES>
-          | tk=<K_TOP> | tk=<K_VALUE> | tk=<K_VALUES> )
+      | LOOKAHEAD({ isReservedKeywordAsIdentifier() }) tk=ReservedName()
     )
     { return result != null ? result : tk.image; }
+}
+
+/*
+ * The reserved keywords that can still be names, NameKeywords.isReservedName(). The caller decides
+ * whether the keyword is a name where it stands.
+ */
+Token ReservedName() :
+{ Token tk; }
+{
+    ( tk=<K_ALL> | tk=<K_ANY> | tk=<K_BETWEEN> | tk=<K_CASEWHEN> | tk=<K_CONNECT>
+      | tk=<K_CREATE> | tk=<K_DEFAULT> | tk=<K_FULL>
+      | tk=<K_GLOBAL> | tk=<K_GROUP> | tk=<K_GROUPING> | tk=<K_IF>
+      | tk=<K_IIF> | tk=<K_IGNORE> | tk=<K_IN> | tk=<K_INTERVAL>
+      | tk=<K_LEFT> | tk=<K_LIMIT> | tk=<K_NEXTVAL> | tk=<K_OFFSET>
+      | tk=<K_ON> | tk=<K_ONLY> | tk=<K_OPTIMIZE> | tk=<K_ORDER> | tk=<K_PROCEDURE>
+      | tk=<K_PUBLIC> | tk=<K_QUALIFY> | tk=<K_RETURNING> | tk=<K_RIGHT>
+      | tk=<K_SET> | tk=<K_SOME> | tk=<K_START> | tk=<K_TABLES>
+      | tk=<K_TOP> | tk=<K_VALUE> | tk=<K_VALUES> )
+    { return tk; }
 }
 
 /*
@@ -12714,13 +12752,18 @@ String RelObjectNameExt() :
  * DDL, and the like, whether it is defined, changed or referenced. This is the position of
  * PostgreSQL's ColId.
  *
- * It reads the same names as RelObjectName(). Naming the position keeps the decision of which
- * keywords are names here in one place, so that it can depend on the dialect.
+ * With MySQL and PostgreSQL it also reads the keywords that this parser reserves but the dialect
+ * does not, wherever they stand (NameKeywords.isObjectName()); otherwise it reads what
+ * RelObjectName() reads.
  */
 String ObjectName() :
-{ String name; }
+{ String name; Token tk; }
 {
-    name = RelObjectName()
+    (
+        LOOKAHEAD({ isDialectObjectName() }) tk=ReservedName() { name = tk.image; }
+        |
+        name = RelObjectName()
+    )
     { return name; }
 }
 
@@ -21012,7 +21055,7 @@ CreateIndex CreateIndex():
         name=RelObjectNames() { index.setName(name.getNames()); } ]
     (
         LOOKAHEAD(3)(
-            <K_ON> [ LOOKAHEAD(2) <K_ONLY> { createIndex.setOnly(true); } ] table=Table()
+            <K_ON> ( LOOKAHEAD({ isOnlyPrefixAhead(false) }) <K_ONLY> { createIndex.setOnly(true); } | {} ) table=Table()
             [ indexType=UsingIndexType() { index.setUsing(indexType); } ]
         )
         |
@@ -21022,7 +21065,7 @@ CreateIndex CreateIndex():
                     createIndex.setIndexTypeBeforeOn(true);
                 }
             ]
-            <K_ON> [ LOOKAHEAD(2) <K_ONLY> { createIndex.setOnly(true); } ] table=Table()
+            <K_ON> ( LOOKAHEAD({ isOnlyPrefixAhead(false) }) <K_ONLY> { createIndex.setOnly(true); } | {} ) table=Table()
         )
     )
     colNames = IndexColumnsWithParamsList()
@@ -27854,7 +27897,7 @@ Alter AlterTable(boolean foreign):
 {
     <K_TABLE> { alter.setForeignTable(foreign); }
     [ LOOKAHEAD(2) <K_IF> <K_EXISTS> { alter.setUseTableIfExists(true); } ]
-    [ LOOKAHEAD(2) <K_ONLY> { alter.setUseOnly(true); } ]
+    ( LOOKAHEAD({ isOnlyPrefixAhead(false) }) <K_ONLY> { alter.setUseOnly(true); } | {} )
     [ LOOKAHEAD(2) <K_IF> <K_EXISTS> {
         requireDdlSyntax(!alter.isUseTableIfExists(), "Duplicate IF EXISTS");
         alter.setUseTableIfExists(true);
