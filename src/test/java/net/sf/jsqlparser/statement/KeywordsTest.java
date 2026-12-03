@@ -897,6 +897,23 @@ public class KeywordsTest {
         assertRoundTrip("SELECT a FROM t WHERE b = 1 AND c = 2", Dialect.MYSQL);
     }
 
+    // PostgreSQL's RoleSpec takes its type and function name keywords as role names, though a
+    // table name (ColId) does not.
+    @Test
+    void testPostgreSqlRoleNameTakesTypeAndFunctionNameKeywords() throws JSQLParserException {
+        assertRoundTrip("ALTER TABLE t OWNER TO cross", Dialect.POSTGRESQL);
+        assertRoundTrip("GRANT SELECT ON t TO inner", Dialect.POSTGRESQL);
+        assertEquals("natural", ((CreateSchema) assertRoundTrip(
+                "CREATE SCHEMA s AUTHORIZATION natural", Dialect.POSTGRESQL)).getAuthorization());
+        assertRoundTrip("CREATE ROLE join", Dialect.POSTGRESQL);
+        assertRoundTrip("DROP OWNED BY like", Dialect.POSTGRESQL);
+
+        assertThrows(JSQLParserException.class,
+                () -> CCJSqlParserUtil.parse("ALTER TABLE t OWNER TO cross"));
+        assertInstanceOf(UnsupportedStatement.class, CCJSqlParserUtil.parse(
+                "CREATE TABLE cross (a INT)", parser -> parser.withDialect(Dialect.POSTGRESQL)));
+    }
+
     // SEL, which this parser reads as SELECT, is no keyword of MySQL or PostgreSQL.
     @ParameterizedTest(name = "{0}")
     @EnumSource(value = Dialect.class, names = {"MYSQL", "POSTGRESQL"})

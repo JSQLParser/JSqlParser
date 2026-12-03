@@ -28,7 +28,7 @@ import org.junit.jupiter.params.provider.MethodSource;
  * in both directions: a reserved keyword is read as a name exactly when one of the sets holds it,
  * and {@code ReservedKeyword()}, which MySQL and PostgreSQL take after "." and PostgreSQL after the
  * AS of a select item, lists every reserved keyword. With MySQL every keyword right before "." is a
- * name as well.
+ * name as well, and with PostgreSQL the names of roles take its type and function name keywords.
  *
  * <p>
  * The statements put the keyword where {@code isReservedKeywordAsIdentifier()} always finds a name
@@ -85,6 +85,22 @@ class NameKeywordsTest {
         assertEquals(NameKeywords.isName(Dialect.MYSQL.name(), kind),
                 parses("ALTER TABLE " + keyword + " .t ADD COLUMN c INT", Dialect.MYSQL),
                 "before a space");
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("reservedKeywordWords")
+    void testPostgreSqlReadsAReservedKeywordAsARoleNameExactlyWhenASetHoldsIt(String keyword) {
+        Token token = CCJSqlParserUtil.newParser(keyword).getNextToken();
+        String dialect = Dialect.POSTGRESQL.name();
+        boolean parses = parses("ALTER TABLE t OWNER TO " + keyword, Dialect.POSTGRESQL);
+
+        if (NameKeywords.isTypeFuncName(dialect, token)) {
+            assertTrue(parses);
+        } else if (!NameKeywords.isReservedName(token.kind)
+                && !NameKeywords.isAliasCheckedByFollower(token.kind)) {
+            // the reserved names and ARRAY depend on their follower here, the others on the sets
+            assertEquals(NameKeywords.isDialectName(dialect, token.kind), parses);
+        }
     }
 
     private static boolean parses(String sql, Dialect dialect) {

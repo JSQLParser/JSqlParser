@@ -12776,6 +12776,37 @@ String ObjectName() :
 }
 
 /*
+ * The name of a role or a user, where a statement refers to one, as after OWNER TO, AUTHORIZATION
+ * or the TO of GRANT. With PostgreSQL it also reads the type and function name keywords that this
+ * parser reserves, as PostgreSQL's RoleSpec takes them besides a ColId (NonReservedWord):
+ * ALTER TABLE t OWNER TO cross. Otherwise it reads what ObjectName() reads.
+ */
+String RoleName() :
+{ String name; Token tk; }
+{
+    (
+        LOOKAHEAD({ NameKeywords.isTypeFuncName(getAsString(Feature.dialect), getToken(1)) })
+        tk=TypeFuncNameKeyword() { name = tk.image; }
+        |
+        name = ObjectName()
+    )
+    { return name; }
+}
+
+/*
+ * The reserved keywords of this parser that are type and function name keywords of PostgreSQL,
+ * NameKeywords.isTypeFuncName().
+ */
+Token TypeFuncNameKeyword() :
+{ Token tk; }
+{
+    ( tk=<K_CROSS> | tk=<K_FULL> | tk=<K_ILIKE> | tk=<K_INNER> | tk=<K_IS> | tk=<K_JOIN>
+      | tk=<K_LEFT> | tk=<K_LIKE> | tk=<K_NATURAL> | tk=<K_OUTER> | tk=<K_RIGHT>
+      | tk=<K_TABLESAMPLE> )
+    { return tk; }
+}
+
+/*
  * A part of a qualified name after ".", such as the column of t.c or the table of s.t. MySQL and
  * PostgreSQL (attr_name) take every keyword there, as only a name can follow a "."; otherwise it
  * reads what RelObjectNameExt() reads.
@@ -21489,7 +21520,7 @@ StringValue MySqlAccountNamePart():
     (
         token=<S_CHAR_LITERAL> { value = stringValue(token); }
         |
-        name=ObjectName()
+        name=RoleName()
         {
             // a double-quoted or backquoted part keeps its quote character separately from its
             // value, like a string literal; new StringValue(name) would drop the double quotes
@@ -22504,7 +22535,7 @@ CreateSchema CreateSchema():
     )*
 
     [ <K_AUTHORIZATION>
-        name=ObjectName() { schema.setAuthorization(name); }
+        name=RoleName() { schema.setAuthorization(name); }
     ]
 
     [schemaPath=PathSpecification() { schema.setSchemaPath(schemaPath); }]
@@ -22674,7 +22705,7 @@ AlterDatabase AlterDatabase():
                 { result.setAction(AlterDatabase.Action.RENAME); result.setNewName(name); }
                 |
                 LOOKAHEAD({ isKeywordAhead("OWNER") && getToken(2).kind == K_TO })
-                ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+                ContextualKeyword("OWNER") <K_TO> name=RoleName()
                 { result.setAction(AlterDatabase.Action.OWNER); result.setOwner(name); }
                 |
                 LOOKAHEAD({ getToken(1).kind == K_SET && getToken(2).kind == K_TABLESPACE
@@ -27575,8 +27606,8 @@ AlterTablespaceMove PostgreSqlTablespaceMove():
       | <K_INDEX> { result.setObjectType(AlterTablespaceMove.ObjectType.INDEX); }
       | <K_MATERIALIZED> <K_VIEW> { result.setObjectType(AlterTablespaceMove.ObjectType.MATERIALIZED_VIEW); } )
     <K_ALL> <K_IN> <K_TABLESPACE> name=ObjectName() { result.setSourceTablespace(name); }
-    [ ContextualKeyword("OWNED") <K_BY> name=ObjectName() { result.getOwners().add(name); }
-      ( "," name=ObjectName() { result.getOwners().add(name); } )* ]
+    [ ContextualKeyword("OWNED") <K_BY> name=RoleName() { result.getOwners().add(name); }
+      ( "," name=RoleName() { result.getOwners().add(name); } )* ]
     <K_SET> <K_TABLESPACE> name=ObjectName() { result.setTargetTablespace(name); }
     [ <K_NOWAIT> { result.setNoWait(true); } ]
     { return result; }
@@ -27607,7 +27638,7 @@ CreateTablespace CreateTablespace():
         (
             LOOKAHEAD({ isKeywordAhead("OWNER") || isKeywordAhead("LOCATION") })
             [ LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER")
-              name=ObjectName() { statement.setOwner(name); } ]
+              name=RoleName() { statement.setOwner(name); } ]
             ContextualKeyword("LOCATION") token=<S_CHAR_LITERAL>
             { statement.setLocation(stringValue(token)); }
             [ LOOKAHEAD(<K_WITH> "(") <K_WITH> parameters=PostgreSqlIndexOptions()
@@ -27658,7 +27689,7 @@ AlterTablespace AlterTablespace():
             <K_RENAME> <K_TO> name=ObjectName()
             { statement.setAction(AlterTablespace.Action.RENAME); statement.setNewName(name); }
             |
-            LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+            LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER") <K_TO> name=RoleName()
             { statement.setAction(AlterTablespace.Action.OWNER); statement.setOwner(name); }
             |
             <K_SET> parameters=PostgreSqlIndexOptions()
@@ -27811,7 +27842,7 @@ RelationAlterAction PostgreSqlRelationAction():
             }
         )
         |
-        LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+        LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { action.setKind(RelationAlterAction.Kind.OWNER); action.setValue(name); }
         |
         <K_SET>
@@ -28844,7 +28875,7 @@ CreateRole CreateRole():
 { CreateRole role = new CreateRole(); String name; RoleOption option; Token token; }
 {
     ( token=<S_IDENTIFIER> | token=<K_USER> | token=<K_GROUP> ) { role.setCommand(accessEnum(CreateRole.Command.class, token.image)); }
-    name=ObjectName() { role.setName(name); }
+    name=RoleName() { role.setName(name); }
     [ LOOKAHEAD(1) <K_WITH> { role.setUseWith(true); } ]
     ( LOOKAHEAD({ isRoleOptionAhead(1) }) option=RoleOption(true) { role.getOptions().add(option); } )*
     { requireAccessSyntax(!role.isUseWith() || !role.getOptions().isEmpty(), "WITH requires role attributes"); return role; }
@@ -28861,7 +28892,7 @@ AlterSchema AlterSchema():
         <K_RENAME> <K_TO> name=ObjectName()
         { statement.setAction(AlterSchema.Action.RENAME); statement.setNewName(name); }
         |
-        ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+        ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { statement.setAction(AlterSchema.Action.OWNER); statement.setOwner(name); }
     )
     { return statement; }
@@ -28874,10 +28905,10 @@ AlterRole AlterRole():
 }
 {
     ( token=<S_IDENTIFIER> | token=<K_USER> | token=<K_GROUP> ) { role.setCommand(accessEnum(CreateRole.Command.class, token.image)); }
-    ( LOOKAHEAD(1) <K_ALL> { role.setName("ALL"); } | name=ObjectName() { role.setName(name); } )
+    ( LOOKAHEAD(1) <K_ALL> { role.setName("ALL"); } | name=RoleName() { role.setName(name); } )
     [ LOOKAHEAD(2) <K_IN> <K_DATABASE> name=ObjectName() { role.setDatabase(name); } ]
     (
-        <K_RENAME> <K_TO> name=ObjectName() { role.setAction(AlterRole.Action.RENAME); role.setNewName(name); }
+        <K_RENAME> <K_TO> name=RoleName() { role.setAction(AlterRole.Action.RENAME); role.setNewName(name); }
         |
         ( <K_ADD> { role.setAction(AlterRole.Action.ADD_USER); } | <K_DROP> { role.setAction(AlterRole.Action.DROP_USER); } )
         <K_USER> names=AccessNames() { requireAccessSyntax(role.getCommand() == CreateRole.Command.GROUP, "ADD/DROP USER requires ALTER GROUP"); role.setUsers(names); }
@@ -29355,7 +29386,7 @@ AlterEventTrigger AlterEventTrigger():
     <K_EVENT> <K_TRIGGER> name=ObjectName() { statement.setName(name); }
     (
         state=PostgreSqlEnableState() { statement.setEnableState(state); }
-        | ContextualKeyword("OWNER") <K_TO> name=ObjectName() { statement.setOwner(name); }
+        | ContextualKeyword("OWNER") <K_TO> name=RoleName() { statement.setOwner(name); }
         | <K_RENAME> <K_TO> name=ObjectName() { statement.setNewName(name); }
     )
     { return statement; }
@@ -29540,7 +29571,7 @@ AlterSequence AlterSequence():
         <K_RENAME> <K_TO> name=ObjectName()
         { result.setAction(AlterSequence.Action.RENAME); result.setNewName(name); }
         |
-        LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+        LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { result.setAction(AlterSequence.Action.OWNER); result.setOwner(name); }
         |
         <K_SET>
@@ -29791,7 +29822,7 @@ AlterRoutine AlterRoutine():
         <K_RENAME> <K_TO> name=ObjectName()
         { result.setAction(AlterRoutine.Action.RENAME); result.setNewName(name); }
         |
-        LOOKAHEAD({ isWordSequenceAhead(1, "OWNER", "TO") }) ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+        LOOKAHEAD({ isWordSequenceAhead(1, "OWNER", "TO") }) ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { result.setAction(AlterRoutine.Action.OWNER); result.setOwner(name); }
         |
         LOOKAHEAD({ getToken(1).kind == K_SET && getToken(2).kind == K_SCHEMA
@@ -30381,7 +30412,7 @@ AlterOperator AlterOperator():
 {
     operator=OperatorSignature() { statement.setOperator(operator); }
     (
-        ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+        ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { statement.setAction(AlterOperator.Action.OWNER); statement.setNewName(name); }
         |
         <K_SET>
@@ -30407,7 +30438,7 @@ AlterOperatorClass AlterOperatorClass():
     <K_USING> name=ObjectName() { statement.setAccessMethod(name); }
     (
         <K_RENAME> <K_TO> name=ObjectName() { statement.setAction(AlterOperatorClass.Action.RENAME); }
-        | ContextualKeyword("OWNER") <K_TO> name=ObjectName() { statement.setAction(AlterOperatorClass.Action.OWNER); }
+        | ContextualKeyword("OWNER") <K_TO> name=RoleName() { statement.setAction(AlterOperatorClass.Action.OWNER); }
         | <K_SET> <K_SCHEMA> name=ObjectName() { statement.setAction(AlterOperatorClass.Action.SET_SCHEMA); }
     )
     { statement.setNewName(name); return statement; }
@@ -30431,7 +30462,7 @@ AlterOperatorFamily AlterOperatorFamily():
         item=OperatorClassDropItem() { statement.getItems().add(item); }
         ( "," item=OperatorClassDropItem() { statement.getItems().add(item); } )*
         | <K_RENAME> <K_TO> name=ObjectName() { statement.setAction(AlterOperatorFamily.Action.RENAME); }
-        | ContextualKeyword("OWNER") <K_TO> name=ObjectName() { statement.setAction(AlterOperatorFamily.Action.OWNER); }
+        | ContextualKeyword("OWNER") <K_TO> name=RoleName() { statement.setAction(AlterOperatorFamily.Action.OWNER); }
         | <K_SET> <K_SCHEMA> name=ObjectName() { statement.setAction(AlterOperatorFamily.Action.SET_SCHEMA); }
     )
     { statement.setNewName(name); return statement; }
@@ -30468,7 +30499,7 @@ AlterAggregate AlterAggregate():
     <K_AGGREGATE> aggregate=RoutineReference(true) { statement.setAggregate(aggregate); }
     (
         <K_RENAME> <K_TO> name=ObjectName() { statement.setAction(AlterAggregate.Action.RENAME); }
-        | ContextualKeyword("OWNER") <K_TO> name=ObjectName() { statement.setAction(AlterAggregate.Action.OWNER); }
+        | ContextualKeyword("OWNER") <K_TO> name=RoleName() { statement.setAction(AlterAggregate.Action.OWNER); }
         | <K_SET> <K_SCHEMA> name=ObjectName() { statement.setAction(AlterAggregate.Action.SET_SCHEMA); }
     )
     { statement.setNewName(name); return statement; }
@@ -30547,7 +30578,7 @@ AlterType AlterType():
                 { result.setProperties(properties); result.setAction(AlterType.Action.SET_PROPERTIES); }
           )
         | LOOKAHEAD({ isKeywordAhead("OWNER") }) TypeDdlKeyword("OWNER") <K_TO>
-          name=ObjectName() { result.setNewName(name); result.setAction(AlterType.Action.OWNER); }
+          name=RoleName() { result.setNewName(name); result.setAction(AlterType.Action.OWNER); }
         | change=TypeAttributeChange() { result.setAction(AlterType.Action.ATTRIBUTES); result.getAttributeChanges().add(change); }
           ( "," change=TypeAttributeChange() { result.getAttributeChanges().add(change); } )*
     )
@@ -30614,7 +30645,7 @@ AlterDomain AlterDomain():
         | <K_VALIDATE> <K_CONSTRAINT>
           name=ObjectName() { result.setConstraintName(name); result.setAction(AlterDomain.Action.VALIDATE_CONSTRAINT); }
         | LOOKAHEAD({ isKeywordAhead("OWNER") }) TypeDdlKeyword("OWNER") <K_TO>
-          name=ObjectName() { result.setNewName(name); result.setAction(AlterDomain.Action.OWNER); }
+          name=RoleName() { result.setNewName(name); result.setAction(AlterDomain.Action.OWNER); }
     )
     { return result; }
 }
@@ -30941,7 +30972,7 @@ AlterPublication AlterPublication():
     ReplicationKeyword("PUBLICATION") name=ObjectName() { result.setName(name); }
     (
         LOOKAHEAD({ isKeywordAhead("OWNER") }) ReplicationKeyword("OWNER") <K_TO>
-        name=ObjectName() { result.setNewName(name); result.setAction(AlterPublication.Action.OWNER); }
+        name=RoleName() { result.setNewName(name); result.setAction(AlterPublication.Action.OWNER); }
         | <K_RENAME> <K_TO> name=ObjectName() { result.setNewName(name); result.setAction(AlterPublication.Action.RENAME); }
         | LOOKAHEAD(<K_SET> "(") <K_SET> options=PublicationOptions() { result.setOptions(options); result.setAction(AlterPublication.Action.SET_OPTIONS); }
         | ( <K_ADD> { result.setAction(AlterPublication.Action.ADD); }
@@ -30978,7 +31009,7 @@ AlterSubscription AlterSubscription():
         LOOKAHEAD({ isKeywordAhead("CONNECTION") }) ReplicationKeyword("CONNECTION")
         connection=<S_CHAR_LITERAL> { result.setConnection(stringValue(connection)); result.setAction(AlterSubscription.Action.CONNECTION); }
         | LOOKAHEAD({ isKeywordAhead("OWNER") }) ReplicationKeyword("OWNER") <K_TO>
-          name=ObjectName() { result.setNewName(name); result.setAction(AlterSubscription.Action.OWNER); }
+          name=RoleName() { result.setNewName(name); result.setAction(AlterSubscription.Action.OWNER); }
         | <K_RENAME> <K_TO> name=ObjectName() { result.setNewName(name); result.setAction(AlterSubscription.Action.RENAME); }
         | <K_ENABLE> { result.setAction(AlterSubscription.Action.ENABLE); }
         | <K_DISABLE> { result.setAction(AlterSubscription.Action.DISABLE); }
@@ -31040,8 +31071,8 @@ CreatePolicy CreatePolicy() #CreatePolicy:
 PolicyOptions PolicyOptions():
 { PolicyOptions options = new PolicyOptions(); String role; Expression expression; }
 {
-    [ <K_TO> role=ObjectName() { options.getRoles().add(role); }
-      ( "," role=ObjectName() { options.getRoles().add(role); } )* ]
+    [ <K_TO> role=RoleName() { options.getRoles().add(role); }
+      ( "," role=RoleName() { options.getRoles().add(role); } )* ]
     [ <K_USING> "(" expression=Expression() ")" { options.setUsingExpression(expression); } ]
     [ LOOKAHEAD(2) <K_WITH> <K_CHECK> "(" expression=Expression() ")" { options.setWithCheckExpression(expression); } ]
     { return options; }
@@ -31543,7 +31574,7 @@ AlterStatistics AlterStatistics():
 {
     ContextualKeyword("STATISTICS") name=TypeDdlName() { statement.setName(name); }
     ( <K_RENAME> <K_TO> name=ObjectName() { statement.setAction(AlterStatistics.Action.RENAME); statement.setNewName(name); }
-      | ContextualKeyword("OWNER") <K_TO> name=ObjectName() { statement.setAction(AlterStatistics.Action.OWNER); statement.setOwner(name); }
+      | ContextualKeyword("OWNER") <K_TO> name=RoleName() { statement.setAction(AlterStatistics.Action.OWNER); statement.setOwner(name); }
       | <K_SET> ( <K_SCHEMA> name=ObjectName() { statement.setAction(AlterStatistics.Action.SET_SCHEMA); statement.setSchemaName(name); }
         | ContextualKeyword("STATISTICS") { statement.setAction(AlterStatistics.Action.SET_STATISTICS); }
           ( <K_DEFAULT> | target=SequenceParameterValue() {
@@ -31575,7 +31606,7 @@ AlterForeignDataWrapper AlterForeignDataWrapper():
     (
         <K_RENAME> <K_TO> name=ObjectName()
         { statement.setAction(ForeignObjectAlterAction.RENAME); statement.setNewName(name); }
-        | LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+        | LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { statement.setAction(ForeignObjectAlterAction.OWNER); statement.setOwner(name); }
         | functions=ForeignDataWrapperFunctions() { statement.setFunctions(functions); }
           [ LOOKAHEAD({ isKeywordAhead("OPTIONS") }) options=ForeignDataOptions(true) { statement.setOptions(options); } ]
@@ -31667,7 +31698,7 @@ AlterServer AlterServer():
     (
         <K_RENAME> <K_TO> name=ObjectName()
         { statement.setAction(ForeignObjectAlterAction.RENAME); statement.setNewName(name); }
-        | LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+        | LOOKAHEAD({ isKeywordAhead("OWNER") }) ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { statement.setAction(ForeignObjectAlterAction.OWNER); statement.setOwner(name); }
         | [ <K_VERSION> version=ForeignServerVersion() { statement.setVersion(version); } ]
           [ LOOKAHEAD({ isKeywordAhead("OPTIONS") }) options=ServerOptions(true) { statement.setOptions(options); } ]
@@ -31690,7 +31721,7 @@ CreateUserMapping CreateUserMapping():
 {
     <K_USER> ContextualKeyword("MAPPING")
     [ LOOKAHEAD(2) <K_IF> <K_NOT> <K_EXISTS> { statement.setIfNotExists(true); } ]
-    <K_FOR> name=ObjectName() { statement.setUser(name); }
+    <K_FOR> name=RoleName() { statement.setUser(name); }
     ContextualKeyword("SERVER") name=ObjectName() { statement.setServer(name); }
     [ LOOKAHEAD({ isKeywordAhead("OPTIONS") }) options=ForeignDataOptions(false) { statement.setOptions(options); } ]
     { return statement; }
@@ -31703,7 +31734,7 @@ DropUserMapping DropUserMapping():
 {
     <K_DROP> <K_USER> ContextualKeyword("MAPPING")
     [ LOOKAHEAD(2) <K_IF> <K_EXISTS> { statement.setIfExists(true); } ]
-    <K_FOR> name=ObjectName() { statement.setUser(name); }
+    <K_FOR> name=RoleName() { statement.setUser(name); }
     ContextualKeyword("SERVER") name=ObjectName() { statement.setServer(name); }
     { return statement; }
 }
@@ -31713,7 +31744,7 @@ AlterUserMapping AlterUserMapping():
     AlterUserMapping statement = new AlterUserMapping(); String name; List<ForeignDataOption> options;
 }
 {
-    <K_USER> ContextualKeyword("MAPPING") <K_FOR> name=ObjectName() { statement.setUser(name); }
+    <K_USER> ContextualKeyword("MAPPING") <K_FOR> name=RoleName() { statement.setUser(name); }
     ContextualKeyword("SERVER") name=ObjectName() { statement.setServer(name); }
     options=ForeignDataOptions(true) { statement.setOptions(options); return statement; }
 }
@@ -31767,7 +31798,7 @@ AlterLanguage AlterLanguage():
         <K_RENAME> <K_TO> name=ObjectName()
         { requireConversionName(name, false); statement.setAction(AlterLanguage.Action.RENAME); statement.setNewName(name); }
         |
-        ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+        ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { requireConversionName(name, true); statement.setAction(AlterLanguage.Action.OWNER); statement.setOwner(name); }
     )
     { return statement; }
@@ -31798,7 +31829,7 @@ AlterLargeObject AlterLargeObject():
         }
         statement.setLargeObjectId(objectId);
     }
-    ContextualKeyword("OWNER") <K_TO> owner=ObjectName()
+    ContextualKeyword("OWNER") <K_TO> owner=RoleName()
     { requireConversionName(owner, true); statement.setOwner(owner); return statement; }
 }
 
@@ -31868,7 +31899,7 @@ AlterTextSearchDictionary AlterTextSearchDictionary():
         <K_RENAME> <K_TO> name=ObjectName()
         { requireConversionName(name, false); statement.setAction(AlterTextSearchDictionary.Action.RENAME); statement.setNewName(name); }
         |
-        ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+        ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { requireConversionName(name, true); statement.setAction(AlterTextSearchDictionary.Action.OWNER); statement.setOwner(name); }
         |
         <K_SET> <K_SCHEMA> name=ObjectName()
@@ -31951,7 +31982,7 @@ AlterTextSearchConfiguration AlterTextSearchConfiguration():
         <K_SET> <K_SCHEMA> name=ObjectName()
         { statement.setAction(AlterTextSearchConfiguration.Action.SET_SCHEMA); statement.setSchemaName(name); }
         |
-        ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+        ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { statement.setAction(AlterTextSearchConfiguration.Action.OWNER); statement.setOwner(name); }
     )
     { return statement; }
@@ -32211,7 +32242,7 @@ AlterConversion AlterConversion():
     ContextualKeyword("CONVERSION") name=TypeDdlName() { requireConversionName(name, false); statement.setName(name); }
     ( <K_RENAME> <K_TO> name=ObjectName()
         { requireConversionName(name, false); statement.setAction(AlterConversion.Action.RENAME); statement.setNewName(name); }
-      | ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+      | ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { requireConversionName(name, true); statement.setAction(AlterConversion.Action.OWNER); statement.setOwner(name); }
       | <K_SET> <K_SCHEMA> name=ObjectName()
         { requireConversionName(name, false); statement.setAction(AlterConversion.Action.SET_SCHEMA); statement.setSchemaName(name); } )
@@ -32246,7 +32277,7 @@ AlterCollation AlterCollation():
         { statement.setAction(AlterCollation.Action.RENAME); statement.setNewName(name); }
       | <K_SET> <K_SCHEMA> name=ObjectName()
         { statement.setAction(AlterCollation.Action.SET_SCHEMA); statement.setSchemaName(name); }
-      | ContextualKeyword("OWNER") <K_TO> name=ObjectName()
+      | ContextualKeyword("OWNER") <K_TO> name=RoleName()
         { statement.setAction(AlterCollation.Action.OWNER); statement.setOwner(name); } )
     { return statement; }
 }
