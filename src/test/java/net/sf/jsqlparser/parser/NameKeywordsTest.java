@@ -1,0 +1,78 @@
+/*-
+ * #%L
+ * JSQLParser library
+ * %%
+ * Copyright (C) 2004 - 2026 JSQLParser
+ * %%
+ * Dual licensed under GNU LGPL 2.1 or Apache License 2.0
+ * #L%
+ */
+package net.sf.jsqlparser.parser;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
+import net.sf.jsqlparser.statement.UnsupportedStatement;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+/**
+ * Checks that the keyword alternatives of {@code RelObjectName()} in the grammar and the sets of
+ * {@link NameKeywords} agree, in both directions: a reserved keyword is read as a name exactly when
+ * one of the sets holds it.
+ *
+ * <p>
+ * The statements put the keyword where {@code isReservedKeywordAsIdentifier()} always finds a name
+ * position (after COLUMN, after "(" and after "."), so that only the token alternatives decide.
+ */
+class NameKeywordsTest {
+
+    private static final File GRAMMAR =
+            new File("src/main/jjtree/net/sf/jsqlparser/parser/JSqlParserCC.jjt");
+
+    static Stream<Arguments> reservedKeywords() throws IOException {
+        List<Arguments> arguments = new ArrayList<>();
+        for (String keyword : ParserKeywordsUtils.getReservedKeywords(GRAMMAR)) {
+            for (Dialect dialect : new Dialect[] {null, Dialect.MYSQL, Dialect.POSTGRESQL}) {
+                arguments.add(Arguments.of(keyword, dialect));
+            }
+        }
+        return arguments.stream();
+    }
+
+    @ParameterizedTest(name = "{0} with {1}")
+    @MethodSource("reservedKeywords")
+    void testReservedKeywordIsANameExactlyWhenASetHoldsIt(String keyword, Dialect dialect) {
+        int kind = CCJSqlParserUtil.newParser(keyword).getNextToken().kind;
+        boolean name = NameKeywords.isNonReserved(kind) || NameKeywords.isReservedName(kind)
+                || NameKeywords.isDialectName(dialect == null ? null : dialect.name(), kind);
+
+        assertEquals(name, parses("ALTER TABLE t ADD COLUMN " + keyword + " INT", dialect),
+                "after COLUMN");
+        assertEquals(name, parses("INSERT INTO t (" + keyword + ") VALUES (1)", dialect),
+                "in a column list");
+        // RelObjectNameExt() takes FROM and SELECT as well
+        assertEquals(name || kind == CCJSqlParserConstants.K_FROM
+                || kind == CCJSqlParserConstants.K_SELECT,
+                parses("SELECT t." + keyword + " FROM t", dialect), "after a dot");
+    }
+
+    private static boolean parses(String sql, Dialect dialect) {
+        try {
+            CCJSqlParser parser = CCJSqlParserUtil.newParser(sql);
+            if (dialect != null) {
+                parser.withDialect(dialect);
+            }
+            return !(parser.Statement() instanceof UnsupportedStatement)
+                    && parser.getToken(1).kind == CCJSqlParserConstants.EOF;
+        } catch (ParseException | RuntimeException e) {
+            return false;
+        }
+    }
+}
