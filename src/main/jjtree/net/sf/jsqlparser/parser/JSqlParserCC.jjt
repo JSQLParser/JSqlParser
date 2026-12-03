@@ -6022,6 +6022,7 @@ TOKEN_MGR_DECLS : {
 		t.absoluteBegin = getCurrentTokenAbsolutePosition();
 		t.absoluteEnd = t.absoluteBegin + t.image.length();
         positionComments(t);
+        lexMySqlNameBeforeDot(t);
         lastToken = t;
         // Track the lexical region independently of parser lookahead: nested SELECT
         // disambiguation can fetch PATTERN tokens before its production is entered.
@@ -6038,6 +6039,50 @@ TOKEN_MGR_DECLS : {
 
     // the last token handed out with a token action, whose successor is the first end-of-file token
     private Token lastToken;
+
+    /**
+     * MySQL's lexer does not look a word up as a keyword when "." and an identifier character
+     * follow it directly, so that any word starts a qualified name there, as in and.t or
+     * all.a. With Dialect.MYSQL a reserved keyword becomes an identifier there too.
+     */
+    private void lexMySqlNameBeforeDot(Token t) {
+        if (NameKeywords.isBaseName(t.kind) || NameKeywords.isNonReserved(t.kind)
+                || !tokenImage[t.kind].startsWith("<K_")
+                || !AbstractJSqlParser.Dialect.MYSQL.name().equals(configuration.getValue(Feature.dialect))) {
+            return;
+        }
+        for (int i = 0; i < t.image.length(); i++) {
+            if (!isMySqlIdentifierChar(t.image.charAt(i))) {
+                return;
+            }
+        }
+        if (isIdentifierAfterDotAhead()) {
+            t.kind = S_IDENTIFIER;
+        }
+    }
+
+    /** Whether "." and an identifier character come next, without whitespace between them. */
+    private boolean isIdentifierAfterDotAhead() {
+        char dot;
+        try {
+            dot = input_stream.readChar();
+        } catch (java.io.IOException e) {
+            return false;
+        }
+        try {
+            char next = input_stream.readChar();
+            input_stream.backup(2);
+            return dot == '.' && isMySqlIdentifierChar(next);
+        } catch (java.io.IOException e) {
+            input_stream.backup(1);
+            return false;
+        }
+    }
+
+    /** A character of an unquoted MySQL identifier: a letter, a digit, "_", "$" or a non-ASCII one. */
+    private static boolean isMySqlIdentifierChar(char c) {
+        return c >= 0x80 || Character.isLetterOrDigit(c) || c == '_' || c == '$';
+    }
 
     /**
      * Gives the comments before the end of input their positions. The end-of-file token gets no

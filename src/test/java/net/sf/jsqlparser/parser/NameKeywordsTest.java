@@ -10,6 +10,7 @@
 package net.sf.jsqlparser.parser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.File;
 import java.io.IOException;
@@ -26,7 +27,8 @@ import org.junit.jupiter.params.provider.MethodSource;
  * Checks that the keyword alternatives in the grammar and the sets of {@link NameKeywords} agree,
  * in both directions: a reserved keyword is read as a name exactly when one of the sets holds it,
  * and {@code ReservedKeyword()}, which MySQL and PostgreSQL take after "." and PostgreSQL after the
- * AS of a select item, lists every reserved keyword.
+ * AS of a select item, lists every reserved keyword. With MySQL every keyword right before "." is a
+ * name as well.
  *
  * <p>
  * The statements put the keyword where {@code isReservedKeywordAsIdentifier()} always finds a name
@@ -65,6 +67,24 @@ class NameKeywordsTest {
         // PostgreSQL takes every keyword after the AS of a select item, not of a table
         assertEquals(name || dialect == Dialect.POSTGRESQL,
                 parses("SELECT a AS " + keyword + " FROM t", dialect), "after AS");
+    }
+
+    static Stream<String> reservedKeywordWords() throws IOException {
+        return ParserKeywordsUtils.getReservedKeywords(GRAMMAR).stream();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("reservedKeywordWords")
+    void testMySqlReadsAKeywordRightBeforeADotAsAName(String keyword) {
+        int kind = CCJSqlParserUtil.newParser(keyword).getNextToken().kind;
+
+        assertTrue(parses("ALTER TABLE " + keyword + ".t ADD COLUMN c INT", Dialect.MYSQL),
+                "before a dot");
+        assertTrue(parses("SELECT " + keyword + ".a FROM t", Dialect.MYSQL), "in an expression");
+        // with a space before the dot MySQL looks the word up as a keyword
+        assertEquals(NameKeywords.isName(Dialect.MYSQL.name(), kind),
+                parses("ALTER TABLE " + keyword + " .t ADD COLUMN c INT", Dialect.MYSQL),
+                "before a space");
     }
 
     private static boolean parses(String sql, Dialect dialect) {

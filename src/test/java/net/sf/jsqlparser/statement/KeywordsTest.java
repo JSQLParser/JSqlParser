@@ -862,6 +862,28 @@ public class KeywordsTest {
                 .isOnly());
     }
 
+    // MySQL's lexer reads a word directly before "." and an identifier character as an identifier,
+    // so any keyword can start a qualified name there.
+    @Test
+    void testMySqlKeywordRightBeforeADotIsAName() throws JSQLParserException {
+        assertRoundTrip("ALTER TABLE and.t ADD COLUMN c INT", Dialect.MYSQL);
+        assertRoundTrip("CREATE TABLE where.where (a INT)", Dialect.MYSQL);
+        assertRoundTrip("RENAME TABLE from.t TO from.u", Dialect.MYSQL);
+        assertRoundTrip("UPDATE t SET and.a = 1", Dialect.MYSQL);
+        Column column = assertInstanceOf(Column.class, ((PlainSelect) assertRoundTrip(
+                "SELECT select.a FROM t", Dialect.MYSQL)).getSelectItem(0).getExpression());
+        assertEquals("select", column.getTable().getName());
+
+        // with a space before the dot, and with other dialects, the keyword stays a keyword
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(
+                "ALTER TABLE and .t ADD COLUMN c INT",
+                parser -> parser.withDialect(Dialect.MYSQL)));
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(
+                "ALTER TABLE and.t ADD COLUMN c INT",
+                parser -> parser.withDialect(Dialect.POSTGRESQL)));
+        assertRoundTrip("SELECT a FROM t WHERE b = 1 AND c = 2", Dialect.MYSQL);
+    }
+
     // RUNNING, FINAL and APPROXIMATE start a function call only before a function name.
     public static Stream<Arguments> functionPrefixWordsAsNames() {
         return Stream.of(Arguments.of("running", null), Arguments.of("running", Dialect.MYSQL),
