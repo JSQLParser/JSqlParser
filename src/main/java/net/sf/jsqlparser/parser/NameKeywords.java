@@ -389,8 +389,9 @@ final class NameKeywords implements CCJSqlParserConstants {
 
     /**
      * Whether the dialect reads the reserved keyword, spelled as the word it is, as the name of a
-     * role where {@code RoleName()} stands, although it is no name of an object: with PostgreSQL a
-     * type or function name keyword, which RoleSpec takes as a NonReservedWord.
+     * role where {@code RoleName()} stands, or of a function before "(", although it is no name of
+     * an object: with PostgreSQL a type or function name keyword, which RoleSpec takes as a
+     * NonReservedWord and func_name as a type_function_name.
      */
     static boolean isTypeFuncName(String dialect, Token token) {
         String word = keywordOf(token.kind);

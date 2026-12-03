@@ -1416,8 +1416,10 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         try {
             if (getToken(1).kind != OPENING_BRACKET) return false;
             int k = getToken(2).kind;
-            // DuckDB's (FROM t ...) and (TABLE t ...)
-            return k == K_SELECT || k == K_WITH || k == K_VALUES || k == K_FROM
+            // DuckDB's (FROM t ...) and (TABLE t ...); PostgreSQL's VALUES lists start with "(",
+            // and otherwise VALUES is a column there, as in (values)
+            return k == K_SELECT || k == K_WITH || k == K_FROM
+                    || k == K_VALUES && (getToken(3).kind == OPENING_BRACKET || !isPostgreSqlDialect())
                     || k == K_TABLE && isTableQueryAhead(2);
         } catch (TokenMgrException e) {
             return false;
@@ -12881,7 +12883,7 @@ String RoleName() :
 
 /*
  * The reserved keywords of this parser that are type and function name keywords of PostgreSQL,
- * NameKeywords.isTypeFuncName().
+ * NameKeywords.isTypeFuncName(), which name roles and functions there.
  */
 Token TypeFuncNameKeyword() :
 { Token tk; }
@@ -13705,7 +13707,8 @@ LateralView LateralView() #LateralView:
     Alias columnAlias = null;
 }
 {
-    <K_LATERAL> <K_VIEW> [ <K_OUTER> { useOuter=true; } ]
+    // OUTER may also name a function with PostgreSQL, but here it is the keyword
+    <K_LATERAL> <K_VIEW> [ LOOKAHEAD(1) <K_OUTER> { useOuter=true; } ]
     generatorFunction = Function()
     [ LOOKAHEAD(2)
         tableName=AliasName()
@@ -15765,7 +15768,8 @@ Join JoinerExpression() #JoinerExpression:
             [ <K_FETCH> { join.setFetch(true); } ]
         )
         |
-        "," { join.setSimple(true); } (<K_OUTER> { join.setOuter(true); } )?
+        // OUTER may also name a table function with PostgreSQL, but here it is the keyword
+        "," { join.setSimple(true); } ( LOOKAHEAD(1) <K_OUTER> { join.setOuter(true); } )?
         |
         <K_STRAIGHT> { join.setStraight(true); }
         |
@@ -17488,7 +17492,10 @@ Expression ComparisonItem() :
   (
     LOOKAHEAD(6, { getToken(1).kind == K_ANY || getToken(1).kind == K_SOME || getToken(1).kind == K_ALL }) retval=AnyComparisonExpression()
     |
-    LOOKAHEAD({ getToken(1).kind == K_ROW }) retval=RowConstructor()
+    // with MySQL and PostgreSQL, ROW without "(" is a name, as in t.id = row.id
+    LOOKAHEAD({ getToken(1).kind == K_ROW
+            && (getToken(2).kind == OPENING_BRACKET || !isEveryKeywordNameDialect()) })
+    retval=RowConstructor()
     |
     retval=SimpleExpression()
   )
@@ -20048,6 +20055,7 @@ List<Function.KeywordArgument> consumeKeywordArguments() {
 Function InternalFunction(boolean escaped):
 {
     Token prefixToken = null;
+    Token funcToken;
     Function retval = new Function();
     ObjectNames funcName;
     ExpressionList expressionList = null;
@@ -20070,7 +20078,19 @@ Function InternalFunction(boolean escaped):
         |
         {}
     )
-    funcName = RelObjectNames() { if (prefixToken!=null) funcName.getNames().add(0, prefixToken.image ); retval.setName(funcName.getNames()); }
+    (
+        // PostgreSQL's func_name takes its type and function name keywords, as in like('a')
+        LOOKAHEAD({ NameKeywords.isTypeFuncName(getAsString(Feature.dialect), getToken(1))
+                && getToken(2).kind == OPENING_BRACKET })
+        funcToken = TypeFuncNameKeyword()
+        {
+            funcName = new ObjectNames(new ArrayList<String>(), new ArrayList<String>());
+            funcName.getNames().add(funcToken.image);
+        }
+        |
+        funcName = RelObjectNames()
+    )
+    { if (prefixToken!=null) funcName.getNames().add(0, prefixToken.image ); retval.setName(funcName.getNames()); }
 
     "(" { consumeXmlLeadingKeyword(retval); }
     [

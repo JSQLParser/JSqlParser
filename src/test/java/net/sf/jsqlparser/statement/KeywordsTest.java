@@ -19,6 +19,7 @@ import net.sf.jsqlparser.expression.JsonAggregateOnNullType;
 import net.sf.jsqlparser.expression.JsonFunction;
 import net.sf.jsqlparser.expression.TernaryExpression;
 import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.expression.RowConstructor;
 import net.sf.jsqlparser.expression.RowPatternFunction;
 import net.sf.jsqlparser.expression.WindowElement;
 import net.sf.jsqlparser.expression.WindowOffset;
@@ -966,6 +967,32 @@ public class KeywordsTest {
                 .isConcurrently());
         assertRoundTrip("CREATE TABLE t (a INT GENERATED ALWAYS AS IDENTITY)", Dialect.POSTGRESQL);
         assertRoundTrip("INSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE NOTHING", null);
+    }
+
+    // In an expression, MySQL and PostgreSQL read ROW without "(" and PostgreSQL VALUES without
+    // "(" as names, and PostgreSQL its type and function name keywords as function names.
+    @Test
+    void testExpressionKeywordsAsNames() throws JSQLParserException {
+        PlainSelect join = (PlainSelect) assertRoundTrip(
+                "SELECT * FROM t JOIN row ON t.id = row.id", Dialect.POSTGRESQL);
+        assertEquals("row", assertInstanceOf(Column.class, assertInstanceOf(EqualsTo.class,
+                join.getJoins().get(0).getOnExpression()).getRightExpression()).getTable()
+                .getName());
+        assertRoundTrip("SELECT * FROM t JOIN u ON t.id = row.id", Dialect.MYSQL);
+        assertRoundTrip("SELECT (values) FROM t", Dialect.POSTGRESQL);
+        assertEquals("like", assertInstanceOf(Function.class, ((PlainSelect) assertRoundTrip(
+                "SELECT like('a')", Dialect.POSTGRESQL)).getSelectItem(0).getExpression())
+                .getName());
+
+        // the row constructor, the VALUES list and LIKE keep their readings
+        assertInstanceOf(RowConstructor.class, assertInstanceOf(EqualsTo.class,
+                ((PlainSelect) assertRoundTrip("SELECT * FROM t WHERE (a, b) = ROW(1, 2)",
+                        Dialect.POSTGRESQL)).getWhere())
+                .getRightExpression());
+        assertRoundTrip("SELECT * FROM (VALUES (1), (2)) AS v (a)", Dialect.POSTGRESQL);
+        assertInstanceOf(LikeExpression.class, ((PlainSelect) assertRoundTrip(
+                "SELECT * FROM t WHERE a LIKE ('x')", Dialect.POSTGRESQL)).getWhere());
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse("SELECT like('a')"));
     }
 
     // MySQL has no SIMILAR TO, so similar before TO is a name there.
