@@ -43,7 +43,7 @@ public class ParserKeywordsUtils {
      * compound regex tokens like {@code <K_DATETIMELITERAL: ...>} won't match.
      */
     private static final Pattern SIMPLE_TOKEN_PATTERN =
-            Pattern.compile("<K_\\w+:\\s*\"(\\w+)\"\\s*>", Pattern.MULTILINE);
+            Pattern.compile("<K_\\w+\\s*:\\s*\"(\\w+)\"\\s*>", Pattern.MULTILINE);
 
     private ParserKeywordsUtils() {
         // utility class

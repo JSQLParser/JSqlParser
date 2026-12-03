@@ -12722,8 +12722,9 @@ Token ReservedName() :
 }
 
 /*
- * Every keyword that this parser reserves, for the positions where a dialect takes any keyword as
- * a name. NameKeywordsTest checks that the list is complete.
+ * Every keyword of one word that this parser reserves, for the positions where a dialect takes any
+ * keyword as a name; NEXTVAL, which may also be spelled NEXT VALUE FOR, is left out.
+ * NameKeywordsTest checks that each of them is a name there.
  */
 Token ReservedKeyword() :
 { Token tk; }
@@ -12731,21 +12732,21 @@ Token ReservedKeyword() :
     (
       tk=<K_ALL> | tk=<K_AND> | tk=<K_ANY> | tk=<K_AS> | tk=<K_BETWEEN> | tk=<K_BOTH>
       | tk=<K_CASEWHEN> | tk=<K_CHECK> | tk=<K_CONNECT> | tk=<K_CONNECT_BY_ROOT>
-      | tk=<K_CONSTRAINT> | tk=<K_CREATE> | tk=<K_CROSS> | tk=<K_DISTINCT> | tk=<K_DISTINCTROW>
-      | tk=<K_ELSE> | tk=<K_EXCEPT> | tk=<K_EXCLUDES> | tk=<K_FALSE> | tk=<K_FETCH> | tk=<K_FINAL>
-      | tk=<K_FOR> | tk=<K_FOREIGN> | tk=<K_FROM> | tk=<K_FULL> | tk=<K_GLOBAL> | tk=<K_GROUP>
-      | tk=<K_GROUPING> | tk=<K_HAVING> | tk=<K_IF> | tk=<K_IIF> | tk=<K_ILIKE> | tk=<K_IN>
-      | tk=<K_INCLUDES> | tk=<K_INNER> | tk=<K_INTERSECT> | tk=<K_INTERVAL> | tk=<K_INTO>
-      | tk=<K_IS> | tk=<K_JOIN> | tk=<K_LATERAL> | tk=<K_LEFT> | tk=<K_LIKE> | tk=<K_LIMIT>
-      | tk=<K_MINUS> | tk=<K_NATURAL> | tk=<K_NOCYCLE> | tk=<K_NOT> | tk=<K_NULL> | tk=<K_OFFSET>
-      | tk=<K_ON> | tk=<K_ONLY> | tk=<K_OPTIMIZE> | tk=<K_OR> | tk=<K_ORDER> | tk=<K_OUTER>
-      | tk=<K_OUTPUT> | tk=<K_PIVOT> | tk=<K_PREFERRING> | tk=<K_PROCEDURE> | tk=<K_PUBLIC>
-      | tk=<K_QUALIFY> | tk=<K_RETURNING> | tk=<K_RIGHT> | tk=<K_SELECT> | tk=<K_SET>
-      | tk=<K_SOME> | tk=<K_SQL_CACHE> | tk=<K_SQL_CALC_FOUND_ROWS> | tk=<K_START>
-      | tk=<K_STRAIGHT> | tk=<K_TABLES> | tk=<K_TABLESAMPLE> | tk=<K_TOP> | tk=<K_TRAILING>
-      | tk=<K_TRUE> | tk=<K_UNION> | tk=<K_UNIQUE> | tk=<K_UNPIVOT> | tk=<K_USE> | tk=<K_USING>
-      | tk=<K_VALUE> | tk=<K_VALUES> | tk=<K_WHEN> | tk=<K_WHERE> | tk=<K_WINDOW> | tk=<K_WITH>
-      | tk=<K_XOR>
+      | tk=<K_CONSTRAINT> | tk=<K_CREATE> | tk=<K_CROSS> | tk=<K_DEFAULT> | tk=<K_DISTINCT>
+      | tk=<K_DISTINCTROW> | tk=<K_ELSE> | tk=<K_EXCEPT> | tk=<K_EXCLUDES> | tk=<K_FALSE>
+      | tk=<K_FETCH> | tk=<K_FINAL> | tk=<K_FOR> | tk=<K_FOREIGN> | tk=<K_FROM> | tk=<K_FULL>
+      | tk=<K_GLOBAL> | tk=<K_GROUP> | tk=<K_GROUPING> | tk=<K_HAVING> | tk=<K_IF> | tk=<K_IGNORE>
+      | tk=<K_IIF> | tk=<K_ILIKE> | tk=<K_IN> | tk=<K_INCLUDES> | tk=<K_INNER> | tk=<K_INTERSECT>
+      | tk=<K_INTERVAL> | tk=<K_INTO> | tk=<K_IS> | tk=<K_JOIN> | tk=<K_LATERAL> | tk=<K_LEFT>
+      | tk=<K_LIKE> | tk=<K_LIMIT> | tk=<K_MINUS> | tk=<K_NATURAL> | tk=<K_NOCYCLE> | tk=<K_NOT>
+      | tk=<K_NULL> | tk=<K_OFFSET> | tk=<K_ON> | tk=<K_ONLY> | tk=<K_OPTIMIZE> | tk=<K_OR>
+      | tk=<K_ORDER> | tk=<K_OUTER> | tk=<K_OUTPUT> | tk=<K_PIVOT> | tk=<K_PREFERRING>
+      | tk=<K_PROCEDURE> | tk=<K_PUBLIC> | tk=<K_QUALIFY> | tk=<K_RETURNING> | tk=<K_RIGHT>
+      | tk=<K_SELECT> | tk=<K_SEMI> | tk=<K_SET> | tk=<K_SOME> | tk=<K_SQL_CACHE>
+      | tk=<K_SQL_CALC_FOUND_ROWS> | tk=<K_START> | tk=<K_STRAIGHT> | tk=<K_TABLES>
+      | tk=<K_TABLESAMPLE> | tk=<K_TOP> | tk=<K_TRAILING> | tk=<K_TRUE> | tk=<K_UNION>
+      | tk=<K_UNIQUE> | tk=<K_UNPIVOT> | tk=<K_USE> | tk=<K_USING> | tk=<K_VALUE> | tk=<K_VALUES>
+      | tk=<K_WHEN> | tk=<K_WHERE> | tk=<K_WINDOW> | tk=<K_WITH> | tk=<K_XOR>
     )
     { return tk; }
 }
