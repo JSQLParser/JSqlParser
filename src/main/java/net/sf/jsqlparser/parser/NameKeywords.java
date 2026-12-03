@@ -28,8 +28,6 @@ import java.util.Set;
  */
 final class NameKeywords implements CCJSqlParserConstants {
 
-    private NameKeywords() {}
-
     /**
      * MySQL 8.4's reserved keywords, as {@code INFORMATION_SCHEMA.KEYWORDS} lists them (RESERVED =
      * 1).
@@ -186,6 +184,8 @@ final class NameKeywords implements CCJSqlParserConstants {
             "UNTIL", "UPDATE", "VACUUM", "VALID", "VALIDATE", "VALIDATOR", "VALUE", "VARCHAR",
             "VARYING", "VERSION", "VIEW", "VIEWS", "VIRTUAL", "VOLATILE", "WHITESPACE",
             "WITHIN", "WITHOUT", "WORK", "WRAPPER", "WRITE", "XML", "YEAR", "YES", "ZONE"));
+
+    private NameKeywords() {}
 
     /**
      * Whether the token is a name as it is: an identifier, a quoted identifier, a data type word or
