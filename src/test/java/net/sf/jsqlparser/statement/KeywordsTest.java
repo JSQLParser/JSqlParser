@@ -722,8 +722,8 @@ public class KeywordsTest {
     // these dialects they are plain names. Without a dialect they keep their clauses.
     public static Stream<Arguments> otherDialectKeywords() {
         Stream<Arguments> mysql = Stream.of("connect_by_root", "excludes", "final", "ilike",
-                "includes", "minus", "nocycle", "output", "pivot", "preferring", "semi", "top",
-                "unpivot").map(keyword -> Arguments.of(keyword, Dialect.MYSQL));
+                "includes", "minus", "nocycle", "output", "pivot", "preferring", "semi",
+                "sql_cache", "top", "unpivot").map(keyword -> Arguments.of(keyword, Dialect.MYSQL));
         Stream<Arguments> postgresql = Stream.of("connect_by_root", "distinctrow", "excludes",
                 "final", "includes", "minus", "nocycle", "output", "pivot", "preferring", "qualify",
                 "semi", "sql_cache", "sql_calc_found_rows", "straight_join", "top", "unpivot",
@@ -786,6 +786,18 @@ public class KeywordsTest {
         // With PostgreSQL, XOR names the column alias instead
         assertEquals("xor", ((PlainSelect) assertRoundTrip("SELECT a xor FROM t",
                 Dialect.POSTGRESQL)).getSelectItem(0).getAlias().getName());
+
+        // MySQL 8 has no SQL_CACHE, but it stays a modifier before a select item; before an
+        // operator SQL_CACHE, and with PostgreSQL SQL_NO_CACHE, starts the expression
+        assertEquals(Set.of(MySqlSelectModifier.SQL_CACHE), ((PlainSelect) assertRoundTrip(
+                "SELECT SQL_CACHE a FROM t", Dialect.MYSQL)).getMySqlSelectModifiers());
+        assertInstanceOf(InExpression.class, ((PlainSelect) assertRoundTrip(
+                "SELECT sql_cache IN (1, 2) FROM t", Dialect.MYSQL)).getSelectItem(0)
+                .getExpression());
+        PlainSelect noCache = (PlainSelect) assertRoundTrip("SELECT sql_no_cache IN (1, 2) FROM t",
+                Dialect.POSTGRESQL);
+        assertTrue(noCache.getMySqlSelectModifiers().isEmpty());
+        assertInstanceOf(InExpression.class, noCache.getSelectItem(0).getExpression());
     }
 
     // MySQL does not reserve OFFSET, ONLY and RETURNING, and ANY, SOME and VALUE are its index and

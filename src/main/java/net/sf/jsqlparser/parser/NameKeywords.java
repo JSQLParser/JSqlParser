@@ -299,8 +299,9 @@ final class NameKeywords implements CCJSqlParserConstants {
     /**
      * Whether the keyword is a name wherever the dialect takes one: it belongs to clauses of other
      * dialects, and the dialect does not know it as a keyword at all. MySQL 8.4 and PostgreSQL 18
-     * have no PIVOT, MINUS, OUTPUT or SEMI JOIN, MySQL no ILIKE, and PostgreSQL neither XOR,
-     * QUALIFY nor MySQL's select modifiers. Without a dialect these keywords stay reserved.
+     * have no PIVOT, MINUS, OUTPUT or SEMI JOIN, MySQL no ILIKE and, since 8.0, no SQL_CACHE, and
+     * PostgreSQL neither XOR, QUALIFY nor MySQL's select modifiers. Without a dialect these
+     * keywords stay reserved.
      */
     static boolean isDialectName(String dialect, int kind) {
         if (AbstractJSqlParser.Dialect.MYSQL.name().equals(dialect)) {
@@ -325,6 +326,7 @@ final class NameKeywords implements CCJSqlParserConstants {
             case K_PIVOT:
             case K_PREFERRING:
             case K_SEMI:
+            case K_SQL_CACHE:
             case K_TOP:
             case K_UNPIVOT:
                 return true;

@@ -5108,9 +5108,13 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
 
     private boolean isMySqlSelectModifierAhead() {
         Token token = getToken(1);
+        // MySQL 8 removed SQL_CACHE, so with MySQL it is a name, and a modifier only before a
+        // select item, as SQL_NO_CACHE below
+        boolean mySqlSqlCache = token.kind == K_SQL_CACHE
+                && Dialect.MYSQL.name().equals(getAsString(Feature.dialect));
         // These existing modifiers remain available without a dialect preset.
-        if (token.kind == K_STRAIGHT || token.kind == K_SQL_CACHE
-                || token.kind == K_SQL_CALC_FOUND_ROWS) {
+        if ((token.kind == K_STRAIGHT || token.kind == K_SQL_CACHE
+                || token.kind == K_SQL_CALC_FOUND_ROWS) && !mySqlSqlCache) {
             return !isDialectName(token.kind);
         }
         // Keep qualified names, aliases and standalone identifier expressions intact.
@@ -5120,8 +5124,14 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 || ")".equals(getToken(2).image)) {
             return false;
         }
+        // Where the dialect has no such modifier, SQL_CACHE with MySQL and the others with
+        // PostgreSQL, an operator that cannot start a select item continues an expression that
+        // the word starts, as in SELECT sql_no_cache IN (1, 2) FROM t
+        if ((mySqlSqlCache || isPostgreSqlDialect()) && isInfixOperatorAt(2)) {
+            return false;
+        }
         // SQL_NO_CACHE is a non-reserved word, so it is a modifier only before a select item.
-        if (token.kind == K_SQL_NO_CACHE) {
+        if (token.kind == K_SQL_NO_CACHE || mySqlSqlCache) {
             return true;
         }
         if (getAsString(Feature.dialect) != null && !isMySqlDialect()) {
@@ -5131,6 +5141,22 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 && ("SQL_SMALL_RESULT".equalsIgnoreCase(token.image)
                     || "SQL_BIG_RESULT".equalsIgnoreCase(token.image)
                     || "SQL_BUFFER_RESULT".equalsIgnoreCase(token.image));
+    }
+
+    /**
+     * Whether the token at the offset is a comparison, IN, IS, LIKE or BETWEEN, which continue an
+     * expression and cannot start one.
+     */
+    private boolean isInfixOperatorAt(int offset) {
+        Token token = getToken(offset);
+        switch (token.kind) {
+            case K_IN: case K_IS: case K_LIKE: case K_BETWEEN:
+                return true;
+            default:
+                return "=".equals(token.image) || "<".equals(token.image) || ">".equals(token.image)
+                        || "<=".equals(token.image) || ">=".equals(token.image)
+                        || "<>".equals(token.image) || "!=".equals(token.image);
+        }
     }
 
     /** Recognizes PostgreSQL's language form without taking other products' opaque LANGUAGE DDL. */
