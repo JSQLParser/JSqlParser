@@ -968,6 +968,20 @@ public class KeywordsTest {
         assertRoundTrip("INSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE NOTHING", null);
     }
 
+    // MySQL has no SIMILAR TO, so similar before TO is a name there.
+    @Test
+    void testMySqlSimilarBeforeToIsAName() throws JSQLParserException {
+        Alter rename = (Alter) assertRoundTrip("ALTER TABLE t RENAME COLUMN similar TO c",
+                Dialect.MYSQL);
+        assertEquals("similar", rename.getAlterExpressions().get(0).getColOldName());
+        assertRoundTrip("ALTER TABLE t RENAME INDEX similar TO ix", Dialect.MYSQL);
+        assertRoundTrip("RENAME TABLE similar TO u", Dialect.MYSQL);
+
+        assertThrows(JSQLParserException.class,
+                () -> CCJSqlParserUtil.parse("ALTER TABLE t RENAME COLUMN similar TO c"));
+        assertRoundTrip("SELECT * FROM t WHERE a SIMILAR TO 'x%'", Dialect.POSTGRESQL);
+    }
+
     // PostgreSQL's RoleSpec takes its type and function name keywords as role names, though a
     // table name (ColId) does not.
     @Test

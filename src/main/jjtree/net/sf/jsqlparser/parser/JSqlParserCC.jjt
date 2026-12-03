@@ -6119,6 +6119,7 @@ TOKEN_MGR_DECLS : {
 		t.absoluteEnd = t.absoluteBegin + t.image.length();
         positionComments(t);
         lexSelAsName(t);
+        lexMySqlSimilarTo(t);
         lexMySqlNameBeforeDot(t);
         lastToken = t;
         // Track the lexical region independently of parser lookahead: nested SELECT
@@ -6148,6 +6149,19 @@ TOKEN_MGR_DECLS : {
                     || AbstractJSqlParser.Dialect.POSTGRESQL.name().equals(dialect)) {
                 t.kind = S_IDENTIFIER;
             }
+        }
+    }
+
+    /**
+     * The lexer reads "similar TO" as the one token of SIMILAR TO. MySQL has no SIMILAR TO and
+     * takes similar as a name, so with Dialect.MYSQL the token is the word similar, and TO follows
+     * it, as in RENAME COLUMN similar TO c.
+     */
+    private void lexMySqlSimilarTo(Token t) {
+        if (t.kind == K_SIMILAR_TO
+                && AbstractJSqlParser.Dialect.MYSQL.name().equals(configuration.getValue(Feature.dialect))) {
+            truncateIdentifierToken(t, t.image.indexOf(' '));
+            t.kind = K_SIMILAR;
         }
     }
 
