@@ -2687,7 +2687,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
 
         // ClickHouse's PREWHERE and SETTINGS clauses, not aliases
         if (kind == K_PREWHERE || kind == K_SETTINGS) {
-            return false;
+            return isBareAliasAhead();
         }
 
         // MySQL's FORCE INDEX|KEY (...) index hint, not an alias
@@ -2705,6 +2705,10 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return true;
         }
 
+        if (isBareAliasAhead()) {
+            return true;
+        }
+
         // For reserved keywords in alias position, skip the structural-
         // keyword whitelist and go directly to follower disambiguation.
         if (NameKeywords.isAliasCheckedByFollower(kind)) {
@@ -2712,6 +2716,55 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         }
 
         return NameKeywords.isBaseName(kind) || NameKeywords.isNonReserved(kind);
+    }
+
+    /**
+     * Whether a keyword that MySQL or PostgreSQL reads as a name is an alias without AS here, as
+     * the token after it ends the alias: SELECT a offset FROM t, SELECT a glob FROM t, FROM t only.
+     * The clause or the operator of another dialect that the keyword would start, OFFSET 5 or
+     * GLOB 'x*', needs more than that, so it keeps its reading; ISNULL and NOTNULL need nothing
+     * more and stay operators.
+     *
+     * The dialect reads the word as a name: MySQL one that it does not reserve, other than MEMBER,
+     * which starts MEMBER OF after an expression, and PostgreSQL a column identifier (ColId).
+     */
+    private boolean isBareAliasAhead() {
+        Token token = getToken(1);
+        String dialect = getAsString(Feature.dialect);
+        boolean name;
+        if (Dialect.MYSQL.name().equals(dialect)) {
+            name = token.kind != K_MEMBER && NameKeywords.isMySqlIdentifier(token.image);
+        } else if (Dialect.POSTGRESQL.name().equals(dialect)) {
+            name = NameKeywords.isPostgreSqlColId(token.image);
+        } else {
+            return false;
+        }
+        return name && token.kind != K_ISNULL && token.kind != K_NOTNULL
+                && (NameKeywords.isNonReserved(token.kind) || isDialectName(token.kind)
+                        || isDialectObjectName())
+                && isAliasEndAt(2);
+    }
+
+    /**
+     * Whether the token at the offset ends an alias: the end of the statement, a comma or ")", or
+     * a keyword that starts the next clause, a set operation or a join, none of which MySQL or
+     * PostgreSQL reads as a name or as the start of an expression.
+     */
+    private boolean isAliasEndAt(int offset) {
+        Token token = getToken(offset);
+        switch (token.kind) {
+            case EOF: case ST_SEMICOLON: case K_COMMA: case CLOSING_BRACKET:
+            case K_FROM: case K_WHERE: case K_HAVING: case K_WINDOW: case K_INTO:
+            case K_UNION: case K_INTERSECT: case K_EXCEPT:
+            case K_JOIN: case K_INNER: case K_CROSS: case K_NATURAL: case K_USING:
+                return true;
+            case K_GROUP: case K_ORDER:
+                return getToken(offset + 1).kind == K_BY;
+            case K_LEFT: case K_RIGHT: case K_FULL:
+                return getToken(offset + 1).kind == K_JOIN || getToken(offset + 1).kind == K_OUTER;
+            default:
+                return false;
+        }
     }
 
     private static void requireSyntax(boolean valid, String message) throws ParseException {
@@ -5874,6 +5927,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
      */
     protected boolean isConditionSuffixAhead() {
         Token t = getToken(1);
+        if (isBareAliasAhead()) return false;
         if (isLikeOperator(t)) return true;
         // Inline isComparisonOperatorAhead for single getToken(1) call
         if (t.kind == OPENING_BRACKET && getToken(2).image.equals("+")) {

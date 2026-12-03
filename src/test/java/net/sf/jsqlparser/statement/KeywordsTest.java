@@ -30,6 +30,8 @@ import net.sf.jsqlparser.expression.MapExpression;
 import net.sf.jsqlparser.expression.JdbcNamedParameter;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.expression.operators.relational.InExpression;
+import net.sf.jsqlparser.expression.operators.relational.IsNullExpression;
+import net.sf.jsqlparser.expression.operators.relational.LikeExpression;
 import net.sf.jsqlparser.expression.operators.relational.ExistsExpression;
 import net.sf.jsqlparser.expression.operators.relational.IsUnknownExpression;
 import net.sf.jsqlparser.expression.operators.relational.SupportsOldOracleJoinSyntax;
@@ -895,6 +897,42 @@ public class KeywordsTest {
                 "ALTER TABLE and.t ADD COLUMN c INT",
                 parser -> parser.withDialect(Dialect.POSTGRESQL)));
         assertRoundTrip("SELECT a FROM t WHERE b = 1 AND c = 2", Dialect.MYSQL);
+    }
+
+    // With MySQL and PostgreSQL a keyword that the dialect reads as a name is an alias without AS
+    // where the alias ends, though it starts a clause or an operator of another dialect there.
+    public static Stream<Arguments> keywordAliasesWithoutAs() {
+        Stream<Arguments> mysql = Stream.of("glob", "global", "match_any", "offset", "only",
+                "overlaps", "prewhere", "regexp_like", "returning", "settings", "similar")
+                .map(word -> Arguments.of(word, Dialect.MYSQL));
+        Stream<Arguments> postgresql = Stream.of("glob", "global", "match_any", "prewhere",
+                "settings").map(word -> Arguments.of(word, Dialect.POSTGRESQL));
+        return Stream.concat(mysql, postgresql);
+    }
+
+    @ParameterizedTest(name = "{1} {0}")
+    @MethodSource("keywordAliasesWithoutAs")
+    void testKeywordAliasWithoutAs(String word, Dialect dialect) throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertRoundTrip(
+                "SELECT a " + word + ", b FROM t " + word + " WHERE b = 1", dialect);
+        assertEquals(word, select.getSelectItem(0).getAlias().getName());
+        assertEquals(word, select.getFromItem().getAlias().getName());
+        assertEquals(word, ((PlainSelect) assertRoundTrip("SELECT a " + word + " FROM t", dialect))
+                .getSelectItem(0).getAlias().getName());
+    }
+
+    @Test
+    void testKeywordAliasesWithoutAsKeepTheirClauses() throws JSQLParserException {
+        for (Dialect dialect : new Dialect[] {Dialect.MYSQL, Dialect.POSTGRESQL}) {
+            assertNotNull(((PlainSelect) assertRoundTrip("SELECT a FROM t OFFSET 5", dialect))
+                    .getOffset());
+            assertInstanceOf(LikeExpression.class, ((PlainSelect) assertRoundTrip(
+                    "SELECT a FROM t WHERE b GLOB 'x*'", dialect)).getWhere());
+            assertNotNull(((PlainSelect) assertRoundTrip("SELECT * FROM t PREWHERE a = 1",
+                    dialect)).getPreWhere());
+        }
+        assertInstanceOf(IsNullExpression.class, ((PlainSelect) assertRoundTrip(
+                "SELECT a ISNULL FROM t", Dialect.POSTGRESQL)).getSelectItem(0).getExpression());
     }
 
     // PostgreSQL's RoleSpec takes its type and function name keywords as role names, though a
