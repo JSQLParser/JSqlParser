@@ -36,20 +36,13 @@ public class CastExpression extends ASTNodeAccessImpl implements Expression {
     // https://cloud.google.com/bigquery/docs/reference/standard-sql/conversion_functions#cast_as_date
     private String format = null;
 
-    public CastExpression(String keyword, Expression leftExpression, String dataType) {
+    public CastExpression(String keyword, Expression leftExpression, ColDataType colDataType) {
         this.keyword = keyword;
         this.leftExpression = leftExpression;
-        this.colDataType = new ColDataType(dataType);
+        this.colDataType = colDataType;
     }
 
     // Implicit Cast
-    public CastExpression(String dataType, String value) {
-        this.keyword = null;
-        this.isImplicitCast = true;
-        this.colDataType = new ColDataType(dataType);
-        this.leftExpression = new StringValue(value);
-    }
-
     public CastExpression(ColDataType colDataType, String value) {
         this.keyword = null;
         this.isImplicitCast = true;
@@ -71,10 +64,10 @@ public class CastExpression extends ASTNodeAccessImpl implements Expression {
         this.leftExpression = new DoubleValue(value);
     }
 
-    public CastExpression(Expression leftExpression, String dataType) {
+    public CastExpression(Expression leftExpression, ColDataType colDataType) {
         this.keyword = null;
         this.leftExpression = leftExpression;
-        this.colDataType = new ColDataType(dataType);
+        this.colDataType = colDataType;
     }
 
 

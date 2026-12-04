@@ -15,6 +15,8 @@ import java.util.Collections;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.statement.create.table.ColDataType;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.test.TestUtils;
 import net.sf.jsqlparser.util.deparser.StatementDeParser;
@@ -219,5 +221,15 @@ public class CastExpressionTest {
         Assertions.assertEquals(Collections.singletonList(null),
                 cast.getColDataType().getArrayData());
         Assertions.assertEquals("UNSIGNED ARRAY", cast.getColDataType().toString());
+    }
+
+    @Test
+    void buildsCastsFromATypeObject() {
+        ColDataType varchar = new ColDataType("VARCHAR").addArgumentsStringList("10");
+        Assertions.assertEquals("CAST(a AS VARCHAR (10))",
+                new CastExpression("CAST", new Column("a"), varchar).toString());
+        Assertions.assertEquals("a::VARCHAR (10)",
+                new CastExpression(new Column("a"), varchar).toString());
+        Assertions.assertEquals("VARCHAR (10) 'x'", new CastExpression(varchar, "x").toString());
     }
 }
