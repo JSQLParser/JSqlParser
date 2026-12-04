@@ -73,8 +73,6 @@ public class ColDataType extends ASTNodeAccessImpl {
         this.usingArrayKeyword = usingArrayKeyword;
     }
 
-    private Signedness signedness;
-    private boolean zerofill;
     private List<TypeModifier> typeModifiers;
     private NationalCharacterType nationalCharacterType;
     private XmlTypeModifier xmlTypeModifier;
@@ -177,20 +175,27 @@ public class ColDataType extends ASTNodeAccessImpl {
         this.arrayData = arrayData;
     }
 
+    /**
+     * The signedness the MySQL modifiers give: the last of SIGNED and UNSIGNED, or null when there
+     * is neither.
+     */
     public Signedness getSignedness() {
+        Signedness signedness = null;
+        if (typeModifiers != null) {
+            for (TypeModifier modifier : typeModifiers) {
+                if (modifier == TypeModifier.SIGNED) {
+                    signedness = Signedness.SIGNED;
+                } else if (modifier == TypeModifier.UNSIGNED) {
+                    signedness = Signedness.UNSIGNED;
+                }
+            }
+        }
         return signedness;
     }
 
-    public void setSignedness(Signedness signedness) {
-        this.signedness = signedness;
-    }
-
+    /** Whether the MySQL modifiers include ZEROFILL. */
     public boolean isZerofill() {
-        return zerofill;
-    }
-
-    public void setZerofill(boolean zerofill) {
-        this.zerofill = zerofill;
+        return typeModifiers != null && typeModifiers.contains(TypeModifier.ZEROFILL);
     }
 
     /** Returns MySQL numeric modifiers in their original order, including repetitions. */
@@ -200,13 +205,6 @@ public class ColDataType extends ASTNodeAccessImpl {
 
     public void setTypeModifiers(List<TypeModifier> typeModifiers) {
         this.typeModifiers = typeModifiers;
-        signedness = null;
-        zerofill = false;
-        if (typeModifiers != null) {
-            for (TypeModifier modifier : typeModifiers) {
-                updateEffectiveModifier(modifier);
-            }
-        }
     }
 
     public void addTypeModifier(TypeModifier typeModifier) {
@@ -214,23 +212,6 @@ public class ColDataType extends ASTNodeAccessImpl {
             typeModifiers = new ArrayList<>();
         }
         typeModifiers.add(typeModifier);
-        updateEffectiveModifier(typeModifier);
-    }
-
-    private void updateEffectiveModifier(TypeModifier modifier) {
-        switch (modifier) {
-            case SIGNED:
-                signedness = Signedness.SIGNED;
-                break;
-            case UNSIGNED:
-                signedness = Signedness.UNSIGNED;
-                break;
-            case ZEROFILL:
-                zerofill = true;
-                break;
-            default:
-                break;
-        }
     }
 
     public NationalCharacterType getNationalCharacterType() {
@@ -239,10 +220,6 @@ public class ColDataType extends ASTNodeAccessImpl {
 
     public void setNationalCharacterType(NationalCharacterType nationalCharacterType) {
         this.nationalCharacterType = nationalCharacterType;
-    }
-
-    public boolean isNational() {
-        return nationalCharacterType != null;
     }
 
     public XmlTypeModifier getXmlTypeModifier() {
@@ -332,8 +309,7 @@ public class ColDataType extends ASTNodeAccessImpl {
         return typeWithArguments
                 + (typeModifiers != null && !typeModifiers.isEmpty()
                         ? " " + PlainSelect.getStringList(typeModifiers, false, false)
-                        : (signedness != null ? " " + signedness : "")
-                                + (zerofill ? " ZEROFILL" : ""))
+                        : "")
                 + arraySpec.toString()
                 + characterSetClause();
     }
@@ -376,16 +352,6 @@ public class ColDataType extends ASTNodeAccessImpl {
 
     public ColDataType withArrayData(List<Integer> arrayData) {
         this.setArrayData(arrayData);
-        return this;
-    }
-
-    public ColDataType withSignedness(Signedness signedness) {
-        setSignedness(signedness);
-        return this;
-    }
-
-    public ColDataType withZerofill(boolean zerofill) {
-        setZerofill(zerofill);
         return this;
     }
 
@@ -442,8 +408,6 @@ public class ColDataType extends ASTNodeAccessImpl {
                 && Objects.equals(intervalQualifier, that.intervalQualifier)
                 && Objects.equals(arrayData, that.arrayData)
                 && usingArrayKeyword == that.usingArrayKeyword
-                && signedness == that.signedness
-                && zerofill == that.zerofill
                 && Objects.equals(typeModifiers, that.typeModifiers)
                 && Objects.equals(xmlTypeModifier, that.xmlTypeModifier)
                 && nationalCharacterType == that.nationalCharacterType;
@@ -461,8 +425,6 @@ public class ColDataType extends ASTNodeAccessImpl {
         result = 31 * result + Objects.hashCode(intervalQualifier);
         result = 31 * result + Objects.hashCode(arrayData);
         result = 31 * result + Boolean.hashCode(usingArrayKeyword);
-        result = 31 * result + Objects.hashCode(signedness);
-        result = 31 * result + Boolean.hashCode(zerofill);
         result = 31 * result + Objects.hashCode(typeModifiers);
         result = 31 * result + Objects.hashCode(nationalCharacterType);
         result = 31 * result + Objects.hashCode(xmlTypeModifier);
