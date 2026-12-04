@@ -219,17 +219,6 @@ public class ColDataType extends ASTNodeAccessImpl {
         return this;
     }
 
-    /** Whether the character set clause uses MySQL's CHARSET abbreviation. */
-    public boolean isUseCharsetKeyword() {
-        return characterSetSyntax == CharacterSetSyntax.CHARSET;
-    }
-
-    public void setUseCharsetKeyword(boolean useCharsetKeyword) {
-        setCharacterSetSyntax(useCharsetKeyword
-                ? CharacterSetSyntax.CHARSET
-                : CharacterSetSyntax.CHARACTER_SET);
-    }
-
     public IntervalQualifier getIntervalQualifier() {
         return intervalQualifier;
     }

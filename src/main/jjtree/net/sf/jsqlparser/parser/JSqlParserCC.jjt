@@ -24157,7 +24157,12 @@ void TypeCharacterSet(ColDataType type):
     ( <K_CHARACTER> <K_SET>
       | LOOKAHEAD({ isKeywordAhead("CHARSET") }) <S_IDENTIFIER> { abbreviated = true; } )
     name=CharacterSetName()
-    { type.setCharacterSet(name.image); type.setUseCharsetKeyword(abbreviated); }
+    {
+        type.setCharacterSet(name.image);
+        type.setCharacterSetSyntax(abbreviated
+                ? ColDataType.CharacterSetSyntax.CHARSET
+                : ColDataType.CharacterSetSyntax.CHARACTER_SET);
+    }
 }
 
 /** A MySQL character set or collation name: an identifier, BINARY or a quoted name. */

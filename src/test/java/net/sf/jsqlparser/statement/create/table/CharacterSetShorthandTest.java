@@ -83,14 +83,13 @@ class CharacterSetShorthandTest {
         type.setCharacterSet("utf8mb4");
         assertEquals(CharacterSetSyntax.CHARACTER_SET, type.getCharacterSetSyntax());
         assertEquals("CHAR (10) CHARACTER SET utf8mb4", type.toString());
-        type.setUseCharsetKeyword(true);
-        assertTrue(type.isUseCharsetKeyword());
+        type.setCharacterSetSyntax(CharacterSetSyntax.CHARSET);
         type.setCharacterSet("latin1");
         assertEquals("CHAR (10) CHARSET latin1", type.toString());
         TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT CAST('ab' AS " + type + ")", true,
                 parser -> parser.withDialect(Dialect.MYSQL));
         type.setCharacterSetSyntax(CharacterSetSyntax.ASCII);
-        type.setUseCharsetKeyword(false);
+        type.setCharacterSetSyntax(CharacterSetSyntax.CHARACTER_SET);
         assertEquals("CHAR (10) CHARACTER SET latin1", type.toString());
         type.setCharacterSetSyntax(CharacterSetSyntax.UNICODE);
         type.setCharacterSet(null);
