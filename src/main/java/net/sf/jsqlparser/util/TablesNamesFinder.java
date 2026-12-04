@@ -3274,7 +3274,8 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(UnsupportedStatement unsupportedStatement, S context) {
-        // no tables involved in this statement
+        // its tokens are not modelled, so the tables it names are unknown
+        throwUnsupported(unsupportedStatement);
         return null;
     }
 
