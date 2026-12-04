@@ -1,0 +1,350 @@
+# Column type spellings and the values ColDataType exposes for them (ColDataTypeCorpusTest).
+# source: column is the type of a CREATE TABLE column, fragment is CCJSqlParserUtil.parseColDataType.
+# The MYSQL and POSTGRESQL column rows are the type spellings of MySQL 8.4 and PostgreSQL 18; their
+# fragment rows are the spellings the servers report for those columns: COLUMN_TYPE of
+# information_schema.COLUMNS on MySQL 8.4.13 and format_type(atttypid, atttypmod) on PostgreSQL 18.
+# The remaining rows are spellings of other dialects. A dash is null, error is a parse failure.
+dialect	source	spelling	getDataType	getArgumentsStringList	getPrecision	getScale	getTypeModifiers	getSignedness	isZerofill	getArrayData	isUsingArrayKeyword	getCharacterSet	getCharacterSetSyntax	getIntervalQualifier	getNationalCharacterType	columnSpecs	toString
+MYSQL	column	tinyint	tinyint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tinyint
+MYSQL	column	tinyint(1)	tinyint (1)	-	1	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tinyint (1)
+MYSQL	column	tinyint(4) unsigned	tinyint (4)	-	4	-	[UNSIGNED]	UNSIGNED	false	[]	false	-	CHARACTER_SET	-	-	-	tinyint (4) UNSIGNED
+MYSQL	column	smallint unsigned zerofill	smallint	-	-	-	[UNSIGNED, ZEROFILL]	UNSIGNED	true	[]	false	-	CHARACTER_SET	-	-	-	smallint UNSIGNED ZEROFILL
+MYSQL	column	mediumint(8)	mediumint	[8]	8	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	mediumint (8)
+MYSQL	column	int(11)	int (11)	-	11	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int (11)
+MYSQL	column	int(11) unsigned zerofill	int (11)	-	11	-	[UNSIGNED, ZEROFILL]	UNSIGNED	true	[]	false	-	CHARACTER_SET	-	-	-	int (11) UNSIGNED ZEROFILL
+MYSQL	column	int signed	int	-	-	-	[SIGNED]	SIGNED	false	[]	false	-	CHARACTER_SET	-	-	-	int SIGNED
+MYSQL	column	integer	integer	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	integer
+MYSQL	column	int1	int1	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int1
+MYSQL	column	int2	int2	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int2
+MYSQL	column	int3	int3	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int3
+MYSQL	column	int4	int4	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int4
+MYSQL	column	int8	int8	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int8
+MYSQL	column	middleint	middleint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	middleint
+MYSQL	column	bigint(20) unsigned	bigint (20)	-	20	-	[UNSIGNED]	UNSIGNED	false	[]	false	-	CHARACTER_SET	-	-	-	bigint (20) UNSIGNED
+MYSQL	column	serial	serial	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	serial
+MYSQL	column	bool	bool	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bool
+MYSQL	column	boolean	boolean	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	boolean
+MYSQL	column	bit	bit	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit
+MYSQL	column	bit(5)	bit (5)	-	5	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit (5)
+MYSQL	column	decimal	decimal	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	decimal
+MYSQL	column	decimal(10,2)	decimal (10, 2)	-	10	2	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	decimal (10, 2)
+MYSQL	column	decimal(10,2) unsigned	decimal (10, 2)	-	10	2	[UNSIGNED]	UNSIGNED	false	[]	false	-	CHARACTER_SET	-	-	-	decimal (10, 2) UNSIGNED
+MYSQL	column	dec(5)	dec	[5]	5	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	dec (5)
+MYSQL	column	fixed(6,1)	fixed	[6, 1]	6	1	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	fixed (6, 1)
+MYSQL	column	numeric(8,3)	numeric (8, 3)	-	8	3	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	numeric (8, 3)
+MYSQL	column	float	float	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float
+MYSQL	column	float(10)	float (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float (10)
+MYSQL	column	float(30)	float (30)	-	30	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float (30)
+MYSQL	column	float(10,2)	float (10, 2)	-	10	2	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float (10, 2)
+MYSQL	column	double	double	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	double
+MYSQL	column	double(10,2) unsigned zerofill	double (10, 2)	-	10	2	[UNSIGNED, ZEROFILL]	UNSIGNED	true	[]	false	-	CHARACTER_SET	-	-	-	double (10, 2) UNSIGNED ZEROFILL
+MYSQL	column	double precision	double precision	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	double precision
+MYSQL	column	double precision(10,2)	double precision (10, 2)	-	10	2	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	double precision (10, 2)
+MYSQL	column	real	real	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	real
+MYSQL	column	real(7,3)	real (7, 3)	-	7	3	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	real (7, 3)
+MYSQL	column	date	date	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	date
+MYSQL	column	time(3)	time (3)	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time (3)
+MYSQL	column	datetime	datetime	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	datetime
+MYSQL	column	datetime(6)	datetime (6)	-	6	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	datetime (6)
+MYSQL	column	timestamp(6)	timestamp (6)	-	6	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp (6)
+MYSQL	column	year	year	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	year
+MYSQL	column	year(4)	year	[4]	4	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	year (4)
+MYSQL	column	char	char	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	char
+MYSQL	column	char(10)	char (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	char (10)
+MYSQL	column	character(10)	character (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	character (10)
+MYSQL	column	varchar(255)	varchar (255)	-	255	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varchar (255)
+MYSQL	column	character varying(20)	character varying (20)	-	20	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	character varying (20)
+MYSQL	column	nchar(10)	nchar (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	CHAR	-	nchar (10)
+MYSQL	column	national char(10)	national char	[10]	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	CHAR	-	national char (10)
+MYSQL	column	national character(10)	national character	[10]	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	CHAR	-	national character (10)
+MYSQL	column	nvarchar(10)	nvarchar (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	VARCHAR	-	nvarchar (10)
+MYSQL	column	national varchar(10)	national varchar	[10]	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	VARCHAR	-	national varchar (10)
+MYSQL	column	national character varying(10)	national character varying	[10]	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	VARCHAR	-	national character varying (10)
+MYSQL	column	nchar varchar(10)	nchar varchar (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	VARCHAR	-	nchar varchar (10)
+MYSQL	column	char(10) binary	char (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	[binary]	char (10)
+MYSQL	column	varchar(10) charset latin1	varchar (10)	-	10	-	-	-	false	[]	false	latin1	CHARSET	-	-	-	varchar (10) CHARSET latin1
+MYSQL	column	varchar(10) character set utf8mb4	varchar (10)	-	10	-	-	-	false	[]	false	utf8mb4	CHARACTER_SET	-	-	-	varchar (10) CHARACTER SET utf8mb4
+MYSQL	column	char(5) ascii	char (5)	-	5	-	-	-	false	[]	false	latin1	ASCII	-	-	-	char (5) ASCII
+MYSQL	column	char(5) unicode	char (5)	-	5	-	-	-	false	[]	false	ucs2	UNICODE	-	-	-	char (5) UNICODE
+MYSQL	column	char byte	error
+MYSQL	column	binary	binary	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	binary
+MYSQL	column	binary(16)	binary (16)	-	16	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	binary (16)
+MYSQL	column	varbinary(64)	varbinary (64)	-	64	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varbinary (64)
+MYSQL	column	tinyblob	tinyblob	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tinyblob
+MYSQL	column	blob	blob	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	blob
+MYSQL	column	blob(100)	blob (100)	-	100	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	blob (100)
+MYSQL	column	mediumblob	mediumblob	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	mediumblob
+MYSQL	column	longblob	longblob	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	longblob
+MYSQL	column	tinytext	tinytext	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tinytext
+MYSQL	column	text	text	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	text
+MYSQL	column	text(100)	text	[100]	100	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	text (100)
+MYSQL	column	mediumtext	mediumtext	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	mediumtext
+MYSQL	column	longtext	longtext	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	longtext
+MYSQL	column	long	long	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	long
+MYSQL	column	long varchar	long varchar	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	long varchar
+MYSQL	column	long varbinary	long varbinary	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	long varbinary
+MYSQL	column	enum('a','b','it''s')	enum	['a', 'b', 'it''s']	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	enum ('a', 'b', 'it''s')
+MYSQL	column	enum('x','y') character set latin1	enum	['x', 'y']	-	-	-	-	false	[]	false	latin1	CHARACTER_SET	-	-	-	enum ('x', 'y') CHARACTER SET latin1
+MYSQL	column	set('r','w','x')	set	['r', 'w', 'x']	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	set ('r', 'w', 'x')
+MYSQL	column	json	json	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	json
+MYSQL	column	geometry	geometry	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	geometry
+MYSQL	column	point	point	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	point
+MYSQL	column	linestring	linestring	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	linestring
+MYSQL	column	polygon	polygon	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	polygon
+MYSQL	column	multipoint	multipoint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	multipoint
+MYSQL	column	geometrycollection	geometrycollection	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	geometrycollection
+MYSQL	fragment	tinyint	tinyint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tinyint
+MYSQL	fragment	tinyint(1)	tinyint (1)	-	1	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tinyint (1)
+MYSQL	fragment	tinyint unsigned	tinyint	-	-	-	[UNSIGNED]	UNSIGNED	false	[]	false	-	CHARACTER_SET	-	-	-	tinyint UNSIGNED
+MYSQL	fragment	smallint(5) unsigned zerofill	smallint (5)	-	5	-	[UNSIGNED, ZEROFILL]	UNSIGNED	true	[]	false	-	CHARACTER_SET	-	-	-	smallint (5) UNSIGNED ZEROFILL
+MYSQL	fragment	mediumint	mediumint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	mediumint
+MYSQL	fragment	int	int	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int
+MYSQL	fragment	int(11) unsigned zerofill	int (11)	-	11	-	[UNSIGNED, ZEROFILL]	UNSIGNED	true	[]	false	-	CHARACTER_SET	-	-	-	int (11) UNSIGNED ZEROFILL
+MYSQL	fragment	smallint	smallint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	smallint
+MYSQL	fragment	bigint	bigint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bigint
+MYSQL	fragment	bigint unsigned	bigint	-	-	-	[UNSIGNED]	UNSIGNED	false	[]	false	-	CHARACTER_SET	-	-	-	bigint UNSIGNED
+MYSQL	fragment	bit(1)	bit (1)	-	1	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit (1)
+MYSQL	fragment	bit(5)	bit (5)	-	5	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit (5)
+MYSQL	fragment	decimal(10,0)	decimal (10, 0)	-	10	0	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	decimal (10, 0)
+MYSQL	fragment	decimal(10,2)	decimal (10, 2)	-	10	2	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	decimal (10, 2)
+MYSQL	fragment	decimal(10,2) unsigned	decimal (10, 2)	-	10	2	[UNSIGNED]	UNSIGNED	false	[]	false	-	CHARACTER_SET	-	-	-	decimal (10, 2) UNSIGNED
+MYSQL	fragment	decimal(5,0)	decimal (5, 0)	-	5	0	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	decimal (5, 0)
+MYSQL	fragment	decimal(6,1)	decimal (6, 1)	-	6	1	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	decimal (6, 1)
+MYSQL	fragment	decimal(8,3)	decimal (8, 3)	-	8	3	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	decimal (8, 3)
+MYSQL	fragment	float	float	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float
+MYSQL	fragment	double	double	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	double
+MYSQL	fragment	float(10,2)	float (10, 2)	-	10	2	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float (10, 2)
+MYSQL	fragment	double(10,2) unsigned zerofill	double (10, 2)	-	10	2	[UNSIGNED, ZEROFILL]	UNSIGNED	true	[]	false	-	CHARACTER_SET	-	-	-	double (10, 2) UNSIGNED ZEROFILL
+MYSQL	fragment	double(10,2)	double (10, 2)	-	10	2	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	double (10, 2)
+MYSQL	fragment	double(7,3)	double (7, 3)	-	7	3	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	double (7, 3)
+MYSQL	fragment	date	date	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	date
+MYSQL	fragment	time(3)	time (3)	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time (3)
+MYSQL	fragment	datetime	datetime	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	datetime
+MYSQL	fragment	datetime(6)	datetime (6)	-	6	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	datetime (6)
+MYSQL	fragment	timestamp(6)	timestamp (6)	-	6	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp (6)
+MYSQL	fragment	year	year	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	year
+MYSQL	fragment	char(1)	char (1)	-	1	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	char (1)
+MYSQL	fragment	char(10)	char (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	char (10)
+MYSQL	fragment	varchar(255)	varchar (255)	-	255	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varchar (255)
+MYSQL	fragment	varchar(20)	varchar (20)	-	20	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varchar (20)
+MYSQL	fragment	varchar(10)	varchar (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varchar (10)
+MYSQL	fragment	char(5)	char (5)	-	5	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	char (5)
+MYSQL	fragment	binary(1)	binary (1)	-	1	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	binary (1)
+MYSQL	fragment	binary(16)	binary (16)	-	16	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	binary (16)
+MYSQL	fragment	varbinary(64)	varbinary (64)	-	64	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varbinary (64)
+MYSQL	fragment	tinyblob	tinyblob	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tinyblob
+MYSQL	fragment	blob	blob	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	blob
+MYSQL	fragment	mediumblob	mediumblob	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	mediumblob
+MYSQL	fragment	longblob	longblob	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	longblob
+MYSQL	fragment	tinytext	tinytext	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tinytext
+MYSQL	fragment	text	text	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	text
+MYSQL	fragment	mediumtext	mediumtext	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	mediumtext
+MYSQL	fragment	longtext	longtext	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	longtext
+MYSQL	fragment	enum('a','b','it''s')	enum	['a', 'b', 'it''s']	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	enum ('a', 'b', 'it''s')
+MYSQL	fragment	enum('x','y')	enum	['x', 'y']	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	enum ('x', 'y')
+MYSQL	fragment	set('r','w','x')	set	['r', 'w', 'x']	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	set ('r', 'w', 'x')
+MYSQL	fragment	json	json	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	json
+MYSQL	fragment	geometry	geometry	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	geometry
+MYSQL	fragment	point	point	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	point
+MYSQL	fragment	linestring	linestring	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	linestring
+MYSQL	fragment	polygon	polygon	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	polygon
+MYSQL	fragment	multipoint	multipoint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	multipoint
+MYSQL	fragment	geomcollection	geomcollection	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	geomcollection
+POSTGRESQL	column	smallint	smallint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	smallint
+POSTGRESQL	column	integer	integer	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	integer
+POSTGRESQL	column	int	int	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int
+POSTGRESQL	column	int2	int2	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int2
+POSTGRESQL	column	int4	int4	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int4
+POSTGRESQL	column	int8	int8	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int8
+POSTGRESQL	column	bigint	bigint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bigint
+POSTGRESQL	column	smallserial	smallserial	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	smallserial
+POSTGRESQL	column	serial	serial	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	serial
+POSTGRESQL	column	bigserial	bigserial	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bigserial
+POSTGRESQL	column	serial4	serial4	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	serial4
+POSTGRESQL	column	numeric	numeric	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	numeric
+POSTGRESQL	column	numeric(10)	numeric (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	numeric (10)
+POSTGRESQL	column	numeric(10,2)	numeric (10, 2)	-	10	2	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	numeric (10, 2)
+POSTGRESQL	column	numeric(2,-3)	numeric (2, -3)	-	2	-3	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	numeric (2, -3)
+POSTGRESQL	column	decimal(10,2)	decimal (10, 2)	-	10	2	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	decimal (10, 2)
+POSTGRESQL	column	real	real	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	real
+POSTGRESQL	column	float4	float4	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float4
+POSTGRESQL	column	float8	float8	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float8
+POSTGRESQL	column	float	float	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float
+POSTGRESQL	column	float(10)	float (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float (10)
+POSTGRESQL	column	float(30)	float (30)	-	30	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	float (30)
+POSTGRESQL	column	double precision	double precision	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	double precision
+POSTGRESQL	column	money	money	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	money
+POSTGRESQL	column	boolean	boolean	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	boolean
+POSTGRESQL	column	bool	bool	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bool
+POSTGRESQL	column	char	char	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	char
+POSTGRESQL	column	char(10)	char (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	char (10)
+POSTGRESQL	column	character(10)	character (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	character (10)
+POSTGRESQL	column	bpchar	bpchar	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bpchar
+POSTGRESQL	column	"char"	"char"	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	"char"
+POSTGRESQL	column	varchar	varchar	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varchar
+POSTGRESQL	column	varchar(10)	varchar (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varchar (10)
+POSTGRESQL	column	character varying	character varying	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	character varying
+POSTGRESQL	column	character varying(20)	character varying (20)	-	20	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	character varying (20)
+POSTGRESQL	column	text	text	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	text
+POSTGRESQL	column	name	name	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	name
+POSTGRESQL	column	bytea	bytea	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bytea
+POSTGRESQL	column	date	date	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	date
+POSTGRESQL	column	time	time	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time
+POSTGRESQL	column	time(3)	time (3)	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time (3)
+POSTGRESQL	column	time without time zone	time without time zone	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time without time zone
+POSTGRESQL	column	time(3) without time zone	time(3) without time zone	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time(3) without time zone
+POSTGRESQL	column	time with time zone	time with time zone	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time with time zone
+POSTGRESQL	column	time(3) with time zone	time(3) with time zone	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time(3) with time zone
+POSTGRESQL	column	timetz	timetz	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timetz
+POSTGRESQL	column	timetz(3)	timetz (3)	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timetz (3)
+POSTGRESQL	column	timestamp	timestamp	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp
+POSTGRESQL	column	timestamp(3)	timestamp (3)	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp (3)
+POSTGRESQL	column	timestamp without time zone	timestamp without time zone	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp without time zone
+POSTGRESQL	column	timestamp(3) without time zone	timestamp(3) without time zone	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp(3) without time zone
+POSTGRESQL	column	timestamp with time zone	timestamp with time zone	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp with time zone
+POSTGRESQL	column	timestamp(3) with time zone	timestamp(3) with time zone	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp(3) with time zone
+POSTGRESQL	column	timestamptz	timestamptz	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamptz
+POSTGRESQL	column	timestamptz(3)	timestamptz (3)	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamptz (3)
+POSTGRESQL	column	interval	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	interval
+POSTGRESQL	column	interval(3)	interval	[3]	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	interval (3)
+POSTGRESQL	column	interval year	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	year	-	-	interval year
+POSTGRESQL	column	interval year to month	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	year TO month	-	-	interval year TO month
+POSTGRESQL	column	interval day to second	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	day TO second	-	-	interval day TO second
+POSTGRESQL	column	interval day to second(3)	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	day TO second(3)	-	-	interval day TO second(3)
+POSTGRESQL	column	interval second(3)	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	second(3)	-	-	interval second(3)
+POSTGRESQL	column	interval minute to second(2)	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	minute TO second(2)	-	-	interval minute TO second(2)
+POSTGRESQL	column	bit	bit	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit
+POSTGRESQL	column	bit(3)	bit (3)	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit (3)
+POSTGRESQL	column	bit varying	bit varying	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit varying
+POSTGRESQL	column	bit varying(3)	bit varying (3)	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit varying (3)
+POSTGRESQL	column	varbit(3)	varbit	[3]	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varbit (3)
+POSTGRESQL	column	uuid	uuid	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	uuid
+POSTGRESQL	column	json	json	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	json
+POSTGRESQL	column	jsonb	jsonb	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	jsonb
+POSTGRESQL	column	xml	xml	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	xml
+POSTGRESQL	column	inet	inet	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	inet
+POSTGRESQL	column	cidr	cidr	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	cidr
+POSTGRESQL	column	macaddr	macaddr	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	macaddr
+POSTGRESQL	column	macaddr8	macaddr8	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	macaddr8
+POSTGRESQL	column	point	point	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	point
+POSTGRESQL	column	line	line	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	line
+POSTGRESQL	column	lseg	lseg	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	lseg
+POSTGRESQL	column	box	box	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	box
+POSTGRESQL	column	path	path	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	path
+POSTGRESQL	column	polygon	polygon	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	polygon
+POSTGRESQL	column	circle	circle	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	circle
+POSTGRESQL	column	tsvector	tsvector	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tsvector
+POSTGRESQL	column	tsquery	tsquery	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tsquery
+POSTGRESQL	column	int4range	int4range	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int4range
+POSTGRESQL	column	tstzrange	tstzrange	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tstzrange
+POSTGRESQL	column	pg_lsn	pg_lsn	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	pg_lsn
+POSTGRESQL	column	oid	oid	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	oid
+POSTGRESQL	column	regclass	regclass	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	regclass
+POSTGRESQL	column	int[]	int	-	-	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	int[]
+POSTGRESQL	column	int[3]	int	-	-	-	-	-	false	[3]	false	-	CHARACTER_SET	-	-	-	int[3]
+POSTGRESQL	column	int[][]	int	-	-	-	-	-	false	[null, null]	false	-	CHARACTER_SET	-	-	-	int[][]
+POSTGRESQL	column	int array	int	-	-	-	-	-	false	[null]	true	-	CHARACTER_SET	-	-	-	int ARRAY
+POSTGRESQL	column	int array[3]	int	-	-	-	-	-	false	[3]	true	-	CHARACTER_SET	-	-	-	int ARRAY[3]
+POSTGRESQL	column	integer[]	integer	-	-	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	integer[]
+POSTGRESQL	column	text[]	text	-	-	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	text[]
+POSTGRESQL	column	varchar(10)[]	varchar (10)	-	10	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	varchar (10)[]
+POSTGRESQL	column	character varying(10)[]	character varying (10)	-	10	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	character varying (10)[]
+POSTGRESQL	column	numeric(10,2)[]	numeric (10, 2)	-	10	2	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	numeric (10, 2)[]
+POSTGRESQL	column	timestamp(3) with time zone[]	timestamp(3) with time zone	-	3	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	timestamp(3) with time zone[]
+POSTGRESQL	column	timestamptz(3)[]	timestamptz (3)	-	3	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	timestamptz (3)[]
+POSTGRESQL	column	double precision[]	double precision	-	-	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	double precision[]
+POSTGRESQL	column	bit varying(3)[]	bit varying (3)	-	3	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	bit varying (3)[]
+POSTGRESQL	column	interval day to second(3)[]	interval	-	-	-	-	-	false	[null]	false	-	CHARACTER_SET	day TO second(3)	-	-	interval day TO second(3)[]
+POSTGRESQL	column	public.citext_like	public.citext_like	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	public.citext_like
+POSTGRESQL	column	"MyType"	"MyType"	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	"MyType"
+POSTGRESQL	fragment	smallint	smallint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	smallint
+POSTGRESQL	fragment	integer	integer	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	integer
+POSTGRESQL	fragment	bigint	bigint	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bigint
+POSTGRESQL	fragment	numeric	numeric	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	numeric
+POSTGRESQL	fragment	numeric(10,0)	numeric (10, 0)	-	10	0	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	numeric (10, 0)
+POSTGRESQL	fragment	numeric(10,2)	numeric (10, 2)	-	10	2	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	numeric (10, 2)
+POSTGRESQL	fragment	numeric(2,-3)	numeric (2, -3)	-	2	-3	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	numeric (2, -3)
+POSTGRESQL	fragment	real	real	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	real
+POSTGRESQL	fragment	double precision	double precision	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	double precision
+POSTGRESQL	fragment	money	money	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	money
+POSTGRESQL	fragment	boolean	boolean	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	boolean
+POSTGRESQL	fragment	character(1)	character (1)	-	1	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	character (1)
+POSTGRESQL	fragment	character(10)	character (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	character (10)
+POSTGRESQL	fragment	bpchar	bpchar	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bpchar
+POSTGRESQL	fragment	"char"	"char"	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	"char"
+POSTGRESQL	fragment	character varying	character varying	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	character varying
+POSTGRESQL	fragment	character varying(10)	character varying (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	character varying (10)
+POSTGRESQL	fragment	character varying(20)	character varying (20)	-	20	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	character varying (20)
+POSTGRESQL	fragment	text	text	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	text
+POSTGRESQL	fragment	name	name	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	name
+POSTGRESQL	fragment	bytea	bytea	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bytea
+POSTGRESQL	fragment	date	date	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	date
+POSTGRESQL	fragment	time without time zone	time without time zone	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time without time zone
+POSTGRESQL	fragment	time(3) without time zone	time(3) without time zone	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time(3) without time zone
+POSTGRESQL	fragment	time with time zone	time with time zone	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time with time zone
+POSTGRESQL	fragment	time(3) with time zone	time(3) with time zone	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	time(3) with time zone
+POSTGRESQL	fragment	timestamp without time zone	timestamp without time zone	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp without time zone
+POSTGRESQL	fragment	timestamp(3) without time zone	timestamp(3) without time zone	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp(3) without time zone
+POSTGRESQL	fragment	timestamp with time zone	timestamp with time zone	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp with time zone
+POSTGRESQL	fragment	timestamp(3) with time zone	timestamp(3) with time zone	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp(3) with time zone
+POSTGRESQL	fragment	interval	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	interval
+POSTGRESQL	fragment	interval(3)	interval	[3]	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	interval (3)
+POSTGRESQL	fragment	interval year	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	year	-	-	interval year
+POSTGRESQL	fragment	interval year to month	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	year TO month	-	-	interval year TO month
+POSTGRESQL	fragment	interval day to second	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	day TO second	-	-	interval day TO second
+POSTGRESQL	fragment	interval day to second(3)	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	day TO second(3)	-	-	interval day TO second(3)
+POSTGRESQL	fragment	interval second(3)	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	second(3)	-	-	interval second(3)
+POSTGRESQL	fragment	interval minute to second(2)	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	minute TO second(2)	-	-	interval minute TO second(2)
+POSTGRESQL	fragment	bit(1)	bit (1)	-	1	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit (1)
+POSTGRESQL	fragment	bit(3)	bit (3)	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit (3)
+POSTGRESQL	fragment	bit varying	bit varying	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit varying
+POSTGRESQL	fragment	bit varying(3)	bit varying (3)	-	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	bit varying (3)
+POSTGRESQL	fragment	uuid	uuid	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	uuid
+POSTGRESQL	fragment	json	json	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	json
+POSTGRESQL	fragment	jsonb	jsonb	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	jsonb
+POSTGRESQL	fragment	xml	xml	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	xml
+POSTGRESQL	fragment	inet	inet	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	inet
+POSTGRESQL	fragment	cidr	cidr	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	cidr
+POSTGRESQL	fragment	macaddr	macaddr	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	macaddr
+POSTGRESQL	fragment	macaddr8	macaddr8	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	macaddr8
+POSTGRESQL	fragment	point	point	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	point
+POSTGRESQL	fragment	line	line	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	line
+POSTGRESQL	fragment	lseg	lseg	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	lseg
+POSTGRESQL	fragment	box	box	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	box
+POSTGRESQL	fragment	path	path	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	path
+POSTGRESQL	fragment	polygon	polygon	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	polygon
+POSTGRESQL	fragment	circle	circle	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	circle
+POSTGRESQL	fragment	tsvector	tsvector	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tsvector
+POSTGRESQL	fragment	tsquery	tsquery	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tsquery
+POSTGRESQL	fragment	int4range	int4range	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	int4range
+POSTGRESQL	fragment	tstzrange	tstzrange	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	tstzrange
+POSTGRESQL	fragment	pg_lsn	pg_lsn	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	pg_lsn
+POSTGRESQL	fragment	oid	oid	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	oid
+POSTGRESQL	fragment	regclass	regclass	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	regclass
+POSTGRESQL	fragment	integer[]	integer	-	-	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	integer[]
+POSTGRESQL	fragment	text[]	text	-	-	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	text[]
+POSTGRESQL	fragment	character varying(10)[]	character varying (10)	-	10	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	character varying (10)[]
+POSTGRESQL	fragment	numeric(10,2)[]	numeric (10, 2)	-	10	2	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	numeric (10, 2)[]
+POSTGRESQL	fragment	timestamp(3) with time zone[]	timestamp(3) with time zone	-	3	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	timestamp(3) with time zone[]
+POSTGRESQL	fragment	double precision[]	double precision	-	-	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	double precision[]
+POSTGRESQL	fragment	bit varying(3)[]	bit varying (3)	-	3	-	-	-	false	[null]	false	-	CHARACTER_SET	-	-	-	bit varying (3)[]
+POSTGRESQL	fragment	interval day to second(3)[]	interval	-	-	-	-	-	false	[null]	false	-	CHARACTER_SET	day TO second(3)	-	-	interval day TO second(3)[]
+POSTGRESQL	fragment	citext_like	citext_like	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	citext_like
+POSTGRESQL	fragment	"MyType"	"MyType"	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	"MyType"
+ORACLE	column	char(10 byte)	char (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	char (10)
+ORACLE	column	varchar2(10 char)	varchar2	[10 char]	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varchar2 (10 char)
+ORACLE	column	number(*,2)	number (*, 2)	-	-	2	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	number (*, 2)
+ORACLE	column	number(10)	number (10)	-	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	number (10)
+ORACLE	column	raw(16)	raw	[16]	16	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	raw (16)
+ORACLE	column	timestamp(6) with local time zone	timestamp(6) with local time zone	-	6	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	timestamp(6) with local time zone
+ORACLE	column	interval day(2) to second(6)	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	day(2) TO second(6)	-	-	interval day(2) TO second(6)
+ORACLE	column	interval year(2) to month	interval	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	year(2) TO month	-	-	interval year(2) TO month
+SQLSERVER	column	varchar(max)	varchar (MAX)	-	2147483647	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	varchar (MAX)
+SQLSERVER	column	nvarchar(max)	nvarchar (MAX)	-	2147483647	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	nvarchar (MAX)
+SQLSERVER	column	datetimeoffset(7)	datetimeoffset	[7]	7	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	datetimeoffset (7)
+SQLSERVER	column	decimal(38,4)	decimal (38, 4)	-	38	4	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	decimal (38, 4)
+-	column	map(varchar, int)	map	[varchar, int]	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	map (varchar, int)
+-	column	struct(a int, b varchar(10))	STRUCT	[a int, b varchar (10)]	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	STRUCT (a int, b varchar (10))
+-	column	vector(3)	vector	[3]	3	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	vector (3)
+-	column	varchar(10) array	varchar (10)	-	10	-	-	-	false	[null]	true	-	CHARACTER_SET	-	-	-	varchar (10) ARRAY
+-	column	numeric(4294967296)	numeric (4294967296)	-	-	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	numeric (4294967296)
