@@ -38,7 +38,7 @@ class CharacterSetShorthandTest {
         ColDataType jsonType =
                 ((JsonFunction) select.getSelectItem(1).getExpression()).getReturningType();
         for (ColDataType type : new ColDataType[] {castType, jsonType}) {
-            assertEquals("CHAR", type.getBaseTypeName());
+            assertEquals("CHAR", type.getDataType());
             assertEquals(charset, type.getCharacterSet());
             assertEquals(CharacterSetSyntax.valueOf(shorthand), type.getCharacterSetSyntax());
         }

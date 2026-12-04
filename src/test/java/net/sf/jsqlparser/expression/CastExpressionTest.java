@@ -11,6 +11,7 @@ package net.sf.jsqlparser.expression;
 
 import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 
+import java.util.Collections;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -192,6 +193,17 @@ public class CastExpressionTest {
     }
 
     @Test
+    void recognizesATypeWithArgumentsByItsName() throws JSQLParserException {
+        String[][] cases = {{"VARCHAR(10)", "VARCHAR"}, {"DECIMAL(10, 2)", "DECIMAL"},
+                {"TIMESTAMP(3) WITH TIME ZONE", "TIMESTAMP_WITH_TIME_ZONE"}};
+        for (String[] c : cases) {
+            CastExpression cast = (CastExpression) CCJSqlParserUtil
+                    .parseExpression("CAST(a AS " + c[0] + ")");
+            Assertions.assertTrue(cast.isOf(CastExpression.DataType.valueOf(c[1])), c[0]);
+        }
+    }
+
+    @Test
     public void testCastToArrayIssue2490() throws JSQLParserException {
         // MySQL casts to an array of the given type when a multi-valued index key part is
         // defined, and accepts the same cast anywhere else an expression is allowed.
@@ -202,6 +214,10 @@ public class CastExpressionTest {
                 .parse("SELECT CAST(data -> '$.zips' AS UNSIGNED ARRAY) FROM t");
         CastExpression cast = Assertions.assertInstanceOf(CastExpression.class,
                 select.getSelectItem(0).getExpression());
-        Assertions.assertEquals("UNSIGNED ARRAY", cast.getColDataType().getDataType());
+        Assertions.assertEquals("UNSIGNED", cast.getColDataType().getDataType());
+        Assertions.assertTrue(cast.getColDataType().isUsingArrayKeyword());
+        Assertions.assertEquals(Collections.singletonList(null),
+                cast.getColDataType().getArrayData());
+        Assertions.assertEquals("UNSIGNED ARRAY", cast.getColDataType().toString());
     }
 }

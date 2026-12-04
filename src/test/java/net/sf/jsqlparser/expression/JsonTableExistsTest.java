@@ -57,7 +57,7 @@ class JsonTableExistsTest {
                 (JsonTableValueColumnDefinition) table.getColumnsClause().getColumnDefinitions()
                         .get(0);
         assertTrue(column.isExists());
-        assertEquals("INT", column.getDataType().getBaseTypeName());
+        assertEquals("INT", column.getDataType().getDataType());
         column.setColumnName("present").setDataType(new ColDataType("BIGINT"))
                 .setPathExpression(new StringValue("$.other"));
         TestUtils.assertStatementCanBeDeparsedAs(select,

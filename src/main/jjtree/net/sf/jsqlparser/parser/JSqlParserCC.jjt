@@ -1511,9 +1511,9 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         try {
             int k1 = getToken(1).kind;
             // DT_ZONE (TIMESTAMP WITH TIME ZONE / WITHOUT TIME ZONE) is also a valid
-            // implicit cast type prefix handled by DataType(), but distinct from DATA_TYPE.
+            // implicit cast type prefix handled by DataTypeName(), but distinct from DATA_TYPE.
             if (k1 == DT_ZONE) return true;
-            // BigQuery JSON 'literal' - JSON lexes as K_JSON, but DataType() accepts it
+            // BigQuery JSON 'literal' - JSON lexes as K_JSON, but DataTypeName() accepts it
             if (k1 == K_JSON) return getToken(2).kind == S_CHAR_LITERAL;
             if (k1 != DATA_TYPE) return false;
             int k2 = getToken(2).kind;
@@ -6140,15 +6140,26 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     }
 
     /**
-     * Extracts the numeric precision embedded in a DT_ZONE token image such as
-     * "TIMESTAMP(3) WITH TIME ZONE", or null when the image carries no parameter.
+     * Names a type after a DT_ZONE token such as "TIMESTAMP(3) WITH TIME ZONE": the name is
+     * "TIMESTAMP WITH TIME ZONE" and the precision written inside it becomes the type's argument.
      */
-    private static Integer zonedTypePrecision(String image) {
+    private static void setZonedTypeName(ColDataType type, String image) {
+        String name = image;
         int open = image.indexOf('(');
-        if (open < 0) {
-            return null;
+        if (open >= 0) {
+            int close = image.indexOf(')', open);
+            type.addArgumentsStringList(image.substring(open + 1, close).trim());
+            name = image.substring(0, open) + " " + image.substring(close + 1);
         }
-        return Integer.valueOf(image.substring(open + 1, image.indexOf(')', open)).trim());
+        type.setDataType(name.trim().replaceAll("\\s+", " "));
+    }
+
+    /** NATIONAL VARCHAR, NATIONAL CHARACTER VARYING and NVARCHAR vary in length; the others do not. */
+    private static ColDataType.NationalCharacterType nationalCharacterType(String name) {
+        String upper = name.toUpperCase(Locale.ROOT);
+        return upper.contains("VARCHAR") || upper.contains("VARYING")
+                ? ColDataType.NationalCharacterType.VARCHAR
+                : ColDataType.NationalCharacterType.CHAR;
     }
 
 }
@@ -7055,7 +7066,7 @@ TOKEN : /* Date/Time with time zones */
 
 TOKEN : /* Data Types */
 {
-    // Dedicated keyword tokens (e.g. K_BINARY/K_CHAR) are consumed by DataType().
+    // Dedicated keyword tokens (e.g. K_BINARY/K_CHAR) are consumed by DataTypeName().
     // Repeating them here cannot match DATA_TYPE and causes unreachable-token warnings.
     <DATA_TYPE: ( <TYPE_BIT> | <TYPE_BLOB> | <TYPE_BOOLEAN> |  <TYPE_ENUM>
                      | <TYPE_REAL> | <TYPE_DOUBLE> | <TYPE_UUID> | <TYPE_MAP>| <TYPE_TINYINT> | <TYPE_SMALLINT>
@@ -19576,7 +19587,8 @@ CastExpression ImplicitCast() #ImplicitCast:
     Token first = getToken(1);
 }
 {
-    colDataType = DataType()
+    colDataType = DataTypeName()
+    [ LOOKAHEAD(2) TypeArguments(colDataType) ]
     (
         tk2 = <S_CHAR_LITERAL>
         |
@@ -19628,21 +19640,14 @@ CastExpression CastExpression():
         )
         |
         (
-            type=ColDataType() {
-                // Preserve the established MySQL CAST type-name API outside PostgreSQL mode.
-                if (!Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
-                        && type.isUsingArrayKeyword() && type.getArrayData().size() == 1
-                        && type.getArrayData().get(0) == null) {
-                    type.setUsingArrayKeyword(false);
-                    type.getArrayData().clear();
-                    type.setDataType(type.getDataType() + " ARRAY");
-                }
-                retval.setColDataType(type);
-            }
+            type=ColDataType() { retval.setColDataType(type); }
             // MySQL casts to an array of the given type when a multi-valued index key part is
-            // defined, e.g. CAST(data->'$.zips' AS UNSIGNED ARRAY). ARRAY reads as a further
-            // word of the type, the way INT UNSIGNED already does.
-            [ <K_ARRAY_LITERAL> { type.setDataType(type.getDataType() + " ARRAY"); } ]
+            // defined, e.g. CAST(data->'$.zips' AS UNSIGNED ARRAY), and writes ARRAY after the
+            // type's character set. The type reads ARRAY itself when no character set comes first.
+            [ <K_ARRAY_LITERAL> {
+                type.setUsingArrayKeyword(true);
+                type.addArrayData((Integer) null);
+            } ]
         )
     )
 
@@ -23818,37 +23823,27 @@ SpannerInterleaveIn SpannerInterleaveIn():
 }
 
 
-ColDataType DataType():
+/**
+ * The name of a built-in type: one or more type words such as VARCHAR, DOUBLE PRECISION or
+ * TIMESTAMP(3) WITH TIME ZONE, or ARRAY<type>. A zoned type name becomes TIMESTAMP WITH TIME
+ * ZONE with the precision written inside it as its argument; arguments written after the name are
+ * read by TypeArguments().
+ */
+ColDataType DataTypeName():
 {
     ColDataType colDataType = new ColDataType();
-    Token prefix = null;
     Token tk = null;
-    Token tk2 = null;
-    String schema;
-    String type="";
-    List<String> argumentsStringList = new ArrayList<String>();
-    List<Integer> array = new ArrayList<Integer>();
-    List<String> name;
+    String type;
+    boolean zoned;
     ColDataType arrayType;
-    Integer zonePrecision = null;
-
-    String precision = null;
-    Integer scale = null;
-    String scaleText;
     Token first = getToken(1);
 }
 {
     (
-        LOOKAHEAD(2) tk=<K_TEXT_LITERAL> {
-            type = tk.image;
-            return linked(ColDataType.fromTypeParameters(type, precision, scale), first);
-        }
+        LOOKAHEAD(2) tk=<K_TEXT_LITERAL> { colDataType.setDataType(tk.image); }
         |
-		LOOKAHEAD(2) tk=<K_ARRAY_LITERAL> (
-            ("<" arrayType = ColDataType() ">") {
-                 colDataType.setDataType("ARRAY<" + arrayType.getDataType() + ">");
-            }
-        )
+        LOOKAHEAD(2) <K_ARRAY_LITERAL> "<" arrayType = ColDataType() ">"
+        { colDataType.setDataType("ARRAY<" + arrayType + ">"); }
         |
         (
             ( tk=<K_DATETIMELITERAL> | tk=<DT_ZONE> | tk = <DATA_TYPE>  | tk = <K_SIGNED>  | tk = <K_UNSIGNED>
@@ -23856,38 +23851,84 @@ ColDataType DataType():
                 | tk=<K_CHAR> | tk=<K_JSON> | tk=<K_STRING> )
             {
                 type = tk.image;
-                // A DT_ZONE image already contains its parameter, e.g. "TIMESTAMP(3) WITH TIME ZONE".
-                zonePrecision = tk.kind == DT_ZONE ? zonedTypePrecision(tk.image) : null;
+                zoned = tk.kind == DT_ZONE;
             }
             (
-                // Signedness is parsed by ColDataType after optional precision/scale. Do not
-                // consume CHARACTER when it starts the trailing CHARACTER SET clause.
+                // Signedness is parsed by ColDataType after the arguments. Do not consume
+                // CHARACTER when it starts the trailing CHARACTER SET clause.
                 LOOKAHEAD(2, { getToken(1).kind != K_CHARACTER || getToken(2).kind != K_SET })
                 ( tk = <DATA_TYPE>
                     | tk=<K_CHARACTER>  | tk=<K_BIT> | tk=<K_BYTES> | tk=<K_BINARY> | tk=<K_BOOLEAN>
                     | tk=<K_CHAR> | tk=<K_JSON>  | tk=<K_STRING> ) { type += " " + tk.image; }
             )*
-            [
-                LOOKAHEAD(2) "(" ( tk=<S_LONG> { precision = tk.image; } |  tk=<K_MAX> { precision = "MAX"; }
-                    // Oracle's NUMBER(*, s) and NUMBER(*)
-                    | "*" { precision = "*"; requireDdlSyntax("NUMBER".equalsIgnoreCase(type),
-                            "Wildcard precision is only supported for NUMBER"); } )
-                [ <K_BYTE> | <K_CHAR> ]
-                [ "," scaleText=SignedIntegerTypeArgument() { scale = Integer.valueOf(scaleText); } ]
-                ")"
-            ]
             {
-                colDataType = ColDataType.fromTypeParameters(type, precision, scale);
-                if (zonePrecision != null) {
-                    colDataType.setPrecision(zonePrecision);
+                if (zoned) {
+                    setZonedTypeName(colDataType, type);
+                } else {
+                    colDataType.setDataType(type);
                 }
             }
         )
     )
+    { return linked(colDataType, first); }
+}
 
+/**
+ * The parenthesized, comma-separated arguments of a type, added to its arguments as written. Empty
+ * parentheses add none.
+ */
+void TypeArguments(ColDataType type):
+{
+    List<String> arguments = new ArrayList<String>();
+    String argument;
+}
+{
+    "("
+    [
+        argument=TypeArgument(type, true) { arguments.add(argument); }
+        ( "," argument=TypeArgument(type, false) { arguments.add(argument); } )*
+    ]
+    ")"
     {
-        return linked(colDataType, first);
+        if (!arguments.isEmpty()) {
+            type.addArgumentsStringList(arguments);
+        }
     }
+}
+
+/**
+ * One type argument as written: a number with an optional BYTE or CHAR length unit as in Oracle's
+ * VARCHAR2(10 CHAR), MAX, a string such as an ENUM value, a name, a nested type such as the value
+ * type of DuckDB's MAP(VARCHAR, INTEGER), or a * of Oracle: the precision of NUMBER(*, s), or any
+ * argument of VECTOR(*, *).
+ */
+String TypeArgument(ColDataType type, boolean first):
+{
+    ColDataType nestedType;
+    String argument = null;
+    Token tk = null;
+    Token unit = null;
+}
+{
+    (
+        LOOKAHEAD((<DATA_TYPE> | <S_IDENTIFIER>) "(") nestedType=ColDataType()
+        { argument = nestedType.toString(); }
+        |
+        ( argument=SignedIntegerTypeArgument() | tk=<K_MAX> { argument = tk.image; } )
+        [ LOOKAHEAD(2) ( unit=<K_BYTE> | unit=<K_CHAR> ) { argument += " " + unit.image; } ]
+        |
+        ( tk=<S_CHAR_LITERAL> | tk=<S_IDENTIFIER> | tk=<DATA_TYPE> | tk=<K_CHAR> )
+        { argument = tk.image; }
+        |
+        tk="*"
+        {
+            requireDdlSyntax("VECTOR".equalsIgnoreCase(type.getDataType())
+                    || first && "NUMBER".equalsIgnoreCase(type.getDataType()),
+                    "A wildcard is only supported in VECTOR and as the precision of NUMBER");
+            argument = tk.image;
+        }
+    )
+    { return argument; }
 }
 
 /** Shared SQL large-object names; length and array suffixes stay in ColDataType. */
@@ -23931,29 +23972,22 @@ ColDataType WeightStringCastType():
 {
     ( type=<K_CHAR> | type=<K_BINARY> ) "(" length=<S_LONG> ")"
     {
-        return linked(ColDataType.fromTypeParameters(type.image, length.image, null), first);
+        return linked(new ColDataType(type.image).addArgumentsStringList(length.image), first);
     }
 }
 
 ColDataType ColDataType():
 {
     ColDataType colDataType = new ColDataType();
-    Token prefix = null;
     Token tk = null;
-    Token tk2 = null;
     String schema;
+    boolean zoned = false;
     String type="";
-    List<String> argumentsStringList = new ArrayList<String>();
+    List<String> fields = new ArrayList<String>();
     List<Integer> array = new ArrayList<Integer>();
-    List<String> name;
     ColDataType arrayType;
-    ColDataType nestedType = null;
-    String numericArgument = null;
+    ColDataType fieldType;
     IntervalQualifier intervalQualifier = null;
-    Integer zonePrecision = null;
-
-    int precision = -1;
-    int scale = -1;
     Token national = null;
     Token nationalType = null;
     Token varying = null;
@@ -23975,13 +24009,17 @@ ColDataType ColDataType():
             <K_STRUCT>
             "("
             type = RelObjectNameExt()
-            colDataType = ColDataType() { argumentsStringList.add( type + " " + colDataType.toString()); }
+            fieldType = ColDataType() { fields.add(type + " " + fieldType.toString()); }
             (
                 ","
                 type = RelObjectNameExt()
-                colDataType = ColDataType() { argumentsStringList.add( type + " " + colDataType.toString()); }
+                fieldType = ColDataType() { fields.add(type + " " + fieldType.toString()); }
             )*
-            ")" { colDataType = new ColDataType("STRUCT"); }
+            ")"
+            {
+                colDataType = new ColDataType("STRUCT");
+                colDataType.setArgumentsStringList(fields);
+            }
         )
 		|
 		LOOKAHEAD({ isKeywordAhead("NATIONAL") }) (
@@ -23992,25 +24030,17 @@ ColDataType ColDataType():
                 type = national.image + " " + nationalType.image
                         + (varying != null ? " " + varying.image : "");
                 colDataType.setDataType(type);
-                colDataType.setNationalCharacterType(
-                        nationalType.image.equalsIgnoreCase("VARCHAR") || varying != null
-                                ? ColDataType.NationalCharacterType.VARCHAR
-                                : ColDataType.NationalCharacterType.CHAR);
+                colDataType.setNationalCharacterType(nationalCharacterType(type));
             }
         )
         |
 		LOOKAHEAD(2) (
-            colDataType = DataType()
+            colDataType = DataTypeName()
             {
-                if (isMySqlDialect()
-                        && colDataType.getDataType().toUpperCase(Locale.ROOT).startsWith("NCHAR")) {
-                    colDataType.setNationalCharacterType(
-                            colDataType.getDataType().toUpperCase(Locale.ROOT).contains("VARCHAR")
-                                    ? ColDataType.NationalCharacterType.VARCHAR
-                                    : ColDataType.NationalCharacterType.CHAR);
-                } else if (isMySqlDialect() && colDataType.getDataType().toUpperCase(Locale.ROOT)
-                        .startsWith("NVARCHAR")) {
-                    colDataType.setNationalCharacterType(ColDataType.NationalCharacterType.VARCHAR);
+                // MySQL's NCHAR and NVARCHAR are the national character types.
+                String name = colDataType.getDataType().toUpperCase(Locale.ROOT);
+                if (isMySqlDialect() && (name.startsWith("NCHAR") || name.startsWith("NVARCHAR"))) {
+                    colDataType.setNationalCharacterType(nationalCharacterType(name));
                 }
             }
         )
@@ -24040,8 +24070,7 @@ ColDataType ColDataType():
         )
         {
             schema = tk.image;
-            // A DT_ZONE image already contains its parameter, e.g. "TIMESTAMP(3) WITH TIME ZONE".
-            zonePrecision = tk.kind == DT_ZONE ? zonedTypePrecision(tk.image) : null;
+            zoned = tk.kind == DT_ZONE;
         }
 
         // Consume an optional INTERVAL qualifier such as `hour to minute` or
@@ -24055,51 +24084,19 @@ ColDataType ColDataType():
         ]
         [ LOOKAHEAD(2) "." arrayType = ColDataType() {
             schema += "." + arrayType.getDataType();
-            // Retain the nested type's structured suffixes instead of flattening them into its name.
+            // Retain the nested type's arguments and suffixes instead of flattening them into its name.
             colDataType = arrayType;
         } ]
-        { colDataType.setDataType(schema); }
+        {
+            if (zoned) {
+                setZonedTypeName(colDataType, schema);
+            } else {
+                colDataType.setDataType(schema);
+            }
+        }
     )
 
-    [
-        LOOKAHEAD(2) "("
-        (
-            { tk2 = null; numericArgument = null; }
-            (
-            LOOKAHEAD((<DATA_TYPE> | <S_IDENTIFIER>) "(") nestedType=ColDataType()
-            |
-            (
-                (
-                    ( numericArgument=SignedIntegerTypeArgument() | tk=<K_MAX> ) [ LOOKAHEAD(2) (tk2=<K_BYTE> | tk2=<K_CHAR>) ]
-                )
-                |
-                tk=<S_CHAR_LITERAL>
-                |
-                tk=<S_IDENTIFIER>
-                |
-                // DuckDB parameterises types with other types: MAP(VARCHAR, INTEGER)
-                tk=<DATA_TYPE>
-                |
-                tk=<K_CHAR>
-                |
-                tk="*" { requireDdlSyntax("VECTOR".equalsIgnoreCase(colDataType.getDataType()),
-                        "Wildcard type arguments are only supported for VECTOR"); }
-            )
-            )
-		    {
-            if (nestedType != null) {
-                argumentsStringList.add(nestedType.toString());
-                nestedType = null;
-            } else {
-                argumentsStringList.add((numericArgument != null ? numericArgument : tk.image)
-                        + (tk2 != null ? " " + tk2.image : ""));
-            }
-            }
-
-            [ "," ]
-        )*
-        ")"
-    ]
+    [ LOOKAHEAD(2) TypeArguments(colDataType) ]
     ( LOOKAHEAD(1) typeModifier=MySqlTypeModifier()
         { colDataType.addTypeModifier(typeModifier); } )*
     (
@@ -24128,22 +24125,9 @@ ColDataType ColDataType():
     ]
 
     {
-        requireDdlSyntax(colDataType.getXmlTypeModifier() == null || argumentsStringList.isEmpty(),
+        requireDdlSyntax(colDataType.getXmlTypeModifier() == null
+                || colDataType.getArgumentsStringList() == null,
                 "Typed XML cannot have additional type arguments");
-        if (argumentsStringList.size() > 0) {
-            colDataType.setArgumentsStringList(argumentsStringList);
-            // Integer arguments expose numeric parameters, including negative scales.
-            if (argumentsStringList.size() == 1 && argumentsStringList.get(0).matches("\\d+")) {
-                colDataType.setNumericPrecision(new java.math.BigInteger(argumentsStringList.get(0)));
-            } else if (argumentsStringList.size() == 2 && argumentsStringList.get(0).matches("\\d+")
-                    && argumentsStringList.get(1).matches("-?\\d+")) {
-                colDataType.setNumericPrecision(new java.math.BigInteger(argumentsStringList.get(0)));
-                colDataType.setScale(Integer.valueOf(argumentsStringList.get(1)));
-            }
-        }
-        if (zonePrecision != null) {
-            colDataType.setPrecision(zonePrecision);
-        }
         linkAST(colDataType, first);
         return colDataType;
     }
