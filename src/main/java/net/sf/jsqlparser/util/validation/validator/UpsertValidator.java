@@ -16,6 +16,8 @@ import net.sf.jsqlparser.statement.update.UpdateSet;
 import net.sf.jsqlparser.statement.upsert.Upsert;
 import net.sf.jsqlparser.util.validation.ValidationCapability;
 
+import java.util.List;
+
 /**
  * @author gitmotte
  */
@@ -28,9 +30,10 @@ public class UpsertValidator extends AbstractValidator<Upsert> {
         }
         validateOptionalFromItem(upsert.getTable());
         validateOptionalExpressions(upsert.getColumns());
+        validateUpdateSets(upsert.getUpdateSets());
         validateOptionalExpressions(upsert.getExpressions());
         validateOptionalSelect(upsert.getSelect());
-        validateDuplicate(upsert);
+        validateUpdateSets(upsert.getDuplicateUpdateSets());
     }
 
     private void validateOptionalSelect(Select select) {
@@ -40,9 +43,9 @@ public class UpsertValidator extends AbstractValidator<Upsert> {
         }
     }
 
-    private void validateDuplicate(Upsert upsert) {
-        if (upsert.getDuplicateUpdateSets() != null) {
-            for (UpdateSet updateSet : upsert.getDuplicateUpdateSets()) {
+    private void validateUpdateSets(List<UpdateSet> updateSets) {
+        if (updateSets != null) {
+            for (UpdateSet updateSet : updateSets) {
                 validateOptionalExpressions(updateSet.getColumns());
                 validateOptionalExpressions(updateSet.getValues());
             }
