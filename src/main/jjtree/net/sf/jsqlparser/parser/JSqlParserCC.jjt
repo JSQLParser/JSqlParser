@@ -24118,9 +24118,11 @@ ColDataType ColDataType():
         LOOKAHEAD({ (getToken(1).kind == K_CHARACTER && getToken(2).kind == K_SET)
                 || isKeywordAhead("CHARSET") }) TypeCharacterSet(colDataType)
         |
+        // MySQL's ASCII, UNICODE and BYTE stand for CHARACTER SET latin1, ucs2 and binary.
         LOOKAHEAD({ Dialect.MYSQL.name().equals(getAsString(Feature.dialect))
-                && (isKeywordAhead("ASCII") || isKeywordAhead("UNICODE")) })
-        tk=<S_IDENTIFIER>
+                && (isKeywordAhead("ASCII") || isKeywordAhead("UNICODE")
+                        || getToken(1).kind == K_BYTE) })
+        ( tk=<S_IDENTIFIER> | tk=<K_BYTE> )
         { colDataType.setCharacterSetSyntax(
                 ColDataType.CharacterSetSyntax.valueOf(tk.image.toUpperCase(Locale.ROOT))); }
     ]

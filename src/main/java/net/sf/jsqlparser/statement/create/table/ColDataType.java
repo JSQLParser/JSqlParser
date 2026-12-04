@@ -37,9 +37,12 @@ public class ColDataType extends ASTNodeAccessImpl {
         CHAR, VARCHAR
     }
 
-    /** Spelling of a character set clause; MySQL shorthands also select a character set. */
+    /**
+     * Spelling of a character set clause. The MySQL shorthands ASCII, UNICODE and BYTE also select
+     * a character set: latin1, ucs2 and binary.
+     */
     public enum CharacterSetSyntax {
-        CHARACTER_SET, CHARSET, ASCII, UNICODE
+        CHARACTER_SET, CHARSET, ASCII, UNICODE, BYTE
     }
 
     private String dataType;
@@ -183,15 +186,17 @@ public class ColDataType extends ASTNodeAccessImpl {
         dataType = list.stream().collect(joining("."));
     }
 
-    /** Returns the character set name, resolving ASCII to latin1 and UNICODE to ucs2. */
+    /**
+     * Returns the character set name, resolving ASCII to latin1, UNICODE to ucs2 and BYTE to
+     * binary.
+     */
     public String getCharacterSet() {
         return characterSet;
     }
 
     public void setCharacterSet(String characterSet) {
         this.characterSet = characterSet;
-        if (characterSetSyntax == CharacterSetSyntax.ASCII
-                || characterSetSyntax == CharacterSetSyntax.UNICODE) {
+        if (isShorthand(characterSetSyntax)) {
             characterSetSyntax = CharacterSetSyntax.CHARACTER_SET;
         }
     }
@@ -201,7 +206,7 @@ public class ColDataType extends ASTNodeAccessImpl {
     }
 
     /**
-     * Selects the clause spelling. ASCII selects latin1 and UNICODE selects ucs2; the explicit
+     * Selects the clause spelling. ASCII selects latin1, UNICODE ucs2 and BYTE binary; the explicit
      * spellings retain the current character set. Calling {@link #setCharacterSet(String)} after a
      * shorthand switches to CHARACTER SET.
      */
@@ -211,7 +216,14 @@ public class ColDataType extends ASTNodeAccessImpl {
             characterSet = "latin1";
         } else if (characterSetSyntax == CharacterSetSyntax.UNICODE) {
             characterSet = "ucs2";
+        } else if (characterSetSyntax == CharacterSetSyntax.BYTE) {
+            characterSet = "binary";
         }
+    }
+
+    private static boolean isShorthand(CharacterSetSyntax syntax) {
+        return syntax == CharacterSetSyntax.ASCII || syntax == CharacterSetSyntax.UNICODE
+                || syntax == CharacterSetSyntax.BYTE;
     }
 
     public ColDataType withCharacterSetSyntax(CharacterSetSyntax characterSetSyntax) {
@@ -401,6 +413,7 @@ public class ColDataType extends ASTNodeAccessImpl {
         switch (characterSetSyntax) {
             case ASCII:
             case UNICODE:
+            case BYTE:
                 return " " + characterSetSyntax;
             case CHARSET:
                 return " CHARSET " + characterSet;
