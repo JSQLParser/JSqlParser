@@ -237,15 +237,14 @@ public class Table extends ASTNodeAccessImpl
         return this;
     }
 
+    /**
+     * The table name without an Oracle database link: {@code orders} for {@code orders@remote}. An
+     * {@code @} inside a quoted name, as in {@code `a@b`} or {@code "a@b"}, is part of the name.
+     */
     public String getName() {
         String name = getIndex(NAME_IDX);
-        if (name != null && name.contains("@")) {
-            int pos = name.lastIndexOf('@');
-            if (pos > 0) {
-                name = name.substring(0, pos);
-            }
-        }
-        return name;
+        int separator = dbLinkSeparator(name);
+        return separator > 0 ? name.substring(0, separator) : name;
     }
 
 
@@ -283,15 +282,41 @@ public class Table extends ASTNodeAccessImpl
         }
     }
 
+    /**
+     * The Oracle database link after the name: {@code remote} for {@code orders@remote}, or
+     * {@code null} when the name has none.
+     */
     public String getDBLinkName() {
         String name = getIndex(NAME_IDX);
-        if (name != null && name.contains("@")) {
-            int pos = name.lastIndexOf('@');
-            if (pos > 0) {
-                name = name.substring(pos + 1);
+        int separator = dbLinkSeparator(name);
+        return separator > 0 ? name.substring(separator + 1) : null;
+    }
+
+    /**
+     * The position of the last {@code @} outside quotes, or -1. An {@code @} at the start belongs
+     * to a T-SQL table variable such as {@code @t}.
+     */
+    private static int dbLinkSeparator(String name) {
+        int separator = -1;
+        if (name == null) {
+            return separator;
+        }
+        char closingQuote = 0;
+        for (int i = 0; i < name.length(); i++) {
+            char c = name.charAt(i);
+            if (closingQuote != 0) {
+                if (c == closingQuote) {
+                    closingQuote = 0;
+                }
+            } else if (c == '"' || c == '`') {
+                closingQuote = c;
+            } else if (c == '[') {
+                closingQuote = ']';
+            } else if (c == '@' && i > 0) {
+                separator = i;
             }
         }
-        return name;
+        return separator;
     }
 
     public Table withName(String name) {
