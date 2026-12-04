@@ -954,6 +954,91 @@ reflect their dispatch in ``usesColumnActionBody()``, ``usesGeneralBody()`` and
 override ``getActiveTableDefinition()``. The general-body hook also determines
 ``hasActiveColumnDefinitions()``.
 
+Column data types
+=================
+
+A ``ColDataType`` is a data type as written: in a column definition, a cast, a type fragment
+from ``CCJSqlParserUtil.parseColDataType()`` and the other statements that name a type. Each
+part of the type has one accessor.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 35 65
+
+    * - Accessor
+      - Value
+    * - ``getDataType()``
+      - The name without arguments, for example ``VARCHAR``, ``DOUBLE PRECISION``,
+        ``TIMESTAMP WITH TIME ZONE`` or ``app.money``. A quoted or qualified name is kept as
+        written.
+    * - ``getArgumentsStringList()``
+      - The arguments in parentheses, each as written: ``[10, 2]`` for ``DECIMAL(10, 2)``,
+        ``[MAX]``, ``[10 CHAR]`` for ``VARCHAR2(10 CHAR)`` or ``['a', 'b']`` for an ``ENUM``.
+        ``null`` when the type has no parentheses.
+    * - ``getPrecision()``, ``getScale()``
+      - The first and the second argument read as numbers. ``null`` for an argument such as
+        ``MAX``, ``*`` or a name, and for a number outside the ``int`` range; the argument as
+        written stays in ``getArgumentsStringList()``.
+    * - ``getTypeModifiers()``
+      - MySQL's ``SIGNED``, ``UNSIGNED`` and ``ZEROFILL`` in the order written.
+        ``getSignedness()`` and ``isZerofill()`` read this list.
+    * - ``getArrayData()``, ``isUsingArrayKeyword()``
+      - Array dimensions, as in ``INT[3]``, ``INT ARRAY[3]`` or MySQL's
+        ``CAST(x AS UNSIGNED ARRAY)``.
+    * - ``getCharacterSet()``, ``getCharacterSetSyntax()``
+      - The character set and its spelling: ``CHARACTER SET``, ``CHARSET``, or MySQL's
+        ``ASCII``, ``UNICODE`` and ``BYTE``, which select ``latin1``, ``ucs2`` and ``binary``.
+    * - ``getIntervalQualifier()``, ``getNationalCharacterType()``, ``getXmlTypeModifier()``
+      - The fields of an ``INTERVAL``, the national character types and SQL Server's typed XML.
+
+``toString()`` writes the parts back in SQL order. The precision of a zoned type stands after
+its first word.
+
+.. code-block:: java
+
+    ColDataType zoned = CCJSqlParserUtil.parseColDataType("TIMESTAMP(3) WITH TIME ZONE",
+            parser -> parser.withDialect(Dialect.POSTGRESQL));
+    zoned.getDataType();            // TIMESTAMP WITH TIME ZONE
+    zoned.getArgumentsStringList(); // [3]
+    zoned.getPrecision();           // 3
+
+    ColDataType decimal = new ColDataType("DECIMAL").addArgumentsStringList("10", "2");
+    decimal.addTypeModifier(ColDataType.TypeModifier.UNSIGNED);
+    decimal.toString();             // DECIMAL (10, 2) UNSIGNED
+    decimal.getScale();             // 2
+
+Migration: earlier releases folded the arguments of some type names into ``getDataType()``, so
+``VARCHAR(10)`` had the name ``VARCHAR (10)`` and no arguments while ``MEDIUMINT(9)`` had the
+name ``MEDIUMINT`` and the arguments ``[9]``. Every type now has its name in ``getDataType()``
+and its arguments in ``getArgumentsStringList()``; ``toString()`` is unchanged. The API that
+read or wrote the folded name, or set a value ``toString()`` did not show, is replaced:
+
+.. list-table::
+    :header-rows: 1
+    :widths: 50 50
+
+    * - Before
+      - Now
+    * - ``getDataType()`` of ``VARCHAR(10)``: ``VARCHAR (10)``
+      - ``getDataType()``: ``VARCHAR``, ``getArgumentsStringList()``: ``[10]``
+    * - ``getDataType()`` of ``TIMESTAMP(3) WITH TIME ZONE``: the name with the precision
+      - ``TIMESTAMP WITH TIME ZONE`` with the arguments ``[3]``
+    * - ``getPrecision()`` of ``VARCHAR(MAX)``: ``Integer.MAX_VALUE``
+      - ``null``; ``MAX`` is in ``getArgumentsStringList()``
+    * - ``new ColDataType("DECIMAL", 10, 2)``
+      - ``new ColDataType("DECIMAL").addArgumentsStringList("10", "2")``
+    * - ``setPrecision()``, ``setScale()``, ``withPrecision()``, ``withScale()``
+      - ``setArgumentsStringList()``; precision and scale follow the arguments
+    * - ``setSignedness()``, ``setZerofill()``, ``withSignedness()``, ``withZerofill()``
+      - ``setTypeModifiers()``, ``addTypeModifier()``
+    * - ``isNational()``
+      - ``getNationalCharacterType() != null``
+    * - ``getDataType()`` of MySQL's ``CAST(x AS UNSIGNED ARRAY)``: ``UNSIGNED ARRAY``
+      - ``UNSIGNED``, with ``isUsingArrayKeyword()`` and one array dimension
+    * - ``new CastExpression(expression, "VARCHAR(10)")`` and the other ``CastExpression``
+        constructors that take the type as a string
+      - The same constructors with a ``ColDataType``
+
 Structured column attributes
 ============================
 
@@ -1840,10 +1925,8 @@ The shared type grammar accepts negative scales, including
 ``numeric(2, -3)``, in type fragments, DDL and casts. ``getPrecision()``
 returns ``2`` and ``getScale()`` returns ``-3``; an omitted scale returns
 ``null``. PostgreSQL's precision and scale range checks remain the database's
-responsibility. When constructing a ``ColDataType`` directly,
-``ColDataType.fromNumericParameters("numeric", 2, -3)`` accepts negative scales;
-use ``null`` for omitted parameters. The legacy ``int``
-constructor continues to treat negative arguments as omitted parameters.
+responsibility. To construct the type, give its arguments:
+``new ColDataType("numeric").addArgumentsStringList("2", "-3")``.
 
 String literal values
 ~~~~~~~~~~~~~~~~~~~~~

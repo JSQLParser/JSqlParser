@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class CharacterSetShorthandTest {
     @ParameterizedTest
-    @CsvSource({"ASCII,latin1", "UNICODE,ucs2"})
+    @CsvSource({"ASCII,latin1", "UNICODE,ucs2", "BYTE,binary"})
     void shorthandsExposeCharacterSetAndRetainSpelling(String shorthand, String charset)
             throws JSQLParserException {
         PlainSelect select = (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed(
@@ -38,7 +38,7 @@ class CharacterSetShorthandTest {
         ColDataType jsonType =
                 ((JsonFunction) select.getSelectItem(1).getExpression()).getReturningType();
         for (ColDataType type : new ColDataType[] {castType, jsonType}) {
-            assertEquals("CHAR", type.getBaseTypeName());
+            assertEquals("CHAR", type.getDataType());
             assertEquals(charset, type.getCharacterSet());
             assertEquals(CharacterSetSyntax.valueOf(shorthand), type.getCharacterSetSyntax());
         }
@@ -83,14 +83,13 @@ class CharacterSetShorthandTest {
         type.setCharacterSet("utf8mb4");
         assertEquals(CharacterSetSyntax.CHARACTER_SET, type.getCharacterSetSyntax());
         assertEquals("CHAR (10) CHARACTER SET utf8mb4", type.toString());
-        type.setUseCharsetKeyword(true);
-        assertTrue(type.isUseCharsetKeyword());
+        type.setCharacterSetSyntax(CharacterSetSyntax.CHARSET);
         type.setCharacterSet("latin1");
         assertEquals("CHAR (10) CHARSET latin1", type.toString());
         TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT CAST('ab' AS " + type + ")", true,
                 parser -> parser.withDialect(Dialect.MYSQL));
         type.setCharacterSetSyntax(CharacterSetSyntax.ASCII);
-        type.setUseCharsetKeyword(false);
+        type.setCharacterSetSyntax(CharacterSetSyntax.CHARACTER_SET);
         assertEquals("CHAR (10) CHARACTER SET latin1", type.toString());
         type.setCharacterSetSyntax(CharacterSetSyntax.UNICODE);
         type.setCharacterSet(null);
@@ -109,8 +108,20 @@ class CharacterSetShorthandTest {
     }
 
     @Test
+    void byteMakesCharABinaryStringWithOrWithoutALength() throws JSQLParserException {
+        for (String sql : new String[] {"CREATE TABLE t (c CHAR BYTE)",
+                "CREATE TABLE t (c CHAR (16) BYTE)"}) {
+            CreateTable create = (CreateTable) TestUtils.assertSqlCanBeParsedAndDeparsed(sql, true,
+                    parser -> parser.withDialect(Dialect.MYSQL));
+            ColDataType type = create.getColumnDefinitions().get(0).getColDataType();
+            assertEquals("binary", type.getCharacterSet());
+            assertEquals(CharacterSetSyntax.BYTE, type.getCharacterSetSyntax());
+        }
+    }
+
+    @Test
     void shorthandIsMySqlSpecificAndDoesNotReserveIdentifiers() throws JSQLParserException {
-        for (String shorthand : new String[] {"ASCII", "UNICODE"}) {
+        for (String shorthand : new String[] {"ASCII", "UNICODE", "BYTE"}) {
             String sql = "SELECT CAST('ab' AS CHAR(10) " + shorthand + ")";
             assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(sql));
             assertThrows(JSQLParserException.class,

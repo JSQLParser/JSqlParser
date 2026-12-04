@@ -10,10 +10,8 @@
 package net.sf.jsqlparser.statement.create.table;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigInteger;
 import java.util.List;
@@ -71,16 +69,15 @@ class TypeMetadataTest {
     @ParameterizedTest
     @ValueSource(strings = {"0", "1", "255", "256", "65535", "65536", "16777215",
             "16777216", "2147483647", "2147483648", "4294967295"})
-    void retainsLargeMySqlLengthsThroughBothRenderers(String length) throws JSQLParserException {
-        BigInteger expected = new BigInteger(length);
+    void keepsLargeMySqlLengthsAsWrittenThroughBothRenderers(String length)
+            throws JSQLParserException {
+        Integer precision = new BigInteger(length).bitLength() < Integer.SIZE
+                ? Integer.valueOf(length)
+                : null;
         for (String name : List.of("BLOB", "TEXT")) {
             ColDataType fragment = parseType(name + "(" + length + ")", Dialect.MYSQL);
-            assertEquals(name, fragment.getBaseTypeName());
-            assertEquals(expected, fragment.getNumericPrecision());
-            assertFalse(fragment.isMaxPrecision());
-            assertFalse(fragment.toString().contains("MAX"));
-            assertEquals(expected.bitLength() < Integer.SIZE ? Integer.valueOf(length) : null,
-                    fragment.getPrecision());
+            assertMetadata(fragment, name, precision, null);
+            assertEquals(List.of(length), fragment.getArgumentsStringList());
             CreateTable table = (CreateTable) CCJSqlParserUtil.parse(
                     "CREATE TABLE type_case (v " + name + "(" + length + "))",
                     p -> p.withDialect(Dialect.MYSQL));
@@ -90,81 +87,74 @@ class TypeMetadataTest {
                 CreateTable reparsed = (CreateTable) CCJSqlParserUtil.parse(rendered,
                         p -> p.withDialect(Dialect.MYSQL));
                 ColDataType type = reparsed.getColumnDefinitions().get(0).getColDataType();
-                assertEquals(expected, type.getNumericPrecision());
-                assertFalse(type.isMaxPrecision());
+                assertEquals(List.of(length), type.getArgumentsStringList());
+                assertEquals(precision, type.getPrecision());
             }
         }
     }
 
     @Test
-    void distinguishesMaxKeywordFromItsLegacySentinelValue() throws JSQLParserException {
+    void keepsMaxAsAnArgumentInsteadOfANumber() throws JSQLParserException {
         ColDataType max = parseType("VARCHAR(MAX)", Dialect.SQLSERVER);
-        assertTrue(max.isMaxPrecision());
-        assertNull(max.getNumericPrecision());
-        assertEquals(Integer.MAX_VALUE, max.getPrecision());
-        assertEquals("VARCHAR (MAX)", max.getDataType());
+        assertMetadata(max, "VARCHAR", null, null);
+        assertEquals(List.of("MAX"), max.getArgumentsStringList());
+        assertEquals("VARCHAR (MAX)", max.toString());
         ColDataType literal = parseType("BLOB(2147483647)", Dialect.MYSQL);
-        assertFalse(literal.isMaxPrecision());
-        assertEquals(BigInteger.valueOf(Integer.MAX_VALUE), literal.getNumericPrecision());
-        assertEquals("BLOB (2147483647)", literal.getDataType());
-        assertEquals("VARCHAR (MAX)", new ColDataType("VARCHAR", Integer.MAX_VALUE, -1).toString());
-        assertNull(new ColDataType("VARCHAR", -1, -1).getNumericPrecision());
+        assertMetadata(literal, "BLOB", Integer.MAX_VALUE, null);
+        assertEquals("BLOB (2147483647)", literal.toString());
     }
 
     @Test
-    void preservesNumericFactoryCompatibilityAlongsideExactParameters() {
-        ColDataType negative = ColDataType.fromNumericParameters("numeric", 2, -1);
+    void buildsATypeFromItsNameAndArguments() {
+        ColDataType negative = new ColDataType("numeric").addArgumentsStringList("2", "-1");
         assertMetadata(negative, "numeric", 2, -1);
         assertEquals("numeric (2, -1)", negative.toString());
 
-        ColDataType max = ColDataType.fromNumericParameters("VARCHAR", Integer.MAX_VALUE, null);
-        assertTrue(max.isMaxPrecision());
-        assertNull(max.getNumericPrecision());
+        ColDataType max = new ColDataType("VARCHAR").addArgumentsStringList("MAX");
+        assertMetadata(max, "VARCHAR", null, null);
         assertEquals("VARCHAR (MAX)", max.toString());
 
-        ColDataType numeric = ColDataType.fromTypeParameters("BLOB", "2147483647", null);
-        assertFalse(numeric.isMaxPrecision());
-        assertEquals(BigInteger.valueOf(Integer.MAX_VALUE), numeric.getNumericPrecision());
-        assertEquals("BLOB (2147483647)", numeric.toString());
+        ColDataType zoned = new ColDataType("TIMESTAMP WITH TIME ZONE").addArgumentsStringList("3");
+        assertMetadata(zoned, "TIMESTAMP WITH TIME ZONE", 3, null);
+        assertEquals("TIMESTAMP(3) WITH TIME ZONE", zoned.toString());
 
-        ColDataType omitted = ColDataType.fromNumericParameters("numeric", null, null);
+        ColDataType omitted = new ColDataType("numeric");
         assertMetadata(omitted, "numeric", null, null);
         assertEquals("numeric", omitted.toString());
     }
 
     @Test
-    void metadataSettersDoNotLeaveStaleLargeOrMaxValues() throws JSQLParserException {
+    void precisionAndScaleFollowTheArguments() throws JSQLParserException {
         ColDataType type = parseType("BLOB(4294967295)", Dialect.MYSQL);
-        type.setPrecision(5);
-        assertEquals(BigInteger.valueOf(5), type.getNumericPrecision());
-        type.setPrecision(null);
-        assertNull(type.getNumericPrecision());
-        type = parseType("VARCHAR(MAX)", Dialect.SQLSERVER);
-        type.setNumericPrecision(BigInteger.valueOf(2147483648L));
-        assertFalse(type.isMaxPrecision());
         assertNull(type.getPrecision());
-        assertEquals(BigInteger.valueOf(2147483648L), type.getNumericPrecision());
+        type.setArgumentsStringList(List.of("5"));
+        assertEquals(5, type.getPrecision());
+        assertEquals("BLOB (5)", type.toString());
+        type = parseType("DECIMAL(10, 2)", Dialect.MYSQL);
+        type.setArgumentsStringList(List.of("12", "4"));
+        assertMetadata(type, "DECIMAL", 12, 4);
+        assertEquals("DECIMAL (12, 4)", type.toString());
+        type.setArgumentsStringList(null);
+        assertMetadata(type, "DECIMAL", null, null);
+        assertEquals("DECIMAL", type.toString());
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"\"odd(type)\"", "public.\"odd(type)\"", "\"a\"\"(b)\""})
     void retainsQuotedParenthesesAndQualification(String name) throws JSQLParserException {
-        assertEquals(name, parseType(name, Dialect.POSTGRESQL).getBaseTypeName());
-        ColDataType manual = new ColDataType(name, 10, 2);
-        assertEquals(name, manual.getBaseTypeName());
-        assertEquals(name + " (10, 2)", manual.getDataType());
+        assertEquals(name, parseType(name, Dialect.POSTGRESQL).getDataType());
+        ColDataType manual = new ColDataType(name).addArgumentsStringList("10", "2");
+        assertMetadata(manual, name, 10, 2);
+        assertEquals(name + " (10, 2)", manual.toString());
+        assertEquals(manual, parseType(manual.toString(), Dialect.POSTGRESQL));
     }
 
     @Test
-    void baseNameFollowsLegacyTypeEditsWithoutStaleCache() {
-        ColDataType type = new ColDataType("DECIMAL", 10, 2);
-        type.setDataType("VARCHAR (20)");
-        assertEquals("VARCHAR", type.getBaseTypeName());
-        assertEquals("VARCHAR (20)", type.getDataType());
+    void joinsTheWordsOfAQualifiedName() {
+        ColDataType type = new ColDataType();
         type.setDataType(List.of("app", "\"kind(1)\""));
-        assertEquals("app.\"kind(1)\"", type.getBaseTypeName());
-        type.setDataType((String) null);
-        assertNull(type.getBaseTypeName());
+        assertEquals("app.\"kind(1)\"", type.getDataType());
+        assertEquals("app.\"kind(1)\"", type.toString());
     }
 
     @ParameterizedTest
@@ -177,8 +167,9 @@ class TypeMetadataTest {
     void leavesDatabaseSpecificRangeValidationToTheDatabase() throws JSQLParserException {
         // Syntactically numeric, but MySQL rejects this BLOB length as out of range.
         String length = "18446744073709551616";
-        assertEquals(new BigInteger(length),
-                parseType("BLOB(" + length + ")", Dialect.MYSQL).getNumericPrecision());
+        ColDataType type = parseType("BLOB(" + length + ")", Dialect.MYSQL);
+        assertEquals(List.of(length), type.getArgumentsStringList());
+        assertNull(type.getPrecision());
     }
 
     @Test
@@ -195,12 +186,10 @@ class TypeMetadataTest {
         return CCJSqlParserUtil.parseColDataType(sql, p -> p.withDialect(dialect));
     }
 
-    private static void assertMetadata(ColDataType type, String base, Integer precision,
+    private static void assertMetadata(ColDataType type, String name, Integer precision,
             Integer scale) {
-        assertEquals(base, type.getBaseTypeName());
+        assertEquals(name, type.getDataType());
         assertEquals(precision, type.getPrecision());
-        assertEquals(precision == null ? null : BigInteger.valueOf(precision),
-                type.getNumericPrecision());
         assertEquals(scale, type.getScale());
     }
 }
