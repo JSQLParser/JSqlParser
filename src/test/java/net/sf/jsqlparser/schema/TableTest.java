@@ -10,13 +10,20 @@
 package net.sf.jsqlparser.schema;
 
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.alter.Alter;
+import net.sf.jsqlparser.statement.create.table.CreateTable;
+import net.sf.jsqlparser.statement.drop.Drop;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.util.deparser.ExpressionDeParser;
 import net.sf.jsqlparser.util.deparser.SelectDeParser;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 
@@ -128,5 +135,48 @@ public class TableTest {
 
         Assertions.assertEquals("UNNAMED", t.getDatabaseName());
         Assertions.assertEquals("session1", t.getSchemaName());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "MYSQL | CREATE TABLE `t@x` (id int) | `t@x` | t@x",
+            "MYSQL | ALTER TABLE `t@x` ADD COLUMN c int | `t@x` | t@x",
+            "MYSQL | DROP INDEX `idx@x` ON t | `idx@x` | idx@x",
+            "POSTGRESQL | CREATE TABLE \"t@x\" (id int) | \"t@x\" | t@x",
+            "POSTGRESQL | DROP INDEX \"idx@x\" | \"idx@x\" | idx@x",
+            "SQLSERVER | CREATE TABLE [t@x] (id int) | [t@x] | t@x"})
+    void keepsAnAtSignInsideAQuotedName(Dialect dialect, String sql, String name,
+            String unquotedName) throws JSQLParserException {
+        Statement statement = CCJSqlParserUtil.parse(sql, parser -> parser.withDialect(dialect));
+        Table table = statement instanceof CreateTable ? ((CreateTable) statement).getTable()
+                : statement instanceof Alter ? ((Alter) statement).getTable()
+                        : ((Drop) statement).getName();
+        assertEquals(name, table.getName());
+        assertEquals(unquotedName, table.getUnquotedName());
+        assertNull(table.getDBLinkName());
+        assertEquals(sql, statement.toString());
+    }
+
+    @Test
+    void readsAnOracleDatabaseLinkOutsideQuotes() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil
+                .parse("SELECT * FROM owner.orders@remote",
+                        parser -> parser.withDialect(Dialect.ORACLE));
+        Table table = (Table) select.getFromItem();
+        assertEquals("owner", table.getSchemaName());
+        assertEquals("orders", table.getName());
+        assertEquals("remote", table.getDBLinkName());
+
+        Table quoted = new Table("\"a@b\"@remote");
+        assertEquals("\"a@b\"", quoted.getName());
+        assertEquals("remote", quoted.getDBLinkName());
+    }
+
+    @Test
+    void hasNoDatabaseLinkWithoutAnAtSignAfterTheName() {
+        assertNull(new Table("orders").getDBLinkName());
+        Table variable = new Table("@orders");
+        assertEquals("@orders", variable.getName());
+        assertNull(variable.getDBLinkName());
     }
 }
