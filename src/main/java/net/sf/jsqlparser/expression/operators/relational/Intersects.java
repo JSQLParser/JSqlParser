@@ -30,6 +30,11 @@ public class Intersects extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_BITWISE;
+    }
+
+    @Override
     public Intersects withLeftExpression(Expression expression) {
         return (Intersects) super.withLeftExpression(expression);
     }

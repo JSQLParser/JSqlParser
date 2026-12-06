@@ -32,6 +32,11 @@ public class Subtraction extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_ADDITIVE;
+    }
+
+    @Override
     public Subtraction withLeftExpression(Expression arg0) {
         return (Subtraction) super.withLeftExpression(arg0);
     }

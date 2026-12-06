@@ -294,7 +294,7 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
         if (expression.getOraclePriorPosition() == SupportsOldOracleJoinSyntax.ORACLE_PRIOR_START) {
             builder.append("PRIOR ");
         }
-        expression.getLeftExpression().accept(this, context);
+        deparseOperand(expression, expression.getLeftExpression(), context);
         if (expression.getOldOracleJoinSyntax() == EqualsTo.ORACLE_JOIN_RIGHT) {
             builder.append("(+)");
         }
@@ -302,7 +302,7 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
         if (expression.getOraclePriorPosition() == SupportsOldOracleJoinSyntax.ORACLE_PRIOR_END) {
             builder.append("PRIOR ");
         }
-        expression.getRightExpression().accept(this, context);
+        deparseOperand(expression, expression.getRightExpression(), context);
         if (expression.getOldOracleJoinSyntax() == EqualsTo.ORACLE_JOIN_LEFT) {
             builder.append("(+)");
         }
@@ -745,10 +745,22 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
 
     protected <S> void deparse(BinaryExpression binaryExpression,
             String operator, S context) {
-        binaryExpression.getLeftExpression().accept(this, context);
+        deparseOperand(binaryExpression, binaryExpression.getLeftExpression(), context);
         builder.append(operator);
-        binaryExpression.getRightExpression().accept(this, context);
+        deparseOperand(binaryExpression, binaryExpression.getRightExpression(), context);
 
+    }
+
+    protected <S> void deparseOperand(BinaryExpression binaryExpression, Expression operand,
+            S context) {
+        boolean parentheses = binaryExpression.operandNeedsParentheses(operand);
+        if (parentheses) {
+            builder.append("(");
+        }
+        operand.accept(this, context);
+        if (parentheses) {
+            builder.append(")");
+        }
     }
 
     @Override

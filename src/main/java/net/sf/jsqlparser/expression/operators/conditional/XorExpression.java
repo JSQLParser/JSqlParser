@@ -44,4 +44,9 @@ public class XorExpression extends BinaryExpression {
         return "XOR";
     }
 
+    @Override
+    public int getPrecedence() {
+        return PRECEDENCE_OR;
+    }
+
 }
