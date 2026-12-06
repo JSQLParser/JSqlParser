@@ -6356,6 +6356,51 @@ TOKEN_MGR_DECLS : {
         }
     }
 
+    /**
+     * Ends a word that starts with a digit where its server ends the number. MySQL and MariaDB
+     * accept digit-led names such as {@code 2024_01}, but read digits followed by an exponent as a
+     * float: {@code 1e1FROM} is {@code 1e1} and {@code FROM}. The other servers end the number at
+     * the first letter, so {@code 1FROM} is {@code 1} and {@code FROM} on SQL Server, H2 or
+     * PostgreSQL 14. Without a dialect the MySQL rules apply, as they do for {@code 2024_01}.
+     */
+    private void lexDigitLedWord(Token token) {
+        String image = token.image;
+        int digits = 0;
+        while (digits < image.length() && isAsciiDigit(image.charAt(digits))) {
+            digits++;
+        }
+        int number = digits;
+        if (digits + 1 < image.length()
+                && (image.charAt(digits) == 'e' || image.charAt(digits) == 'E')) {
+            int exponent = digits + 1;
+            while (exponent < image.length() && isAsciiDigit(image.charAt(exponent))) {
+                exponent++;
+            }
+            if (exponent > digits + 1) {
+                number = exponent;
+            }
+        }
+        if (number == digits
+                && isDigitLedNameDialect(configuration.getValue(Feature.dialect))) {
+            return;
+        }
+        truncateIdentifierToken(token, number);
+        token.kind = number > digits ? S_DOUBLE : S_LONG;
+    }
+
+    private static boolean isAsciiDigit(char c) {
+        return c >= '0' && c <= '9';
+    }
+
+    /** MySQL, MariaDB and the Spark-derived lexers of Doris and Databricks read 2024_01 as a name. */
+    private static boolean isDigitLedNameDialect(Object dialect) {
+        return dialect == null
+                || AbstractJSqlParser.Dialect.MYSQL.name().equals(dialect)
+                || AbstractJSqlParser.Dialect.MARIADB.name().equals(dialect)
+                || AbstractJSqlParser.Dialect.DORIS.name().equals(dialect)
+                || AbstractJSqlParser.Dialect.DATABRICKS.name().equals(dialect);
+    }
+
     /** Splits a longest-match identifier without losing token positions. */
     private void truncateIdentifierToken(Token token, int length) {
         input_stream.backup(token.image.length() - length);
@@ -7181,6 +7226,11 @@ TOKEN:
         if (delimiter != null) {
             consumeDollarQuotedToken(matchedToken, delimiter);
         }
+    }
+    // A word that starts with a digit is one name only where the server reads it so: the number
+    // ends the token elsewhere and the letters are lexed as the next one, see lexDigitLedWord()
+    if (matchedToken.kind == S_IDENTIFIER && isAsciiDigit(matchedToken.image.charAt(0))) {
+        lexDigitLedWord(matchedToken);
     }
     // MySQL `#` line comments (#2499): under the flag an unquoted identifier
     // ends at its first `#`, the rest of the line becomes a comment via the

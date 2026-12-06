@@ -1764,6 +1764,16 @@ One grammar covers every supported RDBMS, but a few pieces of syntax mean differ
 
 Features set explicitly *after* the preset win over it.
 
+Words that start with a digit
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+MySQL and MariaDB accept names that start with a digit, such as ``2024_01``, and
+JSqlParser reads them that way without a dialect and with ``Dialect.MYSQL``,
+``MARIADB``, ``DORIS`` and ``DATABRICKS``. Digits followed by an exponent are
+still a float there, as on the server: ``SELECT 1e1FROM t`` is ``SELECT 1e1 FROM t``.
+With every other dialect the number ends at the first letter, as SQL Server, H2
+and PostgreSQL 14 read it: ``SELECT 1FROM t`` is ``SELECT 1 FROM t``.
+
 MySQL comments
 ~~~~~~~~~~~~~~
 
