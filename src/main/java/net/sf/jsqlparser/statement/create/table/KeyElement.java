@@ -27,6 +27,7 @@ public class KeyElement implements Serializable {
     public final String columnName;
     public final List<String> params;
     private final Expression expression;
+    private Integer prefixLength;
     private boolean expressionParenthesized = true;
     private String collation;
     private String operatorClass;
@@ -119,6 +120,23 @@ public class KeyElement implements Serializable {
 
     public List<String> getParams() {
         return params;
+    }
+
+    /**
+     * The MySQL key-part prefix length, as in {@code KEY k (name(10))}, or null when the whole
+     * column is indexed. It is not repeated in {@link #getParams()}.
+     */
+    public Integer getPrefixLength() {
+        return prefixLength;
+    }
+
+    public void setPrefixLength(Integer prefixLength) {
+        this.prefixLength = prefixLength;
+    }
+
+    public KeyElement withPrefixLength(Integer prefixLength) {
+        setPrefixLength(prefixLength);
+        return this;
     }
 
     public Expression getExpression() {
@@ -229,6 +247,9 @@ public class KeyElement implements Serializable {
             }
         } else {
             builder.append(columnName);
+        }
+        if (prefixLength != null) {
+            builder.append('(').append(prefixLength).append(')');
         }
         appendParams(builder);
         appendCollation(builder);
