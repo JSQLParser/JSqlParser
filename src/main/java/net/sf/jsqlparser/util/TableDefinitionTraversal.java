@@ -167,6 +167,7 @@ public final class TableDefinitionTraversal {
             accept(table.getExecute().getExprList(), expressions);
         }
         accept(table.getTrailingLikeTable(), tables);
+        accept(table.getCloneTable(), tables);
         accept(table.getPartitionOf(), tables);
         visit(table.getPartitioning(), expressions);
         visit(table.getPartitionBound(), expressions);
