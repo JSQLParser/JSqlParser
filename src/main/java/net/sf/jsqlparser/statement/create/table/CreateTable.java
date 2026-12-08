@@ -514,14 +514,14 @@ public class CreateTable extends ASTNodeAccessImpl implements Statement {
         String createOps = PlainSelect.getStringList(createOptionsStrings, false, false);
 
         b.append("CREATE ");
+        if (orReplace) {
+            b.append("OR REPLACE ");
+        }
         if (unlogged) {
             b.append("UNLOGGED ");
         }
         if (!"".equals(createOps)) {
             b.append(createOps).append(" ");
-        }
-        if (orReplace) {
-            b.append("OR REPLACE ");
         }
         b.append("TABLE ");
         if (ifNotExists) {
