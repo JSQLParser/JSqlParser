@@ -4634,6 +4634,23 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return Dialect.MYSQL.name().equals(dialect) || Dialect.POSTGRESQL.name().equals(dialect);
     }
 
+    /** Whether NamePart() reads the next token as one of ReservedKeyword(), as MySQL does. */
+    private boolean isKeywordNamePartAhead() {
+        return isEveryKeywordNameDialect() && NameKeywords.isReservedWord(getToken(1));
+    }
+
+    /** Whether AS and one of ReservedKeyword() follow, a select item alias with PostgreSQL. */
+    private boolean isKeywordSelectItemAliasAhead() {
+        return isPostgreSqlDialect() && getToken(1).kind == K_AS
+                && NameKeywords.isReservedWord(getToken(2));
+    }
+
+    /** Whether a PostgreSQL type and function name keyword names the function, as in like('a'). */
+    private boolean isTypeFuncNameCallAhead() {
+        return NameKeywords.isTypeFuncName(getAsString(Feature.dialect), getToken(1))
+                && getToken(2).kind == OPENING_BRACKET;
+    }
+
     /**
      * Whether the selected dialect reads the next keyword as the name of a schema object wherever
      * ObjectName() stands, although this parser reserves it, as NameKeywords.isObjectName()
@@ -12867,10 +12884,12 @@ String RelObjectNameExt() :
 String ObjectName() :
 { String name; Token tk; }
 {
+    // Each alternative checks the dialect, so that one check decides between them: a choice by
+    // tokens alone would scan RelObjectName() ahead for every name
     (
-        LOOKAHEAD({ isDialectObjectName() }) tk=ReservedName() { name = tk.image; }
+        LOOKAHEAD({ !isDialectObjectName() }) name = RelObjectName()
         |
-        name = RelObjectName()
+        LOOKAHEAD({ isDialectObjectName() }) tk=ReservedName() { name = tk.image; }
     )
     { return name; }
 }
@@ -12885,10 +12904,11 @@ String RoleName() :
 { String name; Token tk; }
 {
     (
+        LOOKAHEAD({ !NameKeywords.isTypeFuncName(getAsString(Feature.dialect), getToken(1)) })
+        name = ObjectName()
+        |
         LOOKAHEAD({ NameKeywords.isTypeFuncName(getAsString(Feature.dialect), getToken(1)) })
         tk=TypeFuncNameKeyword() { name = tk.image; }
-        |
-        name = ObjectName()
     )
     { return name; }
 }
@@ -12915,9 +12935,9 @@ String NamePart() :
 { String name; Token tk; }
 {
     (
-        LOOKAHEAD(1, { isEveryKeywordNameDialect() }) tk=ReservedKeyword() { name = tk.image; }
+        LOOKAHEAD({ !isKeywordNamePartAhead() }) name = RelObjectNameExt()
         |
-        name = RelObjectNameExt()
+        LOOKAHEAD({ isKeywordNamePartAhead() }) tk=ReservedKeyword() { name = tk.image; }
     )
     { return name; }
 }
@@ -12931,9 +12951,9 @@ String AliasName() :
 { String name; Token tk; }
 {
     (
-        LOOKAHEAD({ isDialectObjectName() }) tk=ReservedName() { name = tk.image; }
+        LOOKAHEAD({ !isDialectObjectName() }) name = RelObjectName()
         |
-        name = RelObjectName()
+        LOOKAHEAD({ isDialectObjectName() }) tk=ReservedName() { name = tk.image; }
     )
     { return name; }
 }
@@ -12946,10 +12966,10 @@ Alias SelectItemAlias() :
 { Token tk; Alias alias; }
 {
     (
-        LOOKAHEAD(2, { isPostgreSqlDialect() }) <K_AS> tk=ReservedKeyword()
-        { alias = new Alias(tk.image, true); }
+        LOOKAHEAD({ !isKeywordSelectItemAliasAhead() }) alias = Alias()
         |
-        alias = Alias()
+        LOOKAHEAD({ isKeywordSelectItemAliasAhead() }) <K_AS> tk=ReservedKeyword()
+        { alias = new Alias(tk.image, true); }
     )
     { return alias; }
 }
@@ -20091,16 +20111,14 @@ Function InternalFunction(boolean escaped):
         {}
     )
     (
+        LOOKAHEAD({ !isTypeFuncNameCallAhead() }) funcName = RelObjectNames()
+        |
         // PostgreSQL's func_name takes its type and function name keywords, as in like('a')
-        LOOKAHEAD({ NameKeywords.isTypeFuncName(getAsString(Feature.dialect), getToken(1))
-                && getToken(2).kind == OPENING_BRACKET })
-        funcToken = TypeFuncNameKeyword()
+        LOOKAHEAD({ isTypeFuncNameCallAhead() }) funcToken = TypeFuncNameKeyword()
         {
             funcName = new ObjectNames(new ArrayList<String>(), new ArrayList<String>());
             funcName.getNames().add(funcToken.image);
         }
-        |
-        funcName = RelObjectNames()
     )
     { if (prefixToken!=null) funcName.getNames().add(0, prefixToken.image ); retval.setName(funcName.getNames()); }
 

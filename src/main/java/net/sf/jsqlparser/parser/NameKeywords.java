@@ -209,6 +209,25 @@ final class NameKeywords implements CCJSqlParserConstants {
     }
 
     /**
+     * Whether the token is a reserved keyword of one word, a token of {@code ReservedKeyword()}:
+     * the reserved keywords other than the symbols ",", "@", "@V", "=>" and ":=" and SIMILAR TO.
+     * {@code NameKeywordsTest} checks that {@code ReservedKeyword()} lists every reserved keyword.
+     */
+    static boolean isReservedWord(Token token) {
+        if (!isReservedKeyword(token.kind) || token.image.isEmpty()
+                || !Character.isLetter(token.image.charAt(0))) {
+            return false;
+        }
+        for (int i = 1; i < token.image.length(); i++) {
+            char c = token.image.charAt(i);
+            if (!Character.isLetterOrDigit(c) && c != '_') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
      * Whether the token is a name as it is: an identifier, a quoted identifier, a data type word or
      * a date literal word.
      */
@@ -415,10 +434,14 @@ final class NameKeywords implements CCJSqlParserConstants {
      * NonReservedWord and func_name as a type_function_name.
      */
     static boolean isTypeFuncName(String dialect, Token token) {
+        // the dialect first: the parser asks before every function name
+        if (!AbstractJSqlParser.Dialect.POSTGRESQL.name().equals(dialect)
+                || isNonReserved(token.kind)) {
+            return false;
+        }
         String word = keywordOf(token.kind);
-        return AbstractJSqlParser.Dialect.POSTGRESQL.name().equals(dialect)
-                && POSTGRESQL_TYPE_FUNC_NAME_KEYWORDS.contains(word)
-                && word.equalsIgnoreCase(token.image) && !isNonReserved(token.kind);
+        return POSTGRESQL_TYPE_FUNC_NAME_KEYWORDS.contains(word)
+                && word.equalsIgnoreCase(token.image);
     }
 
     /** The word of a keyword token, from its name: K_ALL is ALL. */
