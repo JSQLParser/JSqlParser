@@ -353,6 +353,14 @@ final class NameKeywords implements CCJSqlParserConstants {
         return false;
     }
 
+    /**
+     * Whether the keyword is a name with MySQL or with PostgreSQL ({@link #isDialectName}), so that
+     * the parser asks for the dialect only then.
+     */
+    static boolean isAnyDialectName(int kind) {
+        return isMySqlName(kind) || isPostgreSqlName(kind);
+    }
+
     private static boolean isMySqlName(int kind) {
         switch (kind) {
             case K_CONNECT_BY_ROOT:

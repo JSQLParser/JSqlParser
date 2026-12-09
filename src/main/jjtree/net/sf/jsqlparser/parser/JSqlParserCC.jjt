@@ -1436,7 +1436,9 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
      * NameKeywords.isName() decides from the token alternatives accepted there.
      */
     private boolean isNameToken(Token t) {
-        return NameKeywords.isName(getAsString(Feature.dialect), t.kind);
+        // the token first: only a keyword of another dialect needs the dialect
+        return NameKeywords.isBaseName(t.kind) || NameKeywords.isNonReserved(t.kind)
+                || NameKeywords.isReservedName(t.kind) || isDialectName(t.kind);
     }
 
     private Token nextWithItemToken(Token current) {
@@ -2743,12 +2745,18 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
      * building a string. The token after it is read only once the word is a name, as before.
      */
     private boolean isBareAliasAhead() {
+        Token token = getToken(1);
+        // the token first: most calls see one such as ",", "=" or FROM, which no dialect reads as
+        // a name, and then need no dialect
+        if (!NameKeywords.isNonReserved(token.kind) && !NameKeywords.isReservedName(token.kind)
+                && !NameKeywords.isAnyDialectName(token.kind)) {
+            return false;
+        }
         String dialect = getAsString(Feature.dialect);
         boolean mySql = Dialect.MYSQL.name().equals(dialect);
         if (!mySql && !Dialect.POSTGRESQL.name().equals(dialect)) {
             return false;
         }
-        Token token = getToken(1);
         if (token.kind == K_ISNULL || token.kind == K_NOTNULL || mySql && token.kind == K_MEMBER
                 || !(NameKeywords.isNonReserved(token.kind) || isDialectName(token.kind)
                         || isDialectObjectName())) {
@@ -4617,7 +4625,8 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
      * stays reserved.
      */
     private boolean isDialectName(int kind) {
-        return NameKeywords.isDialectName(getAsString(Feature.dialect), kind);
+        return NameKeywords.isAnyDialectName(kind)
+                && NameKeywords.isDialectName(getAsString(Feature.dialect), kind);
     }
 
     /**
@@ -4636,19 +4645,29 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
 
     /** Whether NamePart() reads the next token as one of ReservedKeyword(), as MySQL does. */
     private boolean isKeywordNamePartAhead() {
-        return isEveryKeywordNameDialect() && NameKeywords.isReservedWord(getToken(1));
+        return NameKeywords.isReservedWord(getToken(1)) && isEveryKeywordNameDialect();
     }
 
     /** Whether AS and one of ReservedKeyword() follow, a select item alias with PostgreSQL. */
     private boolean isKeywordSelectItemAliasAhead() {
-        return isPostgreSqlDialect() && getToken(1).kind == K_AS
-                && NameKeywords.isReservedWord(getToken(2));
+        return getToken(1).kind == K_AS && NameKeywords.isReservedWord(getToken(2))
+                && isPostgreSqlDialect();
     }
 
     /** Whether a PostgreSQL type and function name keyword names the function, as in like('a'). */
     private boolean isTypeFuncNameCallAhead() {
-        return NameKeywords.isTypeFuncName(getAsString(Feature.dialect), getToken(1))
-                && getToken(2).kind == OPENING_BRACKET;
+        return isTypeFuncNameAhead() && getToken(2).kind == OPENING_BRACKET;
+    }
+
+    /**
+     * Whether the next token is a type and function name keyword of PostgreSQL, which RoleName()
+     * and the name of a function take, NameKeywords.isTypeFuncName(). Most names are identifiers,
+     * which the token tells apart without the dialect.
+     */
+    private boolean isTypeFuncNameAhead() {
+        Token token = getToken(1);
+        return NameKeywords.isReservedKeyword(token.kind)
+                && NameKeywords.isTypeFuncName(getAsString(Feature.dialect), token);
     }
 
     /**
@@ -4657,9 +4676,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
      * decides. With PostgreSQL, ONLY before a relation stays its prefix; MySQL has no such prefix.
      */
     private boolean isDialectObjectName() {
-        int kind = getToken(1).kind;
-        return NameKeywords.isObjectName(getAsString(Feature.dialect), getToken(1))
-                && !(kind == K_ONLY && !isMySqlDialect() && isRelationOnlyAhead(getToken(0)));
+        Token token = getToken(1);
+        // the token first: only a reserved name can be one, and most names are identifiers
+        return NameKeywords.isReservedName(token.kind)
+                && NameKeywords.isObjectName(getAsString(Feature.dialect), token)
+                && !(token.kind == K_ONLY && !isMySqlDialect() && isRelationOnlyAhead(getToken(0)));
     }
 
     /** MySQL's EXPLAIN, PREPARE, EXECUTE, DROP PREPARE and DO: MySQL, MariaDB or no dialect. */
@@ -12904,11 +12925,9 @@ String RoleName() :
 { String name; Token tk; }
 {
     (
-        LOOKAHEAD({ !NameKeywords.isTypeFuncName(getAsString(Feature.dialect), getToken(1)) })
-        name = ObjectName()
+        LOOKAHEAD({ !isTypeFuncNameAhead() }) name = ObjectName()
         |
-        LOOKAHEAD({ NameKeywords.isTypeFuncName(getAsString(Feature.dialect), getToken(1)) })
-        tk=TypeFuncNameKeyword() { name = tk.image; }
+        LOOKAHEAD({ isTypeFuncNameAhead() }) tk=TypeFuncNameKeyword() { name = tk.image; }
     )
     { return name; }
 }
