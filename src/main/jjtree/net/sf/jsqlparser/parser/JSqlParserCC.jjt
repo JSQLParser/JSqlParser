@@ -2737,22 +2737,27 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
      *
      * The dialect reads the word as a name: MySQL one that it does not reserve, other than MEMBER,
      * which starts MEMBER OF after an expression, and PostgreSQL a column identifier (ColId).
+     *
+     * The token kind is checked before the word: isConditionSuffixAhead() asks after every operand,
+     * where the token is mostly one such as ",", "=" or FROM, which the kind rules out without
+     * building a string. The token after it is read only once the word is a name, as before.
      */
     private boolean isBareAliasAhead() {
-        Token token = getToken(1);
         String dialect = getAsString(Feature.dialect);
-        boolean name;
-        if (Dialect.MYSQL.name().equals(dialect)) {
-            name = token.kind != K_MEMBER && NameKeywords.isMySqlIdentifier(token.image);
-        } else if (Dialect.POSTGRESQL.name().equals(dialect)) {
-            name = NameKeywords.isPostgreSqlColId(token.image);
-        } else {
+        boolean mySql = Dialect.MYSQL.name().equals(dialect);
+        if (!mySql && !Dialect.POSTGRESQL.name().equals(dialect)) {
             return false;
         }
-        return name && token.kind != K_ISNULL && token.kind != K_NOTNULL
-                && (NameKeywords.isNonReserved(token.kind) || isDialectName(token.kind)
-                        || isDialectObjectName())
-                && isAliasEndAt(2);
+        Token token = getToken(1);
+        if (token.kind == K_ISNULL || token.kind == K_NOTNULL || mySql && token.kind == K_MEMBER
+                || !(NameKeywords.isNonReserved(token.kind) || isDialectName(token.kind)
+                        || isDialectObjectName())) {
+            return false;
+        }
+        boolean name = mySql
+                ? NameKeywords.isMySqlIdentifier(token.image)
+                : NameKeywords.isPostgreSqlColId(token.image);
+        return name && isAliasEndAt(2);
     }
 
     /**
