@@ -253,6 +253,22 @@ public class DeleteTest {
     }
 
     @Test
+    public void testDeleteOutputClauseAfterTarget() throws JSQLParserException {
+        // T-SQL: DELETE [ FROM ] target [ OUTPUT ... ] [ FROM table_source ] [ WHERE ... ]
+        assertSqlCanBeParsedAndDeparsed(
+                "DELETE Sales.ShoppingCartItem OUTPUT DELETED.* WHERE ShoppingCartID = 20621");
+
+        Delete delete = (Delete) assertSqlCanBeParsedAndDeparsed(
+                "DELETE FROM dbo.Queue OUTPUT DELETED.id, DELETED.payload INTO @taken WHERE id = 1");
+        assertEquals("dbo.Queue", delete.getTable().toString());
+        assertTrue(delete.getTables().isEmpty());
+        assertEquals(2, delete.getOutputClause().getSelectItemList().size());
+        assertEquals("@taken", delete.getOutputClause().getTableVariable().toString());
+
+        assertSqlCanBeParsedAndDeparsed("DELETE FROM t OUTPUT DELETED.*");
+    }
+
+    @Test
     void testInsertWithinCte() throws JSQLParserException {
         String sqlStr = "WITH inserted AS ( " +
                 "   INSERT INTO x (foo) " +

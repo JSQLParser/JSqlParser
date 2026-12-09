@@ -300,14 +300,16 @@ public class Delete extends ASTNodeAccessImpl implements Statement {
             b.append(" IGNORE");
         }
 
-        if (tables != null && tables.size() > 0) {
+        // T-SQL's OUTPUT follows the target: the table list in front of FROM, if there is one
+        boolean hasTableList = tables != null && !tables.isEmpty();
+        if (hasTableList) {
             b.append(" ");
             b.append(tables.stream()
                     .map(Table::toString)
                     .collect(joining(", ")));
         }
 
-        if (outputClause != null) {
+        if (outputClause != null && hasTableList) {
             outputClause.appendTo(b);
         }
 
@@ -321,6 +323,10 @@ public class Delete extends ASTNodeAccessImpl implements Statement {
         }
 
         appendJoinsTo(b, joins);
+
+        if (outputClause != null && !hasTableList) {
+            outputClause.appendTo(b);
+        }
 
         if (usingFromItemList != null && !usingFromItemList.isEmpty()) {
             b.append(" USING ");
