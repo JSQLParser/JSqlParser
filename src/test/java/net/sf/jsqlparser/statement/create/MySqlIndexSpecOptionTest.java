@@ -52,7 +52,7 @@ class MySqlIndexSpecOptionTest {
     @ValueSource(booleans = {true, false})
     void createIndexKeepsIndexOptionsOnItsIndexAndAlgorithmLockOnTheStatement(boolean mysql)
             throws Exception {
-        String sql = "CREATE UNIQUE INDEX uk ON t1 (a DESC, b (10)) USING BTREE COMMENT 'x' "
+        String sql = "CREATE UNIQUE INDEX uk ON t1 (a DESC, b(10)) USING BTREE COMMENT 'x' "
                 + "ALGORITHM = INPLACE LOCK = NONE";
         CreateIndex create = (CreateIndex) roundTrip(sql, mysql);
         Index index = create.getIndex();
@@ -94,7 +94,7 @@ class MySqlIndexSpecOptionTest {
 
         CreateTable table = (CreateTable) roundTrip("CREATE TABLE t20 (a INT, b VARCHAR (100), "
                 + "KEY idx_a USING BTREE (a) KEY_BLOCK_SIZE = 4 COMMENT 'idx', "
-                + "UNIQUE INDEX uk_b (b (20)) USING HASH)", true);
+                + "UNIQUE INDEX uk_b (b(20)) USING HASH)", true);
         Index key = table.getIndexes().get(0);
         assertEquals("BTREE", key.getUsing());
         assertOptions(key, "KEY_BLOCK_SIZE 4 =", "COMMENT 'idx'");

@@ -41,4 +41,11 @@ public class UpsertValidatorTest extends ValidationTestAsserts {
         }
     }
 
+    @Test
+    public void testValidateSetAssignmentsOfUpsert() {
+        String sql = "UPSERT INTO t SET a = f(1), b = 2";
+        validateNotAllowed(sql, 1, 1,
+                new FeaturesAllowed(Feature.values()).remove(Feature.function), Feature.function);
+    }
+
 }

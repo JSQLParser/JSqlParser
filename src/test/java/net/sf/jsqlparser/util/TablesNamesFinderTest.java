@@ -1227,6 +1227,38 @@ public class TablesNamesFinderTest {
         assertThat(TablesNamesFinder.findTables(sqlStr)).containsExactly("secrets");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // T-SQL and MySQL list the tables to delete from in front of FROM
+            "DELETE secrets FROM t",
+            "DELETE secrets FROM t WHERE t.id = 1",
+            "DELETE secrets OUTPUT deleted.* FROM t",
+            "DELETE secrets, t FROM secrets JOIN t ON secrets.id = t.id",
+            // an entry naming the alias of a FROM item is that item, not a table
+            "DELETE s FROM secrets s JOIN t ON s.id = t.id",
+            "DELETE s FROM t JOIN secrets AS s ON s.id = t.id",
+            "DELETE S, t FROM t JOIN secrets s ON s.id = t.id"})
+    void testDeleteTargetListIsFound(String sqlStr) throws JSQLParserException {
+        assertThat(TablesNamesFinder.findTables(sqlStr)).containsExactlyInAnyOrder("secrets", "t");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "UPSERT INTO t SET a = (SELECT max(pw) FROM secrets)",
+            "UPSERT INTO t SET a = 1, (b, c) = (SELECT x, y FROM secrets), d = 4"})
+    void testSubqueryInUpsertSetIsFound(String sqlStr) throws JSQLParserException {
+        assertThat(TablesNamesFinder.findTables(sqlStr)).containsExactlyInAnyOrder("t", "secrets");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "CREATE TABLE copy CLONE secrets",
+            "CREATE SNAPSHOT TABLE copy CLONE secrets FOR SYSTEM_TIME AS OF TIMESTAMP '2020-01-01'"})
+    void testCloneSourceIsFound(String sqlStr) throws JSQLParserException {
+        assertThat(TablesNamesFinder.findTables(sqlStr)).containsExactlyInAnyOrder("copy",
+                "secrets");
+    }
+
     @Test
     void testManyDerivedNamesDoNotScaleQuadratically() {
         // Every plain table reference used to be matched against the CTE aliases with

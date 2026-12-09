@@ -35,7 +35,7 @@ class DeparseWhitespaceTest {
             "RENAME TABLE a TO b, c TO d",
             "RENAME TABLE IF EXISTS a TO b",
             "RENAME a TO b",
-            "ALTER TABLE t ADD INDEX i (body (10))",
+            "ALTER TABLE t ADD INDEX i (body(10))",
             "ALTER TABLE t ADD KEY k (a, b)",
             "CREATE TABLE t (a INT, INDEX i (a))",
             "ALTER TABLE t ALTER COLUMN c SET INVISIBLE",

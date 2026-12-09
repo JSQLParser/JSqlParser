@@ -5429,10 +5429,14 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     /**
      * Without a dialect, a column name followed by one integer in parentheses stays a MySQL key-part
      * prefix length, as in KEY k (s(10)). PostgreSQL reads the same text as a function call.
+     *
+     * @param offset the token that opens the parenthesis: 2 before the column name is read and
+     *        1 after it
      */
-    private boolean isMySqlKeyPartPrefixAhead() {
-        return !isPostgreSqlDialect() && getToken(2).kind == OPENING_BRACKET
-                && getToken(3).kind == S_LONG && getToken(4).kind == CLOSING_BRACKET;
+    private boolean isMySqlKeyPartPrefixAhead(int offset) {
+        return !isPostgreSqlDialect() && getToken(offset).kind == OPENING_BRACKET
+                && getToken(offset + 1).kind == S_LONG
+                && getToken(offset + 2).kind == CLOSING_BRACKET;
     }
 
     /**
@@ -21037,6 +21041,8 @@ KeyElement IndexColumnWithParams(): {
     KeyElement column = null;
     boolean postgres = Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect));
     boolean expressionParenthesized = true;
+    Token prefix = null;
+    Integer prefixLength = null;
 }
 {
     (
@@ -21048,7 +21054,7 @@ KeyElement IndexColumnWithParams(): {
                 && getToken(1).kind == K_EXTRACT && getToken(2).kind == OPENING_BRACKET }) expression=ExtractExpression()
         { expressionParenthesized = false; }
         |
-        LOOKAHEAD({ isPostgreSqlIndexFunctionDialect() && isFunctionAhead() && !isMySqlKeyPartPrefixAhead() })
+        LOOKAHEAD({ isPostgreSqlIndexFunctionDialect() && isFunctionAhead() && !isMySqlKeyPartPrefixAhead(2) })
         expression=Function()
         { expressionParenthesized = false; }
         |
@@ -21057,6 +21063,15 @@ KeyElement IndexColumnWithParams(): {
         "(" expression=Expression() ")"
     )
     // MySQL prefix lengths precede all PostgreSQL key attributes.
+    [ LOOKAHEAD({ isMySqlKeyPartPrefixAhead(1) }) "(" prefix=<S_LONG> ")"
+        {
+            if (columnName != null && prefix.image.length() <= 9) {
+                prefixLength = Integer.valueOf(prefix.image);
+            } else {
+                columnParams.add("(" + prefix.image + ")");
+            }
+        }
+    ]
     [ LOOKAHEAD("(", { !Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect)) }) parameter=CreateParameter() { columnParams.addAll(parameter); } ]
     [ LOOKAHEAD(2) <K_COLLATE> collation=IndexKeyAttributeName()
         { if (!postgres) { columnParams.add("COLLATE"); columnParams.add(collation); } } ]
@@ -21090,6 +21105,7 @@ KeyElement IndexColumnWithParams(): {
                 : new KeyElement(columnName,
                         columnParams.isEmpty() ? null : columnParams);
         column.setCollation(collation);
+        column.setPrefixLength(prefixLength);
         column.setExpressionParenthesized(expressionParenthesized);
         if (operatorClass != null) {
             column.setOperatorClass(operatorClass);
