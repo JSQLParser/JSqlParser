@@ -14,6 +14,8 @@ import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.statement.create.table.ColDataType;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.test.TestUtils;
 import net.sf.jsqlparser.util.deparser.StatementDeParser;
@@ -203,5 +205,26 @@ public class CastExpressionTest {
         CastExpression cast = Assertions.assertInstanceOf(CastExpression.class,
                 select.getSelectItem(0).getExpression());
         Assertions.assertEquals("UNSIGNED ARRAY", cast.getColDataType().getDataType());
+    }
+
+    @Test
+    void recognizesATypeWithArgumentsByItsName() throws JSQLParserException {
+        String[][] cases = {{"VARCHAR(10)", "VARCHAR"}, {"DECIMAL(10, 2)", "DECIMAL"},
+                {"TIMESTAMP(3) WITH TIME ZONE", "TIMESTAMP_WITH_TIME_ZONE"}};
+        for (String[] c : cases) {
+            CastExpression cast = (CastExpression) CCJSqlParserUtil
+                    .parseExpression("CAST(a AS " + c[0] + ")");
+            Assertions.assertTrue(cast.isOf(CastExpression.DataType.valueOf(c[1])), c[0]);
+        }
+    }
+
+    @Test
+    void buildsCastsFromATypeObject() {
+        ColDataType varchar = new ColDataType("VARCHAR").withTypeArguments("10");
+        Assertions.assertEquals("CAST(a AS VARCHAR (10))",
+                new CastExpression("CAST", new Column("a"), varchar).toString());
+        Assertions.assertEquals("a::VARCHAR (10)",
+                new CastExpression(new Column("a"), varchar).toString());
+        Assertions.assertEquals("VARCHAR (10) 'x'", new CastExpression(varchar, "x").toString());
     }
 }

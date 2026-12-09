@@ -15,15 +15,51 @@ import net.sf.jsqlparser.statement.select.PlainSelect;
 
 import java.math.BigInteger;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static java.util.stream.Collectors.joining;
 
+/**
+ * A data type as written: its name, the arguments in parentheses after the name, and the clauses
+ * around them (MySQL modifiers, array dimensions, a character set, an INTERVAL qualifier and a SQL
+ * Server XML schema collection).
+ *
+ * <p>
+ * {@link #getTypeName()} and {@link #getTypeArguments()} hold the name and the arguments apart for
+ * every type: for VARCHAR(255) the name is VARCHAR and the arguments are [255]; for TIMESTAMP(3)
+ * WITH TIME ZONE the name is TIMESTAMP WITH TIME ZONE and the arguments are [3].
+ *
+ * <p>
+ * {@link #getDataType()} and {@link #getArgumentsStringList()} return what they returned before
+ * those accessors were added. For a built-in type whose arguments are a length, or a precision and
+ * a scale, as in VARCHAR(255) or DECIMAL(10, 2), and for TIMESTAMP(3) WITH TIME ZONE, the parser
+ * kept the arguments in the name, VARCHAR (255), and the argument list was null; for the other
+ * types, as in MEDIUMINT(8) or ENUM('a', 'b'), they were the name and the arguments.
+ */
 public class ColDataType extends ASTNodeAccessImpl {
+
+    /**
+     * A name with the arguments the parser kept in it: a length, MAX or *, with a BYTE or CHAR unit
+     * or not, and a scale or not, after one space, as VARCHAR (10) or DECIMAL (10, 2).
+     */
+    private static final Pattern FOLDED_DATA_TYPE = Pattern.compile(
+            "(?i)(\\S.*?) \\(((?:\\d+|MAX|\\*)(?: (?:BYTE|CHAR))?(?:, -?\\d+)?)\\)");
+
+    /** A zoned date-time type with its precision in the name, as TIMESTAMP(3) WITH TIME ZONE. */
+    private static final Pattern ZONED_DATA_TYPE = Pattern.compile(
+            "(?i)((?:DATE|DATETIME|TIME|TIMESTAMP|TIMESTAMPTZ)\\s*)\\(\\s*(\\d+)\\s*\\)"
+                    + "(\\s*WITH(?:OUT)?(?:\\s+LOCAL)?\\s+TIME\\s+ZONE)");
+
+    /** A zoned date-time type, whose precision is written after its first word. */
+    private static final Pattern ZONED_TYPE_NAME = Pattern.compile(
+            "(?i)(DATE|DATETIME|TIME|TIMESTAMP|TIMESTAMPTZ)(\\s+WITH(?:OUT)?(?:\\s+LOCAL)?\\s+TIME\\s+ZONE)");
 
     public enum Signedness {
         SIGNED, UNSIGNED
@@ -37,13 +73,23 @@ public class ColDataType extends ASTNodeAccessImpl {
         CHAR, VARCHAR
     }
 
-    /** Spelling of a character set clause; MySQL shorthands also select a character set. */
+    /**
+     * Spelling of a character set clause. The MySQL shorthands ASCII, UNICODE and BYTE also select
+     * a character set: latin1, ucs2 and binary.
+     */
     public enum CharacterSetSyntax {
-        CHARACTER_SET, CHARSET, ASCII, UNICODE
+        CHARACTER_SET, CHARSET, ASCII, UNICODE, BYTE
     }
 
+    /** The name, without the arguments. */
     private String dataType;
+    /** The arguments, or null when there are none. */
     private List<String> argumentsStringList;
+    /**
+     * The name with the arguments, as {@link #getDataType()} returns it for the types whose
+     * arguments the parser kept in the name, or null when it returns the name.
+     */
+    private String legacyDataType;
     private String characterSet;
     private CharacterSetSyntax characterSetSyntax = CharacterSetSyntax.CHARACTER_SET;
     private IntervalQualifier intervalQualifier;
@@ -72,6 +118,18 @@ public class ColDataType extends ASTNodeAccessImpl {
         // empty constructor
     }
 
+    public ColDataType(String dataType) {
+        setDataType(dataType);
+    }
+
+    /**
+     * Creates a type whose name includes its precision and scale, VARCHAR (10) or DECIMAL (10, 2),
+     * with {@link Integer#MAX_VALUE} as MAX and a negative value for an omitted parameter.
+     *
+     * @deprecated Use {@code new ColDataType(name).withTypeArguments(...)}, which keeps the
+     *             arguments apart from the name.
+     */
+    @Deprecated
     public ColDataType(String dataType, int precision, int scale) {
         this(dataType);
         setNumericTypeParameters(precision < 0 ? null
@@ -83,7 +141,11 @@ public class ColDataType extends ASTNodeAccessImpl {
      * Creates a parameterized type, using {@code null} for an omitted parameter. Unlike the legacy
      * primitive constructor, this accepts negative scales, including {@code -1}. The legacy
      * {@link Integer#MAX_VALUE} precision sentinel continues to represent MAX.
+     *
+     * @deprecated Use {@code new ColDataType(name).withTypeArguments(...)}, which keeps the
+     *             arguments apart from the name.
      */
+    @Deprecated
     public static ColDataType fromNumericParameters(String dataType, Integer precision,
             Integer scale) {
         return fromTypeParameters(dataType, precision == null ? null
@@ -93,7 +155,11 @@ public class ColDataType extends ASTNodeAccessImpl {
     /**
      * Creates a type from its numeric parameter spelling. Unlike the legacy primitive constructor,
      * a numeric 2147483647 is distinct from MAX and larger lengths are retained without narrowing.
+     *
+     * @deprecated Use {@code new ColDataType(name).withTypeArguments(...)}, which keeps the
+     *             arguments apart from the name.
      */
+    @Deprecated
     public static ColDataType fromTypeParameters(String dataType, String precision, Integer scale) {
         ColDataType type = new ColDataType(dataType);
         type.setNumericTypeParameters(precision, scale);
@@ -102,51 +168,181 @@ public class ColDataType extends ASTNodeAccessImpl {
 
     private void setNumericTypeParameters(String parameter, Integer scale) {
         if (parameter != null) {
-            maxPrecision = "MAX".equalsIgnoreCase(parameter);
-            // Oracle's NUMBER(*, s) has no precision of its own.
-            precision = maxPrecision || "*".equals(parameter) ? null : new BigInteger(parameter);
-            this.scale = scale;
-            dataType += " (" + (maxPrecision ? "MAX" : precision != null ? precision : parameter)
-                    + (scale != null ? ", " + scale : "") + ")";
+            String argument = "MAX".equalsIgnoreCase(parameter) ? "MAX"
+                    : "*".equals(parameter) ? parameter : new BigInteger(parameter).toString();
+            argumentsStringList = scale != null
+                    ? new ArrayList<>(Arrays.asList(argument, scale.toString()))
+                    : new ArrayList<>(Collections.singletonList(argument));
+            withLegacyDataType(
+                    dataType + " (" + argument + (scale != null ? ", " + scale : "") + ")");
         }
     }
 
-    public ColDataType(String dataType) {
-        this.dataType = dataType;
+    /**
+     * The name of the type without its arguments, e.g. VARCHAR for VARCHAR(255), DOUBLE PRECISION
+     * or TIMESTAMP WITH TIME ZONE. A qualified or quoted name is kept as written.
+     */
+    public String getTypeName() {
+        return dataType;
     }
 
-    public List<String> getArgumentsStringList() {
+    /**
+     * Sets the name of the type, keeping its arguments apart: {@link #getDataType()} returns the
+     * name from now on.
+     */
+    public void setTypeName(String typeName) {
+        legacyDataType = null;
+        dataType = typeName;
+    }
+
+    public ColDataType withTypeName(String typeName) {
+        setTypeName(typeName);
+        return this;
+    }
+
+    /**
+     * The arguments in parentheses after the name, each as written, e.g. [255] for VARCHAR(255),
+     * [10, 2] for DECIMAL(10, 2), [MAX] for VARCHAR(MAX), [10 CHAR] for VARCHAR2(10 CHAR) or ['a',
+     * 'b'] for ENUM('a', 'b'). Returns null when the type has no arguments.
+     */
+    public List<String> getTypeArguments() {
         return argumentsStringList;
     }
 
+    /**
+     * Sets the arguments of the type, keeping them apart from its name:
+     * {@link #getArgumentsStringList()} returns them from now on.
+     */
+    public void setTypeArguments(List<String> typeArguments) {
+        legacyDataType = null;
+        argumentsStringList = typeArguments;
+    }
+
+    public ColDataType withTypeArguments(List<String> typeArguments) {
+        setTypeArguments(typeArguments);
+        return this;
+    }
+
+    public ColDataType withTypeArguments(String... typeArguments) {
+        return withTypeArguments(new ArrayList<>(Arrays.asList(typeArguments)));
+    }
+
+    /**
+     * The arguments of the type, or null when the parser kept them in the name, as for VARCHAR(10):
+     * see the class description. {@link #getTypeArguments()} returns them for every type.
+     */
+    public List<String> getArgumentsStringList() {
+        return legacyDataType != null ? null : argumentsStringList;
+    }
+
+    /**
+     * Sets the arguments printed after {@link #getDataType()}. For a type whose arguments the
+     * parser kept in the name, that name stays with its arguments, as before.
+     */
     public void setArgumentsStringList(List<String> list) {
+        if (legacyDataType != null) {
+            dataType = legacyDataType;
+            legacyDataType = null;
+        }
         argumentsStringList = list;
     }
 
+    /**
+     * The name of the type, with its arguments for the types whose arguments the parser kept in the
+     * name, as VARCHAR (10) for VARCHAR(10): see the class description. {@link #getTypeName()}
+     * returns the name alone for every type.
+     */
     public String getDataType() {
-        return dataType;
+        return legacyDataType != null ? legacyDataType : dataType;
+    }
+
+    /**
+     * Records how the parser presented a type before {@link #getTypeName()} and
+     * {@link #getTypeArguments()} were added, so that the accessors of that time return what they
+     * returned: {@code legacyDataType} is the name with the arguments that {@link #getDataType()}
+     * returns, as in VARCHAR (10), or null when it returns the name, and {@link #getPrecision()}
+     * and {@link #getScale()} read the numeric arguments the way the parser did. The parser calls
+     * this once it has read a type; the name and the arguments stay as they are.
+     */
+    public ColDataType withLegacyDataType(String legacyDataType) {
+        this.legacyDataType = legacyDataType;
+        if (legacyDataType != null) {
+            spellArgumentsAsInTheName(legacyDataType);
+        }
+        readNumericArguments(legacyDataType != null);
+        return this;
+    }
+
+    /**
+     * Spells the arguments as the name with the arguments does, MAX in capitals and numbers without
+     * zeros before them, so that the same name given to {@link #setDataType(String)} gives the same
+     * type.
+     */
+    private void spellArgumentsAsInTheName(String spelling) {
+        Matcher folded = FOLDED_DATA_TYPE.matcher(spelling);
+        if (folded.matches() && folded.group(1).equals(dataType)) {
+            argumentsStringList = splitArguments(folded.group(2));
+        }
+    }
+
+    private static List<String> splitArguments(String arguments) {
+        return new ArrayList<>(Arrays.asList(arguments.split(",\\s*")));
+    }
+
+    /**
+     * Reads the precision and the scale from the arguments the way the parser did: for arguments
+     * kept in the name, VARCHAR (10), DECIMAL (10, 2), VARCHAR (MAX), NUMBER (*, 2), CHAR (10 BYTE)
+     * or TIMESTAMP(3) WITH TIME ZONE, and otherwise from one or two integers.
+     */
+    private void readNumericArguments(boolean argumentsInName) {
+        precision = null;
+        maxPrecision = false;
+        scale = null;
+        if (argumentsStringList == null || argumentsStringList.isEmpty()) {
+            return;
+        }
+        String first = argumentsStringList.get(0).trim();
+        String second = argumentsStringList.size() == 2 ? argumentsStringList.get(1).trim() : null;
+        if (argumentsInName) {
+            String number = first.split("\\s+")[0];
+            maxPrecision = "MAX".equalsIgnoreCase(number);
+            precision = number.matches("\\d+") ? new BigInteger(number) : null;
+            scale = isInteger(second) ? Integer.valueOf(second) : null;
+        } else if (first.matches("\\d+")
+                && (argumentsStringList.size() == 1 || isInteger(second))) {
+            precision = new BigInteger(first);
+            scale = second != null ? Integer.valueOf(second) : null;
+        }
+    }
+
+    private static boolean isInteger(String argument) {
+        return argument != null && argument.matches("-?\\d+");
     }
 
     /**
      * Returns the type name without parenthesized parameters, retaining qualification, quoting and
      * multiword names such as TIMESTAMP WITH TIME ZONE. The legacy {@link #getDataType()} spelling
      * is unchanged. Quoted parentheses are part of an identifier and are retained.
+     *
+     * @deprecated Use {@link #getTypeName()}, which the parser fills without the arguments.
      */
+    @Deprecated
     public String getBaseTypeName() {
-        if (dataType == null) {
+        String spelling = getDataType();
+        if (spelling == null) {
             return null;
         }
         StringBuilder name = new StringBuilder();
         int depth = 0;
         char quote = 0;
-        for (int i = 0; i < dataType.length(); i++) {
-            char c = dataType.charAt(i);
+        for (int i = 0; i < spelling.length(); i++) {
+            char c = spelling.charAt(i);
             if (quote != 0) {
                 if (depth == 0) {
                     name.append(c);
                 }
                 if (c == quote) {
-                    if (i + 1 < dataType.length() && dataType.charAt(i + 1) == quote) {
+                    if (i + 1 < spelling.length() && spelling.charAt(i + 1) == quote) {
                         if (depth == 0) {
                             name.append(quote);
                         }
@@ -175,23 +371,59 @@ public class ColDataType extends ASTNodeAccessImpl {
         return name.toString().trim();
     }
 
+    /**
+     * Sets the name printed before the arguments. For a type whose arguments the parser kept in the
+     * name, the new name replaces them as well, as before.
+     */
     public void setDataType(String string) {
+        if (legacyDataType != null) {
+            argumentsStringList = null;
+            legacyDataType = null;
+        }
         dataType = string;
+        splitLegacyDataType();
+    }
+
+    /**
+     * A name that ends with the arguments the parser kept in the name, VARCHAR (10) or TIMESTAMP(3)
+     * WITH TIME ZONE, gives the same type as the parser does for it: the name and the arguments
+     * apart, and the name with the arguments for {@link #getDataType()}.
+     */
+    private void splitLegacyDataType() {
+        if (dataType == null || argumentsStringList != null) {
+            return;
+        }
+        Matcher folded = FOLDED_DATA_TYPE.matcher(dataType);
+        Matcher zoned = ZONED_DATA_TYPE.matcher(dataType);
+        if (folded.matches()) {
+            String spelling = dataType;
+            dataType = folded.group(1);
+            argumentsStringList = splitArguments(folded.group(2));
+            legacyDataType = spelling;
+        } else if (zoned.matches()) {
+            String spelling = dataType;
+            dataType = (zoned.group(1).trim() + " " + zoned.group(3).trim())
+                    .replaceAll("\\s+", " ");
+            argumentsStringList = new ArrayList<>(Collections.singletonList(zoned.group(2)));
+            legacyDataType = spelling;
+        }
     }
 
     public void setDataType(List<String> list) {
-        dataType = list.stream().collect(joining("."));
+        setDataType(list.stream().collect(joining(".")));
     }
 
-    /** Returns the character set name, resolving ASCII to latin1 and UNICODE to ucs2. */
+    /**
+     * Returns the character set name, resolving ASCII to latin1, UNICODE to ucs2 and BYTE to
+     * binary.
+     */
     public String getCharacterSet() {
         return characterSet;
     }
 
     public void setCharacterSet(String characterSet) {
         this.characterSet = characterSet;
-        if (characterSetSyntax == CharacterSetSyntax.ASCII
-                || characterSetSyntax == CharacterSetSyntax.UNICODE) {
+        if (isShorthand(characterSetSyntax)) {
             characterSetSyntax = CharacterSetSyntax.CHARACTER_SET;
         }
     }
@@ -201,7 +433,7 @@ public class ColDataType extends ASTNodeAccessImpl {
     }
 
     /**
-     * Selects the clause spelling. ASCII selects latin1 and UNICODE selects ucs2; the explicit
+     * Selects the clause spelling. ASCII selects latin1, UNICODE ucs2 and BYTE binary; the explicit
      * spellings retain the current character set. Calling {@link #setCharacterSet(String)} after a
      * shorthand switches to CHARACTER SET.
      */
@@ -211,7 +443,14 @@ public class ColDataType extends ASTNodeAccessImpl {
             characterSet = "latin1";
         } else if (characterSetSyntax == CharacterSetSyntax.UNICODE) {
             characterSet = "ucs2";
+        } else if (characterSetSyntax == CharacterSetSyntax.BYTE) {
+            characterSet = "binary";
         }
+    }
+
+    private static boolean isShorthand(CharacterSetSyntax syntax) {
+        return syntax == CharacterSetSyntax.ASCII || syntax == CharacterSetSyntax.UNICODE
+                || syntax == CharacterSetSyntax.BYTE;
     }
 
     public ColDataType withCharacterSetSyntax(CharacterSetSyntax characterSetSyntax) {
@@ -219,11 +458,18 @@ public class ColDataType extends ASTNodeAccessImpl {
         return this;
     }
 
-    /** Whether the character set clause uses MySQL's CHARSET abbreviation. */
+    /**
+     * Whether the character set clause uses MySQL's CHARSET abbreviation.
+     *
+     * @deprecated Use {@link #getCharacterSetSyntax()}.
+     */
+    @Deprecated
     public boolean isUseCharsetKeyword() {
         return characterSetSyntax == CharacterSetSyntax.CHARSET;
     }
 
+    /** @deprecated Use {@link #setCharacterSetSyntax(CharacterSetSyntax)}. */
+    @Deprecated
     public void setUseCharsetKeyword(boolean useCharsetKeyword) {
         setCharacterSetSyntax(useCharsetKeyword
                 ? CharacterSetSyntax.CHARSET
@@ -246,18 +492,35 @@ public class ColDataType extends ASTNodeAccessImpl {
         this.arrayData = arrayData;
     }
 
+    /**
+     * The signedness the MySQL modifiers give: the last of SIGNED and UNSIGNED, or null when there
+     * is neither.
+     */
     public Signedness getSignedness() {
         return signedness;
     }
 
+    /**
+     * Sets the signedness, printed when the type has no modifier list.
+     *
+     * @deprecated Use {@link #setTypeModifiers(List)} or {@link #addTypeModifier(TypeModifier)}.
+     */
+    @Deprecated
     public void setSignedness(Signedness signedness) {
         this.signedness = signedness;
     }
 
+    /** Whether the MySQL modifiers include ZEROFILL. */
     public boolean isZerofill() {
         return zerofill;
     }
 
+    /**
+     * Sets ZEROFILL, printed when the type has no modifier list.
+     *
+     * @deprecated Use {@link #setTypeModifiers(List)} or {@link #addTypeModifier(TypeModifier)}.
+     */
+    @Deprecated
     public void setZerofill(boolean zerofill) {
         this.zerofill = zerofill;
     }
@@ -310,6 +573,8 @@ public class ColDataType extends ASTNodeAccessImpl {
         this.nationalCharacterType = nationalCharacterType;
     }
 
+    /** @deprecated Use {@link #getNationalCharacterType()}, which is null for other types. */
+    @Deprecated
     public boolean isNational() {
         return nationalCharacterType != null;
     }
@@ -332,9 +597,8 @@ public class ColDataType extends ASTNodeAccessImpl {
      * {@code DECIMAL(10, 2)}. {@code MAX} is reported as {@link Integer#MAX_VALUE}. Returns
      * {@code null} when the type carries no numeric parameters, e.g. {@code INT} or
      * {@code ENUM('a', 'b')}, when the precision is Oracle's {@code *} as in {@code NUMBER(*, 0)},
-     * or when a numeric length exceeds the integer range. Use {@link #getNumericPrecision()} for
-     * the full range and {@link #isMaxPrecision()} to distinguish MAX from the numeric value
-     * 2147483647.
+     * or when a numeric length exceeds the integer range. {@link #getTypeArguments()} has every
+     * argument as written.
      */
     public Integer getPrecision() {
         return maxPrecision ? Integer.valueOf(Integer.MAX_VALUE)
@@ -343,22 +607,43 @@ public class ColDataType extends ASTNodeAccessImpl {
                         : null;
     }
 
+    /**
+     * Updates numeric metadata without changing the rendered type spelling.
+     *
+     * @deprecated Use {@link #setTypeArguments(List)}, which also changes what is printed.
+     */
+    @Deprecated
     public void setPrecision(Integer precision) {
         setNumericPrecision(precision == null ? null : BigInteger.valueOf(precision));
     }
 
-    /** Returns the exact numeric parameter, or null for an omitted parameter or MAX. */
+    /**
+     * Returns the exact numeric parameter, or null for an omitted parameter or MAX.
+     *
+     * @deprecated Use {@link #getTypeArguments()}, which has every argument as written.
+     */
+    @Deprecated
     public BigInteger getNumericPrecision() {
         return precision;
     }
 
-    /** Updates numeric metadata without changing the legacy rendered type spelling. */
+    /**
+     * Updates numeric metadata without changing the legacy rendered type spelling.
+     *
+     * @deprecated Use {@link #setTypeArguments(List)}, which also changes what is printed.
+     */
+    @Deprecated
     public void setNumericPrecision(BigInteger precision) {
         this.precision = precision;
         maxPrecision = false;
     }
 
-    /** Distinguishes the MAX keyword from an equal numeric value in the legacy accessor. */
+    /**
+     * Distinguishes the MAX keyword from an equal numeric value in the legacy accessor.
+     *
+     * @deprecated Use {@link #getTypeArguments()}, which has MAX as written.
+     */
+    @Deprecated
     public boolean isMaxPrecision() {
         return maxPrecision;
     }
@@ -371,6 +656,12 @@ public class ColDataType extends ASTNodeAccessImpl {
         return scale;
     }
 
+    /**
+     * Updates numeric metadata without changing the rendered type spelling.
+     *
+     * @deprecated Use {@link #setTypeArguments(List)}, which also changes what is printed.
+     */
+    @Deprecated
     public void setScale(Integer scale) {
         this.scale = scale;
     }
@@ -391,18 +682,39 @@ public class ColDataType extends ASTNodeAccessImpl {
             }
             arraySpec.append("]");
         }
-        return dataType
-                + (intervalQualifier != null ? " " + intervalQualifier.toString() : "")
-                + (xmlTypeModifier != null ? " " + xmlTypeModifier : "")
-                + (argumentsStringList != null
-                        ? " " + PlainSelect.getStringList(argumentsStringList, true, true)
-                        : "")
+        return typeWithArguments()
                 + (typeModifiers != null && !typeModifiers.isEmpty()
                         ? " " + PlainSelect.getStringList(typeModifiers, false, false)
                         : (signedness != null ? " " + signedness : "")
                                 + (zerofill ? " ZEROFILL" : ""))
                 + arraySpec.toString()
                 + characterSetClause();
+    }
+
+    /** The name with the arguments, the INTERVAL qualifier and the XML schema collection. */
+    private String typeWithArguments() {
+        String qualifiers = (intervalQualifier != null ? " " + intervalQualifier : "")
+                + (xmlTypeModifier != null ? " " + xmlTypeModifier : "");
+        if (legacyDataType != null) {
+            return legacyDataType + qualifiers;
+        }
+        if (argumentsStringList == null) {
+            return dataType + qualifiers;
+        }
+        String arguments = PlainSelect.getStringList(argumentsStringList, true, true);
+        Matcher zoned = zonedTypeName();
+        return zoned != null
+                ? zoned.group(1) + arguments + zoned.group(2)
+                : dataType + qualifiers + " " + arguments;
+    }
+
+    /** The parts of a zoned type name with arguments, around its precision, or null. */
+    private Matcher zonedTypeName() {
+        if (dataType == null || argumentsStringList.isEmpty()) {
+            return null;
+        }
+        Matcher zoned = ZONED_TYPE_NAME.matcher(dataType);
+        return zoned.matches() ? zoned : null;
     }
 
     private String characterSetClause() {
@@ -412,6 +724,7 @@ public class ColDataType extends ASTNodeAccessImpl {
         switch (characterSetSyntax) {
             case ASCII:
             case UNICODE:
+            case BYTE:
                 return " " + characterSetSyntax;
             case CHARSET:
                 return " CHARSET " + characterSet;
@@ -445,11 +758,15 @@ public class ColDataType extends ASTNodeAccessImpl {
         return this;
     }
 
+    /** @deprecated Use {@link #withTypeModifiers(List)}. */
+    @Deprecated
     public ColDataType withSignedness(Signedness signedness) {
         setSignedness(signedness);
         return this;
     }
 
+    /** @deprecated Use {@link #withTypeModifiers(List)}. */
+    @Deprecated
     public ColDataType withZerofill(boolean zerofill) {
         setZerofill(zerofill);
         return this;
@@ -465,11 +782,15 @@ public class ColDataType extends ASTNodeAccessImpl {
         return this;
     }
 
+    /** @deprecated Use {@link #withTypeArguments(List)}. */
+    @Deprecated
     public ColDataType withPrecision(Integer precision) {
         this.setPrecision(precision);
         return this;
     }
 
+    /** @deprecated Use {@link #withTypeArguments(List)}. */
+    @Deprecated
     public ColDataType withScale(Integer scale) {
         this.setScale(scale);
         return this;
@@ -511,8 +832,8 @@ public class ColDataType extends ASTNodeAccessImpl {
         }
 
         ColDataType that = (ColDataType) o;
-        return dataType.equalsIgnoreCase(that.dataType)
-                && Objects.equals(argumentsStringList, that.argumentsStringList)
+        return getDataType().equalsIgnoreCase(that.getDataType())
+                && Objects.equals(getArgumentsStringList(), that.getArgumentsStringList())
                 && Objects.equals(characterSet, that.characterSet)
                 && characterSetSyntax == that.characterSetSyntax
                 && Objects.equals(intervalQualifier, that.intervalQualifier)
@@ -528,10 +849,10 @@ public class ColDataType extends ASTNodeAccessImpl {
     @Override
     public int hashCode() {
         // Use the same per-code-point case folding as String.equalsIgnoreCase, including Unicode.
-        int result = dataType.codePoints()
+        int result = getDataType().codePoints()
                 .map(c -> Character.toLowerCase(Character.toUpperCase(c)))
                 .reduce(0, (hash, c) -> 31 * hash + c);
-        result = 31 * result + Objects.hashCode(argumentsStringList);
+        result = 31 * result + Objects.hashCode(getArgumentsStringList());
         result = 31 * result + Objects.hashCode(characterSet);
         result = 31 * result + Objects.hashCode(characterSetSyntax);
         result = 31 * result + Objects.hashCode(intervalQualifier);

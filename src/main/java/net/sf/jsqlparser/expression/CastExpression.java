@@ -36,18 +36,29 @@ public class CastExpression extends ASTNodeAccessImpl implements Expression {
     // https://cloud.google.com/bigquery/docs/reference/standard-sql/conversion_functions#cast_as_date
     private String format = null;
 
-    public CastExpression(String keyword, Expression leftExpression, String dataType) {
+    public CastExpression(String keyword, Expression leftExpression, ColDataType colDataType) {
         this.keyword = keyword;
         this.leftExpression = leftExpression;
-        this.colDataType = new ColDataType(dataType);
+        this.colDataType = colDataType;
+    }
+
+    /**
+     * @deprecated Use {@link #CastExpression(String, Expression, ColDataType)}, which keeps the
+     *             type's name and arguments apart.
+     */
+    @Deprecated
+    public CastExpression(String keyword, Expression leftExpression, String dataType) {
+        this(keyword, leftExpression, new ColDataType(dataType));
     }
 
     // Implicit Cast
+    /**
+     * @deprecated Use {@link #CastExpression(ColDataType, String)}, which keeps the type's name and
+     *             arguments apart.
+     */
+    @Deprecated
     public CastExpression(String dataType, String value) {
-        this.keyword = null;
-        this.isImplicitCast = true;
-        this.colDataType = new ColDataType(dataType);
-        this.leftExpression = new StringValue(value);
+        this(new ColDataType(dataType), value);
     }
 
     public CastExpression(ColDataType colDataType, String value) {
@@ -71,10 +82,19 @@ public class CastExpression extends ASTNodeAccessImpl implements Expression {
         this.leftExpression = new DoubleValue(value);
     }
 
-    public CastExpression(Expression leftExpression, String dataType) {
+    public CastExpression(Expression leftExpression, ColDataType colDataType) {
         this.keyword = null;
         this.leftExpression = leftExpression;
-        this.colDataType = new ColDataType(dataType);
+        this.colDataType = colDataType;
+    }
+
+    /**
+     * @deprecated Use {@link #CastExpression(Expression, ColDataType)}, which keeps the type's name
+     *             and arguments apart.
+     */
+    @Deprecated
+    public CastExpression(Expression leftExpression, String dataType) {
+        this(leftExpression, new ColDataType(dataType));
     }
 
 
@@ -87,7 +107,7 @@ public class CastExpression extends ASTNodeAccessImpl implements Expression {
     }
 
     public static boolean isOf(ColDataType colDataType, DataType... types) {
-        return Set.of(types).contains(DataType.from(colDataType.getDataType()));
+        return Set.of(types).contains(DataType.from(colDataType.getTypeName()));
     }
 
     public static boolean isTime(ColDataType colDataType) {
@@ -237,7 +257,7 @@ public class CastExpression extends ASTNodeAccessImpl implements Expression {
     }
 
     public boolean isOf(DataType... types) {
-        return Set.of(types).contains(DataType.from(colDataType.getDataType()));
+        return Set.of(types).contains(DataType.from(colDataType.getTypeName()));
     }
 
     public boolean isTime() {
