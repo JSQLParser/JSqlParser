@@ -47,7 +47,7 @@ class JsonTableCollationTest {
                 (JsonTableValueColumnDefinition) table.getColumnsClause().getColumnDefinitions()
                         .get(0);
         assertEquals("utf8mb4_bin", column.getCollation());
-        assertEquals("VARCHAR", column.getDataType().getDataType());
+        assertEquals("VARCHAR", column.getDataType().getBaseTypeName());
         column.setCollation("utf8mb4_general_ci");
         TestUtils.assertStatementCanBeDeparsedAs(select,
                 sql("n VARCHAR(10) COLLATE utf8mb4_general_ci PATH '$.n'"), true);

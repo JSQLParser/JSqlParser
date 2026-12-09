@@ -88,13 +88,15 @@ class PostgreSqlNumericTypeTest {
     }
 
     @Test
-    void distinguishesNegativeScaleFromOmittedScale() {
-        ColDataType negative = new ColDataType("numeric").addArgumentsStringList("2", "-1");
+    void distinguishesNegativeScaleFromOmittedScaleWithoutChangingLegacyConstructor() {
+        ColDataType negative = ColDataType.fromNumericParameters("numeric", 2, -1);
         assertEquals(-1, negative.getScale());
         assertEquals("numeric (2, -1)", negative.toString());
-        ColDataType omitted = new ColDataType("numeric").addArgumentsStringList("2");
-        assertNull(omitted.getScale());
-        assertEquals("numeric (2)", omitted.toString());
+        ColDataType legacy = new ColDataType("numeric", 2, -1);
+        assertNull(legacy.getScale());
+        assertEquals("numeric (2)", legacy.toString());
+        ColDataType boxedLegacy = new ColDataType("numeric", 2, Integer.valueOf(-1));
+        assertNull(boxedLegacy.getScale());
     }
 
     @Test

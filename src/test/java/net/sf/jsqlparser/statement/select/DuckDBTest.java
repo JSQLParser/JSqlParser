@@ -86,7 +86,7 @@ public class DuckDBTest {
                 "CREATE TYPE reports.money_code AS DECIMAL(12, 2)");
         AliasTypeDefinition definition = (AliasTypeDefinition) statement.getDefinition();
         Assertions.assertEquals("reports.money_code", statement.getName());
-        Assertions.assertEquals("DECIMAL", definition.getDataType().getDataType());
+        Assertions.assertEquals("DECIMAL", definition.getDataType().getBaseTypeName());
         Assertions.assertEquals(12, definition.getDataType().getPrecision());
         Assertions.assertEquals(2, definition.getDataType().getScale());
     }

@@ -11,7 +11,6 @@ package net.sf.jsqlparser.expression;
 
 import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 
-import java.util.Collections;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -195,6 +194,20 @@ public class CastExpressionTest {
     }
 
     @Test
+    public void testCastToArrayIssue2490() throws JSQLParserException {
+        // MySQL casts to an array of the given type when a multi-valued index key part is
+        // defined, and accepts the same cast anywhere else an expression is allowed.
+        assertSqlCanBeParsedAndDeparsed("SELECT CAST(data -> '$.zips' AS UNSIGNED ARRAY) FROM t");
+        assertSqlCanBeParsedAndDeparsed("SELECT CAST(x AS CHAR (10) ARRAY) FROM t");
+
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil
+                .parse("SELECT CAST(data -> '$.zips' AS UNSIGNED ARRAY) FROM t");
+        CastExpression cast = Assertions.assertInstanceOf(CastExpression.class,
+                select.getSelectItem(0).getExpression());
+        Assertions.assertEquals("UNSIGNED ARRAY", cast.getColDataType().getDataType());
+    }
+
+    @Test
     void recognizesATypeWithArgumentsByItsName() throws JSQLParserException {
         String[][] cases = {{"VARCHAR(10)", "VARCHAR"}, {"DECIMAL(10, 2)", "DECIMAL"},
                 {"TIMESTAMP(3) WITH TIME ZONE", "TIMESTAMP_WITH_TIME_ZONE"}};
@@ -206,26 +219,8 @@ public class CastExpressionTest {
     }
 
     @Test
-    public void testCastToArrayIssue2490() throws JSQLParserException {
-        // MySQL casts to an array of the given type when a multi-valued index key part is
-        // defined, and accepts the same cast anywhere else an expression is allowed.
-        assertSqlCanBeParsedAndDeparsed("SELECT CAST(data -> '$.zips' AS UNSIGNED ARRAY) FROM t");
-        assertSqlCanBeParsedAndDeparsed("SELECT CAST(x AS CHAR (10) ARRAY) FROM t");
-
-        PlainSelect select = (PlainSelect) CCJSqlParserUtil
-                .parse("SELECT CAST(data -> '$.zips' AS UNSIGNED ARRAY) FROM t");
-        CastExpression cast = Assertions.assertInstanceOf(CastExpression.class,
-                select.getSelectItem(0).getExpression());
-        Assertions.assertEquals("UNSIGNED", cast.getColDataType().getDataType());
-        Assertions.assertTrue(cast.getColDataType().isUsingArrayKeyword());
-        Assertions.assertEquals(Collections.singletonList(null),
-                cast.getColDataType().getArrayData());
-        Assertions.assertEquals("UNSIGNED ARRAY", cast.getColDataType().toString());
-    }
-
-    @Test
     void buildsCastsFromATypeObject() {
-        ColDataType varchar = new ColDataType("VARCHAR").addArgumentsStringList("10");
+        ColDataType varchar = new ColDataType("VARCHAR").withTypeArguments("10");
         Assertions.assertEquals("CAST(a AS VARCHAR (10))",
                 new CastExpression("CAST", new Column("a"), varchar).toString());
         Assertions.assertEquals("a::VARCHAR (10)",

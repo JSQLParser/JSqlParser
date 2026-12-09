@@ -47,7 +47,7 @@ class PostgreSqlPrepareTest {
     void exposesMutableTypesAndRetainsInferredForm() throws JSQLParserException {
         PrepareStatement prepare = parse("PREPARE p(bigint, text) AS SELECT $1, $2");
         assertEquals(2, prepare.getParameterTypes().size());
-        assertEquals("bigint", prepare.getParameterTypes().get(0).getDataType());
+        assertEquals("bigint", prepare.getParameterTypes().get(0).getBaseTypeName());
         prepare.getParameterTypes().get(0).setDataType("integer");
         assertEquals("PREPARE p(integer, text) AS SELECT $1, $2", prepare.toString());
         assertRoundTrip(prepare);

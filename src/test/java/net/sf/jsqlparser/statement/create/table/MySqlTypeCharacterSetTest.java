@@ -13,7 +13,6 @@ import net.sf.jsqlparser.expression.CastExpression;
 import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.Statement;
-import net.sf.jsqlparser.statement.create.table.ColDataType.CharacterSetSyntax;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.util.deparser.StatementDeParser;
 import org.junit.jupiter.api.Test;
@@ -52,10 +51,10 @@ class MySqlTypeCharacterSetTest {
         CreateTable table = (CreateTable) parse("CREATE TABLE t (c VARCHAR(20) CHARSET 'utf8mb4')");
         ColDataType type = table.getColumnDefinitions().get(0).getColDataType();
         assertEquals("'utf8mb4'", type.getCharacterSet());
-        assertEquals(CharacterSetSyntax.CHARSET, type.getCharacterSetSyntax());
+        assertTrue(type.isUseCharsetKeyword());
         type.setCharacterSet("latin1");
         assertEquals("CREATE TABLE t (c VARCHAR (20) CHARSET latin1)", table.toString());
-        type.setCharacterSetSyntax(CharacterSetSyntax.CHARACTER_SET);
+        type.setUseCharsetKeyword(false);
         assertEquals("CREATE TABLE t (c VARCHAR (20) CHARACTER SET latin1)", table.toString());
         type.setCharacterSet(null);
         assertEquals("CREATE TABLE t (c VARCHAR (20))", table.toString());
@@ -70,7 +69,7 @@ class MySqlTypeCharacterSetTest {
                 ((CastExpression) select.getSelectItem(0).getExpression()).getColDataType();
         assertEquals(legacy, parsed);
         assertEquals(legacy.hashCode(), parsed.hashCode());
-        parsed.setCharacterSetSyntax(CharacterSetSyntax.CHARSET);
+        parsed.setUseCharsetKeyword(true);
         assertNotEquals(legacy, parsed);
     }
 

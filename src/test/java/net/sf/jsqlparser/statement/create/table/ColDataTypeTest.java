@@ -106,20 +106,16 @@ class ColDataTypeTest {
         ColDataType varchar = parseColumnType("CREATE TABLE t (a VARCHAR(255))");
         assertEquals(255, varchar.getPrecision());
         assertNull(varchar.getScale());
-        // the name and the arguments are apart, as for identifier types
-        assertEquals("VARCHAR", varchar.getDataType());
-        assertEquals(java.util.List.of("255"), varchar.getArgumentsStringList());
+        // the rendered string keeps its historical shape
+        assertEquals("VARCHAR (255)", varchar.getDataType());
 
         ColDataType decimal = parseColumnType("CREATE TABLE t (a DECIMAL(10, 2))");
         assertEquals(10, decimal.getPrecision());
         assertEquals(2, decimal.getScale());
-        assertEquals("DECIMAL", decimal.getDataType());
-        assertEquals(java.util.List.of("10", "2"), decimal.getArgumentsStringList());
+        assertEquals("DECIMAL (10, 2)", decimal.getDataType());
 
-        // MAX is an argument, not a number
         ColDataType max = parseColumnType("CREATE TABLE t (a VARCHAR(MAX))");
-        assertEquals(java.util.List.of("MAX"), max.getArgumentsStringList());
-        assertNull(max.getPrecision());
+        assertEquals(Integer.MAX_VALUE, max.getPrecision());
 
         ColDataType plain = parseColumnType("CREATE TABLE t (a INT)");
         assertNull(plain.getPrecision());
@@ -145,10 +141,8 @@ class ColDataTypeTest {
         ColDataType zoned = parseColumnType("CREATE TABLE t (a TIMESTAMP(3) WITH TIME ZONE)");
         assertEquals(3, zoned.getPrecision());
         assertNull(zoned.getScale());
-        // the precision is an argument, and is written after the first word
-        assertEquals("TIMESTAMP WITH TIME ZONE", zoned.getDataType());
-        assertEquals(java.util.List.of("3"), zoned.getArgumentsStringList());
-        assertEquals("TIMESTAMP(3) WITH TIME ZONE", zoned.toString());
+        // the token image keeps its historical shape
+        assertEquals("TIMESTAMP(3) WITH TIME ZONE", zoned.getDataType());
 
         ColDataType unparameterized =
                 parseColumnType("CREATE TABLE t (a TIMESTAMP WITH TIME ZONE)");
@@ -159,8 +153,8 @@ class ColDataTypeTest {
     void testOracleNumberWithWildcardPrecision() throws JSQLParserException {
         ColDataType number =
                 parseColumnType("CREATE TABLE t (a NUMBER(*, 0), b NUMBER(*), c NUMBER(*, 2))");
-        assertEquals("NUMBER", number.getDataType());
-        assertEquals(java.util.List.of("*", "0"), number.getArgumentsStringList());
+        assertEquals("NUMBER (*, 0)", number.getDataType());
+        assertEquals("NUMBER", number.getBaseTypeName());
         assertNull(number.getPrecision());
         assertEquals(0, number.getScale());
 

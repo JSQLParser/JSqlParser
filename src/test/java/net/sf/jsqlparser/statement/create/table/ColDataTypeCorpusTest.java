@@ -35,6 +35,10 @@ import org.junit.jupiter.params.provider.MethodSource;
  * {@code type-corpus.tsv}. The MySQL and PostgreSQL rows hold every type spelling of MySQL 8.4 and
  * PostgreSQL 18 in a column definition, and the spelling each server reports for that column as a
  * type fragment, so that a change in how a type is read shows up as a changed row.
+ *
+ * <p>
+ * The values of {@code getDataType()} and {@code getArgumentsStringList()} are those of the
+ * releases before {@code getTypeName()} and {@code getTypeArguments()} were added.
  */
 class ColDataTypeCorpusTest {
 
@@ -92,7 +96,8 @@ class ColDataTypeCorpusTest {
 
     private static String describe(ColDataType type, List<String> columnSpecs) {
         return Arrays.asList(type.getDataType(), type.getArgumentsStringList(),
-                type.getPrecision(), type.getScale(), type.getTypeModifiers(),
+                type.getTypeName(), type.getTypeArguments(), type.getPrecision(), type.getScale(),
+                type.getTypeModifiers(),
                 type.getSignedness(), type.isZerofill(), type.getArrayData(),
                 type.isUsingArrayKeyword(), type.getCharacterSet(),
                 type.getCharacterSetSyntax(), type.getIntervalQualifier(),
