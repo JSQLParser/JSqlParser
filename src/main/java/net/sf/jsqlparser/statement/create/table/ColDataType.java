@@ -266,36 +266,57 @@ public class ColDataType extends ASTNodeAccessImpl {
      */
     public ColDataType withLegacyDataType(String legacyDataType) {
         this.legacyDataType = legacyDataType;
-        Matcher folded = legacyDataType != null ? FOLDED_DATA_TYPE.matcher(legacyDataType) : null;
-        if (folded != null && folded.matches() && folded.group(1).equals(dataType)) {
-            // the arguments as the name spells them, MAX in capitals and numbers without zeros
-            // before them, so that the same name given to setDataType() gives the same type
-            argumentsStringList =
-                    new ArrayList<>(Arrays.asList(folded.group(2).split(",\\s*")));
+        if (legacyDataType != null) {
+            spellArgumentsAsInTheName(legacyDataType);
         }
+        readNumericArguments(legacyDataType != null);
+        return this;
+    }
+
+    /**
+     * Spells the arguments as the name with the arguments does, MAX in capitals and numbers without
+     * zeros before them, so that the same name given to {@link #setDataType(String)} gives the same
+     * type.
+     */
+    private void spellArgumentsAsInTheName(String spelling) {
+        Matcher folded = FOLDED_DATA_TYPE.matcher(spelling);
+        if (folded.matches() && folded.group(1).equals(dataType)) {
+            argumentsStringList = splitArguments(folded.group(2));
+        }
+    }
+
+    private static List<String> splitArguments(String arguments) {
+        return new ArrayList<>(Arrays.asList(arguments.split(",\\s*")));
+    }
+
+    /**
+     * Reads the precision and the scale from the arguments the way the parser did: for arguments
+     * kept in the name, VARCHAR (10), DECIMAL (10, 2), VARCHAR (MAX), NUMBER (*, 2), CHAR (10 BYTE)
+     * or TIMESTAMP(3) WITH TIME ZONE, and otherwise from one or two integers.
+     */
+    private void readNumericArguments(boolean argumentsInName) {
         precision = null;
         maxPrecision = false;
         scale = null;
-        List<String> arguments = argumentsStringList;
-        if (arguments == null || arguments.isEmpty()) {
-            return this;
+        if (argumentsStringList == null || argumentsStringList.isEmpty()) {
+            return;
         }
-        String first = arguments.get(0).trim();
-        String second = arguments.size() == 2 ? arguments.get(1).trim() : null;
-        if (legacyDataType != null) {
-            // VARCHAR (10), DECIMAL (10, 2), VARCHAR (MAX), NUMBER (*, 2), CHAR (10 BYTE) and
-            // TIMESTAMP(3) WITH TIME ZONE
+        String first = argumentsStringList.get(0).trim();
+        String second = argumentsStringList.size() == 2 ? argumentsStringList.get(1).trim() : null;
+        if (argumentsInName) {
             String number = first.split("\\s+")[0];
             maxPrecision = "MAX".equalsIgnoreCase(number);
             precision = number.matches("\\d+") ? new BigInteger(number) : null;
-            scale = second != null && second.matches("-?\\d+") ? Integer.valueOf(second) : null;
-        } else if (arguments.size() == 1 && first.matches("\\d+")) {
+            scale = isInteger(second) ? Integer.valueOf(second) : null;
+        } else if (first.matches("\\d+")
+                && (argumentsStringList.size() == 1 || isInteger(second))) {
             precision = new BigInteger(first);
-        } else if (second != null && first.matches("\\d+") && second.matches("-?\\d+")) {
-            precision = new BigInteger(first);
-            scale = Integer.valueOf(second);
+            scale = second != null ? Integer.valueOf(second) : null;
         }
-        return this;
+    }
+
+    private static boolean isInteger(String argument) {
+        return argument != null && argument.matches("-?\\d+");
     }
 
     /**
@@ -377,8 +398,7 @@ public class ColDataType extends ASTNodeAccessImpl {
         if (folded.matches()) {
             String spelling = dataType;
             dataType = folded.group(1);
-            argumentsStringList =
-                    new ArrayList<>(Arrays.asList(folded.group(2).split(",\\s*")));
+            argumentsStringList = splitArguments(folded.group(2));
             legacyDataType = spelling;
         } else if (zoned.matches()) {
             String spelling = dataType;
@@ -673,20 +693,28 @@ public class ColDataType extends ASTNodeAccessImpl {
 
     /** The name with the arguments, the INTERVAL qualifier and the XML schema collection. */
     private String typeWithArguments() {
-        String qualifiers = (intervalQualifier != null ? " " + intervalQualifier.toString() : "")
+        String qualifiers = (intervalQualifier != null ? " " + intervalQualifier : "")
                 + (xmlTypeModifier != null ? " " + xmlTypeModifier : "");
         if (legacyDataType != null) {
             return legacyDataType + qualifiers;
         }
-        String arguments = argumentsStringList != null
-                ? PlainSelect.getStringList(argumentsStringList, true, true)
-                : null;
-        Matcher zoned = arguments != null && !argumentsStringList.isEmpty() && dataType != null
-                ? ZONED_TYPE_NAME.matcher(dataType)
-                : null;
-        return zoned != null && zoned.matches()
+        if (argumentsStringList == null) {
+            return dataType + qualifiers;
+        }
+        String arguments = PlainSelect.getStringList(argumentsStringList, true, true);
+        Matcher zoned = zonedTypeName();
+        return zoned != null
                 ? zoned.group(1) + arguments + zoned.group(2)
-                : dataType + qualifiers + (arguments != null ? " " + arguments : "");
+                : dataType + qualifiers + " " + arguments;
+    }
+
+    /** The parts of a zoned type name with arguments, around its precision, or null. */
+    private Matcher zonedTypeName() {
+        if (dataType == null || argumentsStringList.isEmpty()) {
+            return null;
+        }
+        Matcher zoned = ZONED_TYPE_NAME.matcher(dataType);
+        return zoned.matches() ? zoned : null;
     }
 
     private String characterSetClause() {
