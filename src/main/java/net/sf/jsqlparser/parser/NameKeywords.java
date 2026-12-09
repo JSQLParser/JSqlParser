@@ -185,7 +185,28 @@ final class NameKeywords implements CCJSqlParserConstants {
             "VARYING", "VERSION", "VIEW", "VIEWS", "VIRTUAL", "VOLATILE", "WHITESPACE",
             "WITHIN", "WITHOUT", "WORK", "WRAPPER", "WRITE", "XML", "YEAR", "YES", "ZONE"));
 
+    /** The token kinds of {@link #isReservedKeyword(int)}, computed once from the token names. */
+    private static final boolean[] RESERVED_KEYWORDS = reservedKeywords();
+
     private NameKeywords() {}
+
+    private static boolean[] reservedKeywords() {
+        boolean[] reserved = new boolean[tokenImage.length];
+        for (int kind = 0; kind < tokenImage.length; kind++) {
+            reserved[kind] = tokenImage[kind].startsWith("<K_") && !isBaseName(kind)
+                    && !isNonReserved(kind);
+        }
+        return reserved;
+    }
+
+    /**
+     * Whether the token is a reserved keyword: a keyword token that is neither a name as it is nor
+     * non-reserved. With some dialects the token manager reads such a token otherwise, and it
+     * leaves every other token as it is.
+     */
+    static boolean isReservedKeyword(int kind) {
+        return RESERVED_KEYWORDS[kind];
+    }
 
     /**
      * Whether the token is a name as it is: an identifier, a quoted identifier, a data type word or

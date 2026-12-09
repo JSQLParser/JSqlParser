@@ -6125,9 +6125,13 @@ TOKEN_MGR_DECLS : {
 		t.absoluteBegin = getCurrentTokenAbsolutePosition();
 		t.absoluteEnd = t.absoluteBegin + t.image.length();
         positionComments(t);
-        lexSelAsName(t);
-        lexMySqlSimilarTo(t);
-        lexMySqlNameBeforeDot(t);
+        // The dialects read SEL, SIMILAR TO and a keyword right before a dot otherwise, all of them
+        // reserved keywords, so that every other token passes with one look into a table
+        if (NameKeywords.isReservedKeyword(t.kind)) {
+            lexSelAsName(t);
+            lexMySqlSimilarTo(t);
+            lexMySqlNameBeforeDot(t);
+        }
         lastToken = t;
         // Track the lexical region independently of parser lookahead: nested SELECT
         // disambiguation can fetch PATTERN tokens before its production is entered.
@@ -6178,8 +6182,7 @@ TOKEN_MGR_DECLS : {
      * all.a. With Dialect.MYSQL a reserved keyword becomes an identifier there too.
      */
     private void lexMySqlNameBeforeDot(Token t) {
-        if (NameKeywords.isBaseName(t.kind) || NameKeywords.isNonReserved(t.kind)
-                || !tokenImage[t.kind].startsWith("<K_")
+        if (!NameKeywords.isReservedKeyword(t.kind)
                 || !AbstractJSqlParser.Dialect.MYSQL.name().equals(configuration.getValue(Feature.dialect))) {
             return;
         }
