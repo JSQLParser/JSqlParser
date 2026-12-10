@@ -642,6 +642,22 @@ public class InsertTest {
                 true);
     }
 
+    @Test
+    public void testInsertOutputIntoWithColumnList() throws JSQLParserException {
+        // T-SQL: OUTPUT ... INTO { @table_variable | output_table } [ ( column_list ) ]
+        Insert insert = (Insert) assertSqlCanBeParsedAndDeparsed(
+                "INSERT INTO dbo.Customer (name) OUTPUT INSERTED.id, INSERTED.name"
+                        + " INTO @ids (id, name) VALUES ('a'), ('b')");
+        assertEquals("@ids", insert.getOutputClause().getTableVariable().toString());
+        assertEquals(List.of("id", "name"), insert.getOutputClause().getColumnList());
+
+        insert = (Insert) assertSqlCanBeParsedAndDeparsed(
+                "INSERT INTO dbo.Orders (customer_id) OUTPUT INSERTED.id"
+                        + " INTO dbo.NewOrders (order_id) SELECT id FROM dbo.Customer");
+        assertEquals("dbo.NewOrders", insert.getOutputClause().getOutputTable().toString());
+        assertEquals(List.of("order_id"), insert.getOutputClause().getColumnList());
+    }
+
     // Samples taken from: https://www.postgresql.org/docs/current/sql-insert.html
     @Test
     public void testInsertOnConflictIssue1551() throws JSQLParserException {
