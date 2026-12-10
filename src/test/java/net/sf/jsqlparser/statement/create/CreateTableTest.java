@@ -58,6 +58,8 @@ public class CreateTableTest {
     public void testCreateTableOrReplace() throws JSQLParserException {
         String statement = "CREATE OR REPLACE TABLE testtab (\"test\" varchar (255))";
         assertSqlCanBeParsedAndDeparsed(statement);
+        assertSqlCanBeParsedAndDeparsed("CREATE OR REPLACE TRANSIENT TABLE testtab (a INT)");
+        assertSqlCanBeParsedAndDeparsed("CREATE OR REPLACE TEMPORARY TABLE testtab AS SELECT 1");
     }
 
     @Test
