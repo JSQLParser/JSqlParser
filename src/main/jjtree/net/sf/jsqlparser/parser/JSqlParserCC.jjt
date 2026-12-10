@@ -12565,7 +12565,9 @@ Delete Delete():
     [ LOOKAHEAD(2) <K_LOW_PRIORITY> { modifierPriority = DeleteModifierPriority.LOW_PRIORITY; }]
     [ LOOKAHEAD(2) <K_QUICK> { modifierQuick = true; }]
     [ LOOKAHEAD(2) <K_IGNORE> { modifierIgnore = true; }]
-    [LOOKAHEAD(4) (table=TableWithAlias() { tables.add(table); }
+    // scan up to FROM, so that T-SQL's "DELETE t OUTPUT ... WHERE ..." reads t as the target below
+    [LOOKAHEAD(TableWithAlias() ("," TableWithAlias())* [ OutputClause() ] <K_FROM> | <K_FROM>)
+      (table=TableWithAlias() { tables.add(table); }
           ("," table=TableWithAlias() { tables.add(table); } )*
     [ outputClause = OutputClause() {delete.setOutputClause(outputClause); } ]
     <K_FROM> | <K_FROM>) { hasFrom = true; }]
@@ -12573,6 +12575,8 @@ Delete Delete():
     [ LOOKAHEAD(3) target=DmlTarget() { delete.setTableReference(target); table = target.getTable(); }
         [ forPortionClause=ForPortionClause() { delete.setForPortionClause(forPortionClause); } ]
         [ LOOKAHEAD(2) joins=JoinsList() ] ]
+    // T-SQL: DELETE [ FROM ] target [ OUTPUT ... ] [ WHERE ... ]
+    [ LOOKAHEAD(1, { tables.isEmpty() }) outputClause = OutputClause() { delete.setOutputClause(outputClause); } ]
     [ <K_USING> usingFromItem=FromItem() { usingFromItemList.add(usingFromItem); }
           ( LOOKAHEAD(2) "," usingFromItem=FromItem() { usingFromItemList.add(usingFromItem); } )*
           // MySQL's table references and PostgreSQL's from items may join further tables

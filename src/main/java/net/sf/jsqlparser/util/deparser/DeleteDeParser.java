@@ -58,14 +58,16 @@ public class DeleteDeParser extends AbstractDeParser<Delete> {
         if (delete.isModifierIgnore()) {
             builder.append(" IGNORE");
         }
-        if (delete.getTables() != null && !delete.getTables().isEmpty()) {
+        boolean hasTableList = delete.getTables() != null && !delete.getTables().isEmpty();
+        if (hasTableList) {
             // with their aliases, as in Delete.toString()
             builder.append(
                     delete.getTables().stream().map(Table::toString)
                             .collect(joining(", ", " ", "")));
         }
 
-        if (delete.getOutputClause() != null) {
+        // OUTPUT follows the target: the table list in front of FROM, if there is one
+        if (delete.getOutputClause() != null && hasTableList) {
             delete.getOutputClause().appendTo(builder);
         }
 
@@ -77,6 +79,10 @@ public class DeleteDeParser extends AbstractDeParser<Delete> {
 
         // the target's joins come before USING, as in the grammar
         sources.deparseJoins(delete.getJoins());
+
+        if (delete.getOutputClause() != null && !hasTableList) {
+            delete.getOutputClause().appendTo(builder);
+        }
         sources.deparseUsing(delete.getUsingFromItemList(), delete.getUsingJoins());
 
         deparseWhereClause(delete);
