@@ -178,8 +178,9 @@ class CreateTriggerTest {
                 parser -> parser.withDialect(Dialect.MYSQL));
         UnsupportedStatement body = assertInstanceOf(UnsupportedStatement.class, trigger.getBody());
         assertEquals("BEGIN IF NEW.a < 0 THEN SET NEW.a = 0; END IF; END", body.toString());
-        assertEquals(Set.of("t1"),
-                new HashSet<>(new TablesNamesFinder().getTables((Statement) trigger)));
+        // the body keeps its tokens, so the tables the trigger writes stay unknown
+        assertThrows(UnsupportedOperationException.class,
+                () -> new TablesNamesFinder().getTables((Statement) trigger));
     }
 
     @Test

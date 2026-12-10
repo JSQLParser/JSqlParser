@@ -1571,6 +1571,8 @@ Find Table Names
 
 A name is left out only where it resolves to a ``WITH`` item in scope. An alias hides no table, and without ``RECURSIVE`` a ``WITH`` item does not see itself or the items after it. The target of a DML statement is always reported. So the result may hold names that are no tables on some databases, such as a ``WITH`` item that recurses without ``RECURSIVE``: check it against the metadata of the database if that matters.
 
+Where a statement's tables cannot be known, the finder throws ``UnsupportedOperationException`` rather than returning an incomplete set. That covers a dynamic ``PREPARE``, a procedure call and an opaque ``UnsupportedStatement`` captured by ``withUnsupportedStatements()``, whose tokens are not modelled and may name any table.
+
 
 Use the Visitor Patterns
 ==============================

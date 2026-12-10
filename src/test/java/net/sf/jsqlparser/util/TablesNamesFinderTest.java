@@ -31,6 +31,8 @@ import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.DescribeStatement;
 import net.sf.jsqlparser.statement.Statement;
+import net.sf.jsqlparser.statement.Statements;
+import net.sf.jsqlparser.statement.UnsupportedStatement;
 import net.sf.jsqlparser.statement.comment.Comment;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.Join;
@@ -426,6 +428,33 @@ public class TablesNamesFinderTest {
     }
 
     @Test
+    public void testUnsupportedStatement_throwsException() throws JSQLParserException {
+        String sqlStr = "BULK INSERT MY_TABLE1 FROM 'dump.csv'";
+        Statement stmt =
+                CCJSqlParserUtil.parse(sqlStr, parser -> parser.withUnsupportedStatements());
+        assertThat(stmt).isInstanceOf(UnsupportedStatement.class);
+
+        TablesNamesFinder<?> tablesNamesFinder = new TablesNamesFinder<>();
+        assertThatThrownBy(() -> tablesNamesFinder.getTables(stmt))
+                .isInstanceOf(UnsupportedOperationException.class)
+                .hasMessage("Finding tables from UnsupportedStatement is not supported");
+        assertThatThrownBy(() -> tablesNamesFinder.getTablesOrOtherSources(stmt))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
+    public void testUnsupportedStatementInScript_throwsException() throws JSQLParserException {
+        Statements statements = CCJSqlParserUtil.parseStatements(
+                "SELECT a FROM MY_TABLE1; BACKUP TABLE MY_TABLE2 TO 'dump';",
+                parser -> parser.withUnsupportedStatements());
+        TablesNamesFinder<?> tablesNamesFinder = new TablesNamesFinder<>();
+        assertThat(tablesNamesFinder.getTables(statements.get(0)))
+                .containsExactlyInAnyOrder("MY_TABLE1");
+        assertThatThrownBy(() -> tablesNamesFinder.getTables(statements.get(1)))
+                .isInstanceOf(UnsupportedOperationException.class);
+    }
+
+    @Test
     public void testNPEIssue1009() throws JSQLParserException {
         String sqlStr =
                 " SELECT * FROM (SELECT * FROM biz_fund_info WHERE tenant_code = ? AND ((ta_code, manager_code) IN ((?, ?)) OR department_type IN (?)))";
@@ -500,9 +529,10 @@ public class TablesNamesFinderTest {
         Set<String> tableNames5 = TablesNamesFinder.findTables(sqlStr5);
         assertThat(tableNames5).containsExactlyInAnyOrder("my_view");
 
+        // CONCURRENTLY is not modelled, so the statement stays opaque and its tables are unknown
         String sqlStr6 = "REFRESH MATERIALIZED VIEW CONCURRENTLY my_view WITH NO DATA";
-        Set<String> tableNames6 = TablesNamesFinder.findTables(sqlStr6);
-        assertThat(tableNames6).isEmpty();
+        assertThatThrownBy(() -> TablesNamesFinder.findTables(sqlStr6))
+                .isInstanceOf(UnsupportedOperationException.class);
     }
 
     @Test
