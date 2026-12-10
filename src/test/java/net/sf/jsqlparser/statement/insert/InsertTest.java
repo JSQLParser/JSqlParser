@@ -29,6 +29,7 @@ import net.sf.jsqlparser.expression.DoubleValue;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.JdbcParameter;
 import net.sf.jsqlparser.expression.LongValue;
+import net.sf.jsqlparser.expression.SQLServerHints;
 import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.operators.relational.ExistsExpression;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
@@ -656,6 +657,30 @@ public class InsertTest {
                         + " INTO dbo.NewOrders (order_id) SELECT id FROM dbo.Customer");
         assertEquals("dbo.NewOrders", insert.getOutputClause().getOutputTable().toString());
         assertEquals(List.of("order_id"), insert.getOutputClause().getColumnList());
+    }
+
+    @Test
+    public void testInsertTargetTableHints() throws JSQLParserException {
+        // T-SQL: INSERT [ INTO ] <object> [ WITH ( <table_hint_limited> [ ...n ] ) ]
+        Insert insert = (Insert) assertSqlCanBeParsedAndDeparsed(
+                "INSERT INTO Production.Location WITH (XLOCK) (Name, CostRate, Availability)"
+                        + " VALUES (N'Final Inventory', 15.00, 80.00)");
+        assertEquals("Production.Location", insert.getTable().getFullyQualifiedName());
+        assertEquals(List.of(SQLServerHints.LockHint.XLOCK),
+                insert.getTable().getSqlServerHints().getLockHints());
+        assertEquals(3, insert.getColumns().size());
+
+        insert = (Insert) assertSqlCanBeParsedAndDeparsed(
+                "INSERT INTO Sales.SalesHistory WITH (TABLOCK) SELECT * FROM Sales.SalesOrderDetail");
+        assertEquals(List.of(SQLServerHints.LockHint.TABLOCK),
+                insert.getTable().getSqlServerHints().getLockHints());
+
+        assertSqlCanBeParsedAndDeparsed(
+                "INSERT INTO t WITH (TABLOCK, HOLDLOCK) (a) OUTPUT INSERTED.a VALUES (1)");
+
+        // ClickHouse: WITH (expression) AS name still starts the query
+        insert = (Insert) assertSqlCanBeParsedAndDeparsed("INSERT INTO t WITH (a) AS x SELECT x");
+        assertNull(insert.getTable().getSqlServerHints());
     }
 
     // Samples taken from: https://www.postgresql.org/docs/current/sql-insert.html
