@@ -10,6 +10,8 @@
 package net.sf.jsqlparser.statement.select;
 
 import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
+import static net.sf.jsqlparser.test.TestUtils.assertStatementCanBeDeparsedAs;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -24,6 +26,7 @@ import net.sf.jsqlparser.expression.LambdaExpression;
 import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 import net.sf.jsqlparser.util.deparser.StatementDeParser;
 import org.junit.jupiter.api.Assertions;
@@ -78,6 +81,32 @@ public class ClickHouseTest {
         Join join = select.getJoins().get(0);
         Assertions.assertTrue(join.isAll());
         Assertions.assertTrue(join.isRight());
+    }
+
+    @Test
+    public void testJoinUsingWithoutParentheses() throws JSQLParserException {
+        String sql = "SELECT * FROM (SELECT number FROM numbers(1000)) t1 "
+                + "JOIN (SELECT number FROM numbers(1000)) t2 USING ";
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse(sql + "number");
+        assertThat(select.getJoins().get(0).getUsingColumns()).extracting(Column::getColumnName)
+                .containsExactly("number");
+
+        String normalized = sql + "(number)";
+        assertStatementCanBeDeparsedAs(select, normalized);
+        assertSqlCanBeParsedAndDeparsed(normalized, false);
+    }
+
+    @Test
+    public void testJoinUsingMultipleColumnsWithoutParentheses() throws JSQLParserException {
+        String sql = "SELECT * FROM a JOIN b USING id, \"tenant\" "
+                + "JOIN c USING (id) WHERE id > 0";
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse(sql);
+        assertThat(select.getJoins().get(0).getUsingColumns()).extracting(Column::getColumnName)
+                .containsExactly("id", "\"tenant\"");
+        assertThat(select.getJoins().get(1).getUsingColumns()).extracting(Column::getColumnName)
+                .containsExactly("id");
+        assertStatementCanBeDeparsedAs(select,
+                "SELECT * FROM a JOIN b USING (id, \"tenant\") JOIN c USING (id) WHERE id > 0");
     }
 
     @Test

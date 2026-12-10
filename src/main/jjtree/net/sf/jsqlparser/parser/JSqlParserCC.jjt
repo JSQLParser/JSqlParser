@@ -15674,7 +15674,6 @@ Join JoinerExpression() #JoinerExpression:
     Join join = new Join();
     FromItem right = null;
     Expression onExpression = null;
-    Column tableColumn;
     List<Column> columns = null;
     KSQLJoinWindow joinWindow = null;
     JoinHint joinHint = null;
@@ -15742,16 +15741,15 @@ Join JoinerExpression() #JoinerExpression:
         <K_BY> <K_SIMILARITY> onExpression=Expression() { join.setSimilarity(onExpression); }
     ]
     [
-        LOOKAHEAD(2) (
+        LOOKAHEAD(2, { !join.isSimple() || getToken(1).kind != K_USING
+                || getToken(2).kind == OPENING_BRACKET }) (
                         [ <K_WITHIN> joinWindow = KSQLJoinWindowClause() {join.setJoinWindow(joinWindow);} ]
                         ( <K_ON> onExpression=Expression()  { join.addOnExpression(onExpression); }
                           ( LOOKAHEAD({ getToken(1).kind == K_ON && !isInsertOnConflictAhead() })  <K_ON> onExpression=Expression()  { join.addOnExpression(onExpression); } )*
                         )
                         |
-                        (
-                            <K_USING> "(" tableColumn=Column() { columns = new ArrayList<Column>(); columns.add(tableColumn); }
-                            ( "," tableColumn=Column() { columns.add(tableColumn); } ) *
-                            ")" { join.setUsingColumns(columns); }
+                        <K_USING> (
+                            "(" columns=ColumnList() ")"
                             // PostgreSQL join_using_alias: a qualified join only, AS is required
                             [ LOOKAHEAD(2) <K_AS> usingAlias=RelObjectName() {
                                 requireSyntax(!join.isNatural() && !join.isCross()
@@ -15760,7 +15758,10 @@ Join JoinerExpression() #JoinerExpression:
                                         + " and plain column names");
                                 join.setUsingAlias(new Alias(usingAlias, true));
                             } ]
+                            |
+                            columns=ColumnList()
                         )
+                        { join.setUsingColumns(columns); }
                     )
     ]
     {
