@@ -35,6 +35,8 @@ The following Keywords are **reserved** in JSQLParser-|JSQLPARSER_VERSION| and m
 +---------------------------+
 | CROSS                     |
 +---------------------------+
+| DEFAULT                   |
++---------------------------+
 | DISTINCT                  |
 +---------------------------+
 | DISTINCTROW               |
@@ -68,6 +70,8 @@ The following Keywords are **reserved** in JSQLParser-|JSQLPARSER_VERSION| and m
 | HAVING                    |
 +---------------------------+
 | IF                        |
++---------------------------+
+| IGNORE                    |
 +---------------------------+
 | IIF                       |
 +---------------------------+
@@ -136,6 +140,8 @@ The following Keywords are **reserved** in JSQLParser-|JSQLPARSER_VERSION| and m
 | RETURNING                 |
 +---------------------------+
 | RIGHT                     |
++---------------------------+
+| SEMI                      |
 +---------------------------+
 | SET                       |
 +---------------------------+

@@ -19,6 +19,7 @@ import net.sf.jsqlparser.expression.JsonAggregateOnNullType;
 import net.sf.jsqlparser.expression.JsonFunction;
 import net.sf.jsqlparser.expression.TernaryExpression;
 import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.expression.RowConstructor;
 import net.sf.jsqlparser.expression.RowPatternFunction;
 import net.sf.jsqlparser.expression.WindowElement;
 import net.sf.jsqlparser.expression.WindowOffset;
@@ -30,6 +31,8 @@ import net.sf.jsqlparser.expression.MapExpression;
 import net.sf.jsqlparser.expression.JdbcNamedParameter;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.expression.operators.relational.InExpression;
+import net.sf.jsqlparser.expression.operators.relational.IsNullExpression;
+import net.sf.jsqlparser.expression.operators.relational.LikeExpression;
 import net.sf.jsqlparser.expression.operators.relational.ExistsExpression;
 import net.sf.jsqlparser.expression.operators.relational.IsUnknownExpression;
 import net.sf.jsqlparser.expression.operators.relational.SupportsOldOracleJoinSyntax;
@@ -48,6 +51,7 @@ import net.sf.jsqlparser.statement.create.schema.CreateSchema;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
 import net.sf.jsqlparser.statement.create.table.ExcludeConstraint;
 import net.sf.jsqlparser.statement.delete.Delete;
+import net.sf.jsqlparser.statement.drop.Drop;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.select.Join;
 import net.sf.jsqlparser.statement.select.MySqlSelectModifier;
@@ -60,6 +64,7 @@ import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -721,8 +726,8 @@ public class KeywordsTest {
     // these dialects they are plain names. Without a dialect they keep their clauses.
     public static Stream<Arguments> otherDialectKeywords() {
         Stream<Arguments> mysql = Stream.of("connect_by_root", "excludes", "final", "ilike",
-                "includes", "minus", "nocycle", "output", "pivot", "preferring", "semi", "top",
-                "unpivot").map(keyword -> Arguments.of(keyword, Dialect.MYSQL));
+                "includes", "minus", "nocycle", "output", "pivot", "preferring", "semi",
+                "sql_cache", "top", "unpivot").map(keyword -> Arguments.of(keyword, Dialect.MYSQL));
         Stream<Arguments> postgresql = Stream.of("connect_by_root", "distinctrow", "excludes",
                 "final", "includes", "minus", "nocycle", "output", "pivot", "preferring", "qualify",
                 "semi", "sql_cache", "sql_calc_found_rows", "straight_join", "top", "unpivot",
@@ -785,6 +790,18 @@ public class KeywordsTest {
         // With PostgreSQL, XOR names the column alias instead
         assertEquals("xor", ((PlainSelect) assertRoundTrip("SELECT a xor FROM t",
                 Dialect.POSTGRESQL)).getSelectItem(0).getAlias().getName());
+
+        // MySQL 8 has no SQL_CACHE, but it stays a modifier before a select item; before an
+        // operator SQL_CACHE, and with PostgreSQL SQL_NO_CACHE, starts the expression
+        assertEquals(Set.of(MySqlSelectModifier.SQL_CACHE), ((PlainSelect) assertRoundTrip(
+                "SELECT SQL_CACHE a FROM t", Dialect.MYSQL)).getMySqlSelectModifiers());
+        assertInstanceOf(InExpression.class, ((PlainSelect) assertRoundTrip(
+                "SELECT sql_cache IN (1, 2) FROM t", Dialect.MYSQL)).getSelectItem(0)
+                .getExpression());
+        PlainSelect noCache = (PlainSelect) assertRoundTrip("SELECT sql_no_cache IN (1, 2) FROM t",
+                Dialect.POSTGRESQL);
+        assertTrue(noCache.getMySqlSelectModifiers().isEmpty());
+        assertInstanceOf(InExpression.class, noCache.getSelectItem(0).getExpression());
     }
 
     // MySQL does not reserve OFFSET, ONLY and RETURNING, and ANY, SOME and VALUE are its index and
@@ -860,6 +877,173 @@ public class KeywordsTest {
                 Dialect.POSTGRESQL)).isUseOnly());
         assertTrue(((Truncate) assertRoundTrip("TRUNCATE ONLY t", Dialect.POSTGRESQL))
                 .isOnly());
+    }
+
+    // MySQL's lexer reads a word directly before "." and an identifier character as an identifier,
+    // so any keyword can start a qualified name there.
+    @Test
+    void testMySqlKeywordRightBeforeADotIsAName() throws JSQLParserException {
+        assertRoundTrip("ALTER TABLE and.t ADD COLUMN c INT", Dialect.MYSQL);
+        assertRoundTrip("CREATE TABLE where.where (a INT)", Dialect.MYSQL);
+        assertRoundTrip("RENAME TABLE from.t TO from.u", Dialect.MYSQL);
+        assertRoundTrip("UPDATE t SET and.a = 1", Dialect.MYSQL);
+        Column column = assertInstanceOf(Column.class, ((PlainSelect) assertRoundTrip(
+                "SELECT select.a FROM t", Dialect.MYSQL)).getSelectItem(0).getExpression());
+        assertEquals("select", column.getTable().getName());
+
+        // with a space before the dot, and with other dialects, the keyword stays a keyword
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(
+                "ALTER TABLE and .t ADD COLUMN c INT",
+                parser -> parser.withDialect(Dialect.MYSQL)));
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(
+                "ALTER TABLE and.t ADD COLUMN c INT",
+                parser -> parser.withDialect(Dialect.POSTGRESQL)));
+        assertRoundTrip("SELECT a FROM t WHERE b = 1 AND c = 2", Dialect.MYSQL);
+    }
+
+    // With MySQL and PostgreSQL a keyword that the dialect reads as a name is an alias without AS
+    // where the alias ends, though it starts a clause or an operator of another dialect there.
+    public static Stream<Arguments> keywordAliasesWithoutAs() {
+        Stream<Arguments> mysql = Stream.of("glob", "global", "match_any", "offset", "only",
+                "overlaps", "prewhere", "regexp_like", "returning", "settings", "similar")
+                .map(word -> Arguments.of(word, Dialect.MYSQL));
+        Stream<Arguments> postgresql = Stream.of("glob", "global", "match_any", "prewhere",
+                "settings").map(word -> Arguments.of(word, Dialect.POSTGRESQL));
+        return Stream.concat(mysql, postgresql);
+    }
+
+    @ParameterizedTest(name = "{1} {0}")
+    @MethodSource("keywordAliasesWithoutAs")
+    void testKeywordAliasWithoutAs(String word, Dialect dialect) throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertRoundTrip(
+                "SELECT a " + word + ", b FROM t " + word + " WHERE b = 1", dialect);
+        assertEquals(word, select.getSelectItem(0).getAlias().getName());
+        assertEquals(word, select.getFromItem().getAlias().getName());
+        assertEquals(word, ((PlainSelect) assertRoundTrip("SELECT a " + word + " FROM t", dialect))
+                .getSelectItem(0).getAlias().getName());
+    }
+
+    @Test
+    void testKeywordAliasesWithoutAsKeepTheirClauses() throws JSQLParserException {
+        for (Dialect dialect : new Dialect[] {Dialect.MYSQL, Dialect.POSTGRESQL}) {
+            assertNotNull(((PlainSelect) assertRoundTrip("SELECT a FROM t OFFSET 5", dialect))
+                    .getOffset());
+            assertInstanceOf(LikeExpression.class, ((PlainSelect) assertRoundTrip(
+                    "SELECT a FROM t WHERE b GLOB 'x*'", dialect)).getWhere());
+            assertNotNull(((PlainSelect) assertRoundTrip("SELECT * FROM t PREWHERE a = 1",
+                    dialect)).getPreWhere());
+        }
+        assertInstanceOf(IsNullExpression.class, ((PlainSelect) assertRoundTrip(
+                "SELECT a ISNULL FROM t", Dialect.POSTGRESQL)).getSelectItem(0).getExpression());
+    }
+
+    // MySQL and PostgreSQL read these words as names where an option or a clause of another
+    // dialect starts with them.
+    @Test
+    void testNamesWhereAnOptionOfAnotherDialectStarts() throws JSQLParserException {
+        assertEquals("encryption", ((CreateSchema) assertRoundTrip("CREATE SCHEMA encryption",
+                Dialect.MYSQL)).getSchemaName());
+        assertEquals("authorization", ((CreateSchema) assertRoundTrip(
+                "CREATE SCHEMA authorization", Dialect.MYSQL)).getSchemaName());
+        assertEquals("character", ((CreateSchema) assertRoundTrip("CREATE SCHEMA character",
+                Dialect.POSTGRESQL)).getSchemaName());
+        assertRoundTrip("ALTER DATABASE encryption CHARACTER SET utf8mb4", Dialect.MYSQL);
+        Drop drop = (Drop) assertRoundTrip("DROP INDEX concurrently ON t", Dialect.MYSQL);
+        assertFalse(drop.isConcurrently());
+        assertEquals("concurrently", drop.getName().getName());
+        assertRoundTrip("CREATE TABLE t (identity INT, b INT GENERATED ALWAYS AS (identity + 1)"
+                + " VIRTUAL)", Dialect.MYSQL);
+        assertRoundTrip("ALTER TABLE t ADD COLUMN c INT GENERATED ALWAYS AS (identity + 1) STORED",
+                Dialect.POSTGRESQL);
+        assertRoundTrip("INSERT INTO t (nothing) VALUES (1) ON DUPLICATE KEY UPDATE nothing = 2",
+                Dialect.MYSQL);
+
+        // the options and clauses keep their readings
+        assertRoundTrip("CREATE SCHEMA s DEFAULT CHARACTER SET utf8mb4 ENCRYPTION = 'Y'",
+                Dialect.MYSQL);
+        assertEquals("r", ((CreateSchema) assertRoundTrip("CREATE SCHEMA AUTHORIZATION r",
+                Dialect.POSTGRESQL)).getAuthorization());
+        assertTrue(((Drop) assertRoundTrip("DROP INDEX CONCURRENTLY i", Dialect.POSTGRESQL))
+                .isConcurrently());
+        assertRoundTrip("CREATE TABLE t (a INT GENERATED ALWAYS AS IDENTITY)", Dialect.POSTGRESQL);
+        assertRoundTrip("INSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE NOTHING", null);
+    }
+
+    // In an expression, MySQL and PostgreSQL read ROW without "(" and PostgreSQL VALUES without
+    // "(" as names, and PostgreSQL its type and function name keywords as function names.
+    @Test
+    void testExpressionKeywordsAsNames() throws JSQLParserException {
+        PlainSelect join = (PlainSelect) assertRoundTrip(
+                "SELECT * FROM t JOIN row ON t.id = row.id", Dialect.POSTGRESQL);
+        assertEquals("row", assertInstanceOf(Column.class, assertInstanceOf(EqualsTo.class,
+                join.getJoins().get(0).getOnExpression()).getRightExpression()).getTable()
+                .getName());
+        assertRoundTrip("SELECT * FROM t JOIN u ON t.id = row.id", Dialect.MYSQL);
+        assertRoundTrip("SELECT (values) FROM t", Dialect.POSTGRESQL);
+        assertEquals("like", assertInstanceOf(Function.class, ((PlainSelect) assertRoundTrip(
+                "SELECT like('a')", Dialect.POSTGRESQL)).getSelectItem(0).getExpression())
+                .getName());
+
+        // the row constructor, the VALUES list and LIKE keep their readings
+        assertInstanceOf(RowConstructor.class, assertInstanceOf(EqualsTo.class,
+                ((PlainSelect) assertRoundTrip("SELECT * FROM t WHERE (a, b) = ROW(1, 2)",
+                        Dialect.POSTGRESQL)).getWhere())
+                .getRightExpression());
+        assertRoundTrip("SELECT * FROM (VALUES (1), (2)) AS v (a)", Dialect.POSTGRESQL);
+        assertInstanceOf(LikeExpression.class, ((PlainSelect) assertRoundTrip(
+                "SELECT * FROM t WHERE a LIKE ('x')", Dialect.POSTGRESQL)).getWhere());
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse("SELECT like('a')"));
+    }
+
+    // MySQL has no SIMILAR TO, so similar before TO is a name there.
+    @Test
+    void testMySqlSimilarBeforeToIsAName() throws JSQLParserException {
+        Alter rename = (Alter) assertRoundTrip("ALTER TABLE t RENAME COLUMN similar TO c",
+                Dialect.MYSQL);
+        assertEquals("similar", rename.getAlterExpressions().get(0).getColOldName());
+        assertRoundTrip("ALTER TABLE t RENAME INDEX similar TO ix", Dialect.MYSQL);
+        assertRoundTrip("RENAME TABLE similar TO u", Dialect.MYSQL);
+
+        assertThrows(JSQLParserException.class,
+                () -> CCJSqlParserUtil.parse("ALTER TABLE t RENAME COLUMN similar TO c"));
+        assertRoundTrip("SELECT * FROM t WHERE a SIMILAR TO 'x%'", Dialect.POSTGRESQL);
+    }
+
+    // PostgreSQL's RoleSpec takes its type and function name keywords as role names, though a
+    // table name (ColId) does not.
+    @Test
+    void testPostgreSqlRoleNameTakesTypeAndFunctionNameKeywords() throws JSQLParserException {
+        assertRoundTrip("ALTER TABLE t OWNER TO cross", Dialect.POSTGRESQL);
+        assertRoundTrip("GRANT SELECT ON t TO inner", Dialect.POSTGRESQL);
+        assertEquals("natural", ((CreateSchema) assertRoundTrip(
+                "CREATE SCHEMA s AUTHORIZATION natural", Dialect.POSTGRESQL)).getAuthorization());
+        assertRoundTrip("CREATE ROLE join", Dialect.POSTGRESQL);
+        assertRoundTrip("DROP OWNED BY like", Dialect.POSTGRESQL);
+
+        assertThrows(JSQLParserException.class,
+                () -> CCJSqlParserUtil.parse("ALTER TABLE t OWNER TO cross"));
+        assertInstanceOf(UnsupportedStatement.class, CCJSqlParserUtil.parse(
+                "CREATE TABLE cross (a INT)", parser -> parser.withDialect(Dialect.POSTGRESQL)));
+    }
+
+    // SEL, which this parser reads as SELECT, is no keyword of MySQL or PostgreSQL.
+    @ParameterizedTest(name = "{0}")
+    @EnumSource(value = Dialect.class, names = {"MYSQL", "POSTGRESQL"})
+    void testSelIsAName(Dialect dialect) throws JSQLParserException {
+        CreateTable createTable =
+                (CreateTable) assertRoundTrip("CREATE TABLE sel (sel INT)", dialect);
+        assertEquals("sel", createTable.getTable().getName());
+        assertEquals("sel", createTable.getColumnDefinitions().get(0).getColumnName());
+        PlainSelect select = (PlainSelect) assertRoundTrip(
+                "SELECT sel, a sel FROM t sel WHERE sel.sel = 1", dialect);
+        assertEquals("sel", assertInstanceOf(Column.class,
+                select.getSelectItem(0).getExpression()).getColumnName());
+        assertEquals("sel", select.getSelectItem(1).getAlias().getName());
+        assertEquals("sel", select.getFromItem().getAlias().getName());
+
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse("SEL a FROM t",
+                parser -> parser.withDialect(dialect)));
+        assertInstanceOf(PlainSelect.class, CCJSqlParserUtil.parse("SEL a FROM t"));
     }
 
     // RUNNING, FINAL and APPROXIMATE start a function call only before a function name.
