@@ -97,7 +97,10 @@ public class OutputClause implements Serializable {
             builder.append(" INTO ").append(outputTable);
         }
 
-        PlainSelect.appendStringListTo(builder, columnList, true, false);
+        if (columnList != null) {
+            builder.append(" ");
+            PlainSelect.appendStringListTo(builder, columnList, true, true);
+        }
 
         return builder.append(" ");
     }
