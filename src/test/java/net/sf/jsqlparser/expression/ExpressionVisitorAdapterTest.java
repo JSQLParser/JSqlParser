@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 
+import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -269,6 +270,22 @@ public class ExpressionVisitorAdapterTest {
 
         assertNotNull(holder[0]);
         assertEquals("a.*", holder[0].toString());
+    }
+
+    @Test
+    public void testVisitAnalyticArgumentsInParameterOrder() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(
+                "SELECT LAG(?, ?, ?) OVER (ORDER BY ts) FROM readings");
+        List<Integer> indices = new ArrayList<>();
+        select.getSelectItem(0).getExpression().accept(new ExpressionVisitorAdapter<Void>() {
+            @Override
+            public <S> Void visit(JdbcParameter parameter, S context) {
+                indices.add(parameter.getIndex());
+                return null;
+            }
+        }, null);
+
+        assertEquals(List.of(1, 2, 3), indices);
     }
 
     @Test
