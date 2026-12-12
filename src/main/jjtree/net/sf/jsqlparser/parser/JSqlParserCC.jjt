@@ -6035,9 +6035,12 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             case K_MATCH_PHRASE_PREFIX: // MATCH_PHRASE_PREFIX
             case K_MATCH_REGEXP:      // MATCH_REGEXP
                 return true;
+            case K_MATCH:             // SQLite full-text search, not the MySQL MATCH(...) function
+                return Dialect.SQLITE.name().equals(getAsString(Feature.dialect));
             case K_NOT:               // NOT IN / NOT BETWEEN / NOT LIKE / NOT ISNULL / NOT SIMILAR
                 // A column's NOT NULL constraint starts after its DEFAULT expression.
-                return getToken(offset + 1).kind != K_NULL;
+                int next = getToken(offset + 1).kind;
+                return next != K_NULL && (next != K_MATCH || isConditionKeywordAhead(offset + 1));
             // Oracle (+) before IN: col(+) IN (...)
             case OPENING_BRACKET:
                 return getToken(offset + 1).image.equals("+");
@@ -17207,6 +17210,7 @@ Expression LikeExpression(Expression leftExpression) #LikeExpression:
         | token = <K_REGEXP_LIKE>
         | token = <K_REGEXP>
         | token = <K_GLOB>
+        | token = <K_MATCH>
         | token = <K_SIMILAR_TO>
         | token = <K_MATCH_ANY>
         | token = <K_MATCH_ALL>
