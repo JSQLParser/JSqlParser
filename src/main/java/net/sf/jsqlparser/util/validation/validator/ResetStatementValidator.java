@@ -17,8 +17,12 @@ public class ResetStatementValidator extends AbstractValidator<ResetStatement> {
 
     @Override
     public void validate(ResetStatement reset) {
+        Feature feature = reset.isPersist() ? Feature.resetPersist : Feature.reset;
+        if (reset.isVariable()) {
+            feature = Feature.resetVariable;
+        }
         for (ValidationCapability c : getCapabilities()) {
-            validateFeature(c, reset.isPersist() ? Feature.resetPersist : Feature.reset);
+            validateFeature(c, feature);
         }
     }
 }

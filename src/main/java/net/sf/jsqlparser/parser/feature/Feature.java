@@ -1265,6 +1265,8 @@ public enum Feature {
      * @see ResetStatement#isPersist()
      */
     resetPersist,
+    /** DuckDB RESET VARIABLE name. */
+    resetVariable,
     /**
      * @see Pivot
      */
