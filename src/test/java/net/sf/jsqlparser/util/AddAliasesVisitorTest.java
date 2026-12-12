@@ -17,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import java.io.StringReader;
 import java.time.Duration;
 
+import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
@@ -45,6 +46,18 @@ public class AddAliasesVisitorTest {
         select.accept(instance, null);
 
         assertEquals("SELECT a AS A2, b AS a1, c AS A3 FROM test", select.toString());
+    }
+
+    @Test
+    public void testWildcardsDoNotReceiveOrConsumeAliases() throws JSQLParserException {
+        Select select = (Select) assertSqlCanBeParsedAndDeparsed(
+                "SELECT *, t.*, COUNT(*) OVER (), t.id AS a1 FROM t");
+
+        select.accept(new AddAliasesVisitor<Void>(), null);
+
+        String expected = "SELECT *, t.*, COUNT(*) OVER () AS A2, t.id AS a1 FROM t";
+        assertEquals(expected, select.toString());
+        assertSqlCanBeParsedAndDeparsed(expected);
     }
 
     @Test
