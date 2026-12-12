@@ -12,6 +12,7 @@ package net.sf.jsqlparser.statement.select;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
 import net.sf.jsqlparser.statement.create.table.TableOption;
 import net.sf.jsqlparser.statement.insert.Insert;
@@ -151,5 +152,48 @@ public class SQLiteTest {
         assertEquals(List.of(TableOption.Kind.STRICT, TableOption.Kind.WITHOUT_ROWID),
                 createTable.getTableOptions().stream().map(TableOption::getKind)
                         .collect(Collectors.toList()));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM t INDEXED BY ix WHERE x = 1",
+            "SELECT id FROM t NOT INDEXED WHERE x = 1",
+            "SELECT a.id FROM t AS a INDEXED BY \"by x\" JOIN t AS b NOT INDEXED ON b.x = a.x",
+            "UPDATE t AS a INDEXED BY ix SET x = 2 WHERE a.x = 1",
+            "DELETE FROM t NOT INDEXED WHERE x = 2"})
+    void testIndexSelection(String sql) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sql, false,
+                parser -> parser.withDialect(Dialect.SQLITE));
+    }
+
+    @Test
+    void testIndexSelectionStaysOnTheTable() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse(
+                "SELECT id FROM t INDEXED BY ix", parser -> parser.withDialect(Dialect.SQLITE));
+        Table table = (Table) select.getFromItem();
+        assertEquals("ix", table.getIndexedBy());
+        assertNull(table.getAlias());
+        table.setNotIndexed(true);
+        assertNull(table.getIndexedBy());
+        assertEquals("SELECT id FROM t NOT INDEXED", select.toString());
+        table.setIndexedBy("other");
+        assertEquals("SELECT id FROM t INDEXED BY other", select.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SELECT * FROM t INDEXED BY", "SELECT * FROM t NOT INDEXED BY ix",
+            "SELECT * FROM (SELECT id FROM t) AS s INDEXED BY ix"})
+    void rejectsInvalidIndexSelection(String sql) {
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(sql,
+                parser -> parser.withDialect(Dialect.SQLITE)));
+    }
+
+    @Test
+    void testIndexedRemainsAnIdentifier() throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT indexed FROM t AS indexed", true,
+                parser -> parser.withDialect(Dialect.SQLITE));
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT x FROM t indexed");
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil
+                .parse("SELECT x FROM t INDEXED BY ix"));
     }
 }
