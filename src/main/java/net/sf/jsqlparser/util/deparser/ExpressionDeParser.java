@@ -222,7 +222,9 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
 
     @Override
     public <S> StringBuilder visit(OverlapsCondition overlapsCondition, S context) {
-        builder.append(overlapsCondition.toString());
+        overlapsCondition.getLeft().accept(this, context);
+        builder.append(" OVERLAPS ");
+        overlapsCondition.getRight().accept(this, context);
         return builder;
     }
 
