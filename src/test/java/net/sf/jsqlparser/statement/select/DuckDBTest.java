@@ -359,6 +359,37 @@ public class DuckDBTest {
                 attach.getOptions());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ATTACH OR REPLACE ':memory:' AS cache",
+            "ATTACH OR REPLACE DATABASE ':memory:' AS cache (TYPE DUCKDB)",
+            "ATTACH IF NOT EXISTS DATABASE ':memory:' AS cache"})
+    void testAttachModifiersBeforeDatabase(String sql) throws JSQLParserException {
+        AttachStatement attach =
+                (AttachStatement) TestUtils.assertSqlCanBeParsedAndDeparsed(sql, false);
+        Assertions.assertEquals(sql.contains("OR REPLACE"), attach.isOrReplace());
+        Assertions.assertEquals(sql.contains("IF NOT EXISTS"), attach.isIfNotExists());
+        Assertions.assertEquals(sql.contains("DATABASE"), attach.isUsingDatabaseKeyword());
+        Assertions.assertEquals("':memory:'", attach.getDatabasePath());
+        Assertions.assertEquals("cache", attach.getAlias());
+    }
+
+    @Test
+    void testAttachRejectsConflictingModifiers() {
+        Assertions.assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil
+                .parse("ATTACH OR REPLACE IF NOT EXISTS ':memory:' AS cache"));
+        Assertions.assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil
+                .parse("ATTACH OR REPLACE DATABASE IF NOT EXISTS ':memory:' AS cache"));
+    }
+
+    @Test
+    void testAttachSwitchesConflictModifier() {
+        AttachStatement attach = new AttachStatement().withDatabasePath("':memory:'")
+                .withUsingDatabaseKeyword(true).withIfNotExists(true).withOrReplace(true);
+        Assertions.assertEquals("ATTACH OR REPLACE DATABASE ':memory:'", attach.toString());
+        attach.setIfNotExists(true);
+        Assertions.assertEquals("ATTACH IF NOT EXISTS DATABASE ':memory:'", attach.toString());
+    }
+
     @Test
     void testDetachDatabase() throws JSQLParserException {
         String sqlStr = "DETACH mydb";

@@ -9945,7 +9945,7 @@ DisconnectStatement DisconnectStatement() #DisconnectStatement:
 }
 
 /**
- * DuckDB's ATTACH [DATABASE] [IF NOT EXISTS] path [AS alias] [(options)].
+ * DuckDB's ATTACH [OR REPLACE | IF NOT EXISTS] [DATABASE] path [AS alias] [(options)].
  */
 AttachStatement AttachStatement() #AttachStatement:
 {
@@ -9957,9 +9957,20 @@ AttachStatement AttachStatement() #AttachStatement:
 }
 {
     <K_ATTACH>
-    // greedy: DATABASE right after ATTACH is the keyword, not the database name
-    [ LOOKAHEAD(2) <K_DATABASE> { attachStatement.setUsingDatabaseKeyword(true); } ]
-    [ LOOKAHEAD(2) <K_IF> <K_NOT> <K_EXISTS> { attachStatement.setIfNotExists(true); } ]
+    [ LOOKAHEAD(2)
+        ( <K_OR> <K_REPLACE> { attachStatement.setOrReplace(true); }
+        | <K_IF> <K_NOT> <K_EXISTS> { attachStatement.setIfNotExists(true); } )
+    ]
+    [ LOOKAHEAD(2) <K_DATABASE> { attachStatement.setUsingDatabaseKeyword(true); }
+        // Keep the DATABASE IF NOT EXISTS spelling the parser already accepted.
+        [ LOOKAHEAD(2) <K_IF> <K_NOT> <K_EXISTS>
+          {
+              requireSyntax(!attachStatement.isOrReplace() && !attachStatement.isIfNotExists(),
+                      "ATTACH accepts a single conflict modifier");
+              attachStatement.setIfNotExists(true);
+              attachStatement.setDatabaseBeforeIfNotExists(true);
+          } ]
+    ]
     (
         token=<S_CHAR_LITERAL> { attachStatement.setDatabasePath(token.image); }
         |
