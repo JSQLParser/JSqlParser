@@ -478,9 +478,17 @@ public class CNFConverter {
      * convert the multiple expression back to the binary counterparts. Note the converted tree is
      * left inclined. Also I attach a parenthesis node before the or expression that is attached to
      * the and expression to make the generated result resembles the CNF form.
+     * <p>
+     * A condition whose CNF form is a single disjunctive clause has no and at the root, so there is
+     * no list of or expressions to walk. The root is then the or expression itself and is converted
+     * on its own, since a multiple expression is an internal node that no visitor knows.
      */
     private void changeBack() {
+        if (!(root instanceof MultipleExpression)) {
+            return;
+        }
         if (!(root instanceof MultiAndExpression)) {
+            root = CloneHelper.changeBack(true, root);
             return;
         }
         MultipleExpression temp = (MultipleExpression) root;
