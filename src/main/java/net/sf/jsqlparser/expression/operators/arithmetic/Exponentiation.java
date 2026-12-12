@@ -33,6 +33,11 @@ public class Exponentiation extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_POWER;
+    }
+
+    @Override
     public Exponentiation withLeftExpression(Expression arg0) {
         return (Exponentiation) super.withLeftExpression(arg0);
     }
