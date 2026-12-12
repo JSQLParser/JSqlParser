@@ -107,12 +107,9 @@ public class TableStatementDeParser extends AbstractDeParser<TableStatement>
         if (tableStatement.getOption() != null) {
             builder.append(tableStatement.getOption());
         }
-        if (tableStatement.getLimit() != null) {
-            new LimitDeparser(expressionVisitor, builder).deParse(tableStatement.getLimit());
-        }
-        if (tableStatement.getOffset() != null) {
-            deparse(tableStatement.getOffset());
-        }
+        tableStatement.visitLimitOffset(
+                limit -> new LimitDeparser(expressionVisitor, builder).deParse(limit),
+                this::deparse);
         if (tableStatement.getFetch() != null) {
             builder.append(tableStatement.getFetch());
         }

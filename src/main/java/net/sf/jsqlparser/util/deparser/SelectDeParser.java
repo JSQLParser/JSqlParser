@@ -167,12 +167,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
             unpivot.accept(this, context);
         }
 
-        if (select.getLimit() != null) {
-            new LimitDeparser(expressionVisitor, builder).deParse(select.getLimit());
-        }
-        if (select.getOffset() != null) {
-            visit(select.getOffset());
-        }
+        deparseLimitOffset(select);
         if (select.getFetch() != null) {
             visit(select.getFetch());
         }
@@ -276,12 +271,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (plainSelect.getLimitBy() != null) {
             new LimitDeparser(expressionVisitor, builder).deParse(plainSelect.getLimitBy());
         }
-        if (plainSelect.getLimit() != null) {
-            new LimitDeparser(expressionVisitor, builder).deParse(plainSelect.getLimit());
-        }
-        if (plainSelect.getOffset() != null) {
-            visit(plainSelect.getOffset());
-        }
+        deparseLimitOffset(plainSelect);
         if (plainSelect.getMySqlProcedureAnalyse() != null) {
             plainSelect.getMySqlProcedureAnalyse().appendTo(builder);
         }
@@ -507,12 +497,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (pivotQuery.getLimitBy() != null) {
             new LimitDeparser(expressionVisitor, builder).deParse(pivotQuery.getLimitBy());
         }
-        if (pivotQuery.getLimit() != null) {
-            new LimitDeparser(expressionVisitor, builder).deParse(pivotQuery.getLimit());
-        }
-        if (pivotQuery.getOffset() != null) {
-            visit(pivotQuery.getOffset());
-        }
+        deparseLimitOffset(pivotQuery);
         if (pivotQuery.getFetch() != null) {
             visit(pivotQuery.getFetch());
         }
@@ -710,6 +695,12 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         return builder;
     }
 
+    private void deparseLimitOffset(Select select) {
+        select.visitLimitOffset(
+                limit -> new LimitDeparser(expressionVisitor, builder).deParse(limit),
+                this::visit);
+    }
+
     public void visit(Offset offset) {
         // OFFSET offset
         // or OFFSET offset (ROW | ROWS)
@@ -847,12 +838,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
             builder.append(list.getOption());
         }
 
-        if (list.getLimit() != null) {
-            new LimitDeparser(expressionVisitor, builder).deParse(list.getLimit());
-        }
-        if (list.getOffset() != null) {
-            visit(list.getOffset());
-        }
+        deparseLimitOffset(list);
         if (list.getFetch() != null) {
             visit(list.getFetch());
         }
@@ -943,12 +929,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
                     values.getOrderByElements());
             deParseInterpolate(values.getInterpolate());
         }
-        if (values.getLimit() != null) {
-            new LimitDeparser(expressionVisitor, builder).deParse(values.getLimit());
-        }
-        if (values.getOffset() != null) {
-            visit(values.getOffset());
-        }
+        deparseLimitOffset(values);
         if (values.getFetch() != null) {
             visit(values.getFetch());
         }
