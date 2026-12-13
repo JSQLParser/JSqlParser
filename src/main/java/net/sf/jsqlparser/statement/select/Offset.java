@@ -14,8 +14,19 @@ import net.sf.jsqlparser.expression.Expression;
 import java.io.Serializable;
 
 public class Offset implements Serializable {
+    private static final long serialVersionUID = 5961122739943608541L;
+
     private Expression offsetExpression = null;
     private String offsetParam = null;
+    private boolean beforeLimit;
+
+    public boolean isBeforeLimit() {
+        return beforeLimit;
+    }
+
+    public void setBeforeLimit(boolean beforeLimit) {
+        this.beforeLimit = beforeLimit;
+    }
 
     public Expression getOffset() {
         return offsetExpression;

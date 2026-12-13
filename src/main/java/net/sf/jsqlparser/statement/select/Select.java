@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import net.sf.jsqlparser.expression.Alias;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.ExpressionVisitor;
@@ -24,6 +25,8 @@ import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.StatementVisitor;
 
 public abstract class Select extends ASTNodeAccessImpl implements Statement, Expression, FromItem {
+    private static final long serialVersionUID = 2763569362053113943L;
+
     protected List<Table> forUpdateTables = null;
     protected List<WithItem<?>> withItemsList;
     Limit limitBy;
@@ -302,6 +305,21 @@ public abstract class Select extends ASTNodeAccessImpl implements Statement, Exp
         return this;
     }
 
+    public void visitLimitOffset(Consumer<Limit> limitVisitor, Consumer<Offset> offsetVisitor) {
+        Offset offset = getOffset();
+        Limit limit = getLimit();
+        boolean offsetFirst = offset != null && offset.isBeforeLimit();
+        if (offsetFirst) {
+            offsetVisitor.accept(offset);
+        }
+        if (limit != null) {
+            limitVisitor.accept(limit);
+        }
+        if (offset != null && !offsetFirst) {
+            offsetVisitor.accept(offset);
+        }
+    }
+
     public Fetch getFetch() {
         return fetch;
     }
@@ -558,12 +576,7 @@ public abstract class Select extends ASTNodeAccessImpl implements Statement, Exp
         if (limitBy != null) {
             builder.append(limitBy);
         }
-        if (limit != null) {
-            builder.append(limit);
-        }
-        if (offset != null) {
-            builder.append(offset);
-        }
+        visitLimitOffset(builder::append, builder::append);
         if (mySqlProcedureAnalyse != null) {
             mySqlProcedureAnalyse.appendTo(builder);
         }

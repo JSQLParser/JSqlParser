@@ -40,6 +40,7 @@ import net.sf.jsqlparser.expression.BinaryExpression;
 import net.sf.jsqlparser.expression.CollateExpression;
 import net.sf.jsqlparser.expression.DoubleValue;
 import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.IntervalExpression;
 import net.sf.jsqlparser.expression.JdbcNamedParameter;
@@ -5023,6 +5024,28 @@ public class SelectTest {
     public void testLimitClauseDroppedIssue845() throws JSQLParserException {
         assertEquals("SELECT * FROM employee ORDER BY emp_id LIMIT 10 OFFSET 2", CCJSqlParserUtil
                 .parse("SELECT * FROM employee ORDER BY emp_id OFFSET 2 LIMIT 10").toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM dual OFFSET ? LIMIT ?",
+            "SELECT * FROM t OFFSET (? + 1) LIMIT ?",
+            "SELECT 1 UNION ALL SELECT 2 OFFSET ? LIMIT ?",
+            "SELECT 1 UNION ALL (SELECT 2) OFFSET ? LIMIT ?",
+            "TABLE t OFFSET ? LIMIT ?",
+            "SELECT * FROM t LIMIT ? OFFSET ?"
+    })
+    void preservesPaginationParameterOrder(String sql) throws JSQLParserException {
+        Select select = (Select) assertSqlCanBeParsedAndDeparsed(sql, false);
+        List<Integer> indexes = new ArrayList<>();
+        select.accept(new SelectVisitorAdapter<>(new ExpressionVisitorAdapter<Void>() {
+            @Override
+            public <S> Void visit(JdbcParameter parameter, S context) {
+                indexes.add(parameter.getIndex());
+                return null;
+            }
+        }), null);
+        assertEquals(List.of(1, 2), indexes);
     }
 
     @Test

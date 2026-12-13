@@ -16565,6 +16565,7 @@ Offset Offset():
 {
     Offset offset = new Offset();
     Expression offsetExpression;
+    int parameterIndex = jdbcParameterIndex;
 }
 {
     (
@@ -16577,6 +16578,7 @@ Offset Offset():
 
         )
     {
+        offset.setBeforeLimit(jdbcParameterIndex != parameterIndex && getToken(1).kind == K_LIMIT);
         return offset;
     }
 }

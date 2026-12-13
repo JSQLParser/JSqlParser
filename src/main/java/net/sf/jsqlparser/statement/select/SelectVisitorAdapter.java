@@ -161,10 +161,8 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
 
     private <S> void visitLimitOffsetFetch(Select select, S context) {
         expressionVisitor.visitLimit(select.getLimitBy(), context);
-        expressionVisitor.visitLimit(select.getLimit(), context);
-        if (select.getOffset() != null) {
-            expressionVisitor.visitExpression(select.getOffset().getOffset(), context);
-        }
+        select.visitLimitOffset(limit -> expressionVisitor.visitLimit(limit, context),
+                offset -> expressionVisitor.visitExpression(offset.getOffset(), context));
         if (select.getFetch() != null) {
             expressionVisitor.visitExpression(select.getFetch().getExpression(), context);
         }
@@ -271,14 +269,7 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
 
         expressionVisitor.visitExpressions(pivotQuery.getGroupByExpressions(), context);
         expressionVisitor.visitOrderBy(pivotQuery.getOrderByElements(), context);
-        expressionVisitor.visitLimit(pivotQuery.getLimit(), context);
-
-        if (pivotQuery.getOffset() != null) {
-            expressionVisitor.visitExpression(pivotQuery.getOffset().getOffset(), context);
-        }
-        if (pivotQuery.getFetch() != null) {
-            expressionVisitor.visitExpression(pivotQuery.getFetch().getExpression(), context);
-        }
+        visitLimitOffsetFetch(pivotQuery, context);
         return null;
     }
 
