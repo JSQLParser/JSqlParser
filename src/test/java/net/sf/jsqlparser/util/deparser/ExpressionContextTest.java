@@ -9,6 +9,7 @@
  */
 package net.sf.jsqlparser.util.deparser;
 
+import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 import static org.junit.jupiter.api.Assertions.*;
 import java.util.ArrayList;
 import java.util.List;
@@ -40,6 +41,20 @@ class ExpressionContextTest {
         assertEquals(expression.toString(), output.toString());
         assertEquals(output.toString(),
                 CCJSqlParserUtil.parseExpression(output.toString()).toString());
+    }
+
+    @Test
+    void visitsBothPeriodsOfOverlapsInOrder() throws Exception {
+        String sql = "(7, 8) OVERLAPS (9, 10)";
+        assertSqlCanBeParsedAndDeparsed("SELECT * FROM periods WHERE " + sql);
+
+        Object context = new Object();
+        List<Long> seen = new ArrayList<>();
+        StringBuilder output = new StringBuilder();
+        CCJSqlParserUtil.parseCondExpression(sql).accept(visitor(output, seen, context), context);
+
+        assertEquals(List.of(7L, 8L, 9L, 10L), seen);
+        assertEquals(sql, output.toString());
     }
 
     @Test
