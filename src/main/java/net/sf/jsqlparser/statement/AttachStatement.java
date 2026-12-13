@@ -15,8 +15,8 @@ import net.sf.jsqlparser.statement.select.PlainSelect;
 import java.util.List;
 
 /**
- * DuckDB's {@code ATTACH [DATABASE] [IF NOT EXISTS] path [AS alias] [(options)]}, which adds
- * another database file or remote database to the session.
+ * DuckDB's {@code ATTACH [OR REPLACE | IF NOT EXISTS] [DATABASE] path [AS alias] [(options)]},
+ * which adds another database file or remote database to the session.
  *
  * @see <a href="https://duckdb.org/docs/stable/sql/statements/attach">ATTACH</a>
  */
@@ -25,6 +25,8 @@ public class AttachStatement extends ASTNodeAccessImpl implements Statement {
     private String alias;
     private boolean usingDatabaseKeyword;
     private boolean ifNotExists;
+    private boolean orReplace;
+    private boolean databaseBeforeIfNotExists;
     private List<String> options;
 
     public String getDatabasePath() {
@@ -72,11 +74,35 @@ public class AttachStatement extends ASTNodeAccessImpl implements Statement {
 
     public void setIfNotExists(boolean ifNotExists) {
         this.ifNotExists = ifNotExists;
+        if (ifNotExists) {
+            orReplace = false;
+        }
     }
 
     public AttachStatement withIfNotExists(boolean ifNotExists) {
         setIfNotExists(ifNotExists);
         return this;
+    }
+
+    public boolean isOrReplace() {
+        return orReplace;
+    }
+
+    public void setOrReplace(boolean orReplace) {
+        this.orReplace = orReplace;
+        if (orReplace) {
+            ifNotExists = false;
+        }
+    }
+
+    public AttachStatement withOrReplace(boolean orReplace) {
+        setOrReplace(orReplace);
+        return this;
+    }
+
+    /** Preserve the DATABASE IF NOT EXISTS order accepted by earlier parser versions. */
+    public void setDatabaseBeforeIfNotExists(boolean databaseBeforeIfNotExists) {
+        this.databaseBeforeIfNotExists = databaseBeforeIfNotExists;
     }
 
     public List<String> getOptions() {
@@ -94,10 +120,16 @@ public class AttachStatement extends ASTNodeAccessImpl implements Statement {
 
     public StringBuilder appendTo(StringBuilder builder) {
         builder.append("ATTACH ");
+        if (orReplace) {
+            builder.append("OR REPLACE ");
+        }
+        if (ifNotExists && !databaseBeforeIfNotExists) {
+            builder.append("IF NOT EXISTS ");
+        }
         if (usingDatabaseKeyword) {
             builder.append("DATABASE ");
         }
-        if (ifNotExists) {
+        if (ifNotExists && databaseBeforeIfNotExists) {
             builder.append("IF NOT EXISTS ");
         }
         builder.append(databasePath);
