@@ -10,6 +10,8 @@
 package net.sf.jsqlparser.statement.select;
 
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.expression.JdbcParameter;
+import net.sf.jsqlparser.expression.operators.relational.LikeExpression;
 import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
@@ -28,10 +30,34 @@ import java.util.Locale;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class SQLiteTest {
+    @ParameterizedTest
+    @ValueSource(strings = {"MATCH", "NOT MATCH"})
+    void testMatchPredicate(String operator) throws JSQLParserException {
+        String sql = "SELECT rowid FROM docs WHERE docs " + operator + " ?";
+        PlainSelect select = (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed(sql, false,
+                parser -> parser.withDialect(Dialect.SQLITE));
+        LikeExpression match = assertInstanceOf(LikeExpression.class, select.getWhere());
+        assertEquals(LikeExpression.KeyWord.MATCH, match.getLikeKeyWord());
+        assertEquals(operator.startsWith("NOT"), match.isNot());
+        assertInstanceOf(JdbcParameter.class, match.getRightExpression());
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(sql));
+    }
+
+    @Test
+    void testMatchAsNameAndPredicate() throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT title AS match FROM docs WHERE title MATCH 'alpha' AND rowid > 1",
+                false, parser -> parser.withDialect(Dialect.SQLITE));
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT title match FROM docs");
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT MATCH(title) AGAINST ('alpha') FROM docs");
+    }
+
     @Test
     void testInsertOrReplaceUpsert() throws JSQLParserException {
         String sqlString = "INSERT OR REPLACE INTO kjobLocks VALUES (?, ?, ?)";
