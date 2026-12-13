@@ -435,11 +435,11 @@ public class ExpressionVisitorAdapter<T>
         if (analyticExpression.getExpression() != null) {
             subExpressions.add(analyticExpression.getExpression());
         }
-        if (analyticExpression.getDefaultValue() != null) {
-            subExpressions.add(analyticExpression.getDefaultValue());
-        }
         if (analyticExpression.getOffset() != null) {
             subExpressions.add(analyticExpression.getOffset());
+        }
+        if (analyticExpression.getDefaultValue() != null) {
+            subExpressions.add(analyticExpression.getDefaultValue());
         }
         if (analyticExpression.getKeep() != null) {
             subExpressions.add(analyticExpression.getKeep());
