@@ -12093,6 +12093,7 @@ Insert Insert():
     boolean useSet = false;
     Alias rowAlias = null;
     OutputClause outputClause = null;
+    SQLServerHints sqlServerHints;
 
     InsertConflictTarget conflictTarget = null;
     InsertConflictAction conflictAction = null;
@@ -12188,6 +12189,11 @@ Insert Insert():
                     && !(getToken(1).kind == K_OVERRIDING
                     && (getToken(2).kind == K_SYSTEM || getToken(2).kind == K_USER)) })
                 [<K_AS> { useAs = true; } ] name=AliasName() { table.setAlias(new Alias(name,useAs)); }]
+
+            // T-SQL: INSERT INTO t WITH ( <table_hint_limited> ) [ ( column_list ) ] ...
+            // ClickHouse's WITH (expression) AS name SELECT ... still starts the query
+            [ LOOKAHEAD(SQLServerHints() ( "(" | <K_SELECT> | <K_VALUES> | <K_DEFAULT> | <K_OUTPUT> ))
+                sqlServerHints=SQLServerHints() { table.setSqlServerHints(sqlServerHints); } ]
 
             [ LOOKAHEAD(2) columns=InsertColumnList() ]
 
