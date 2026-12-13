@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.Locale;
 import net.sf.jsqlparser.expression.Alias;
 import net.sf.jsqlparser.statement.piped.FromQuery;
+import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.LateralSubSelect;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.PlainSelect;
@@ -83,7 +84,8 @@ public class AddAliasesVisitor<T> implements SelectVisitor<T>, SelectItemVisitor
                 aliases.add(selectExpressionItem.getAlias().getName().toUpperCase(Locale.ROOT));
             }
         } else {
-            if (selectExpressionItem.getAlias() == null) {
+            if (selectExpressionItem.getAlias() == null
+                    && !(selectExpressionItem.getExpression() instanceof AllColumns)) {
                 while (true) {
                     String alias = getNextAlias().toUpperCase(Locale.ROOT);
                     if (!aliases.contains(alias)) {
