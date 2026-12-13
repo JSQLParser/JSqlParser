@@ -2445,6 +2445,14 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return isKeywordAhead("MATCH_RECOGNIZE") && getToken(2).kind == OPENING_BRACKET;
     }
 
+    /** INDEXED remains an identifier unless the two words start a SQLite table clause. */
+    private boolean isSqliteIndexSelectionAhead() {
+        Token token = getToken(1);
+        return (isWord(token, "INDEXED") && getToken(2).kind == K_BY
+                || token.kind == K_NOT && isWord(getToken(2), "INDEXED"))
+                && Dialect.SQLITE.name().equals(getAsString(Feature.dialect));
+    }
+
     /**
      * The conflict resolution of SQLite's INSERT OR &lt;algorithm&gt;. Every algorithm needs
      * Dialect.SQLITE, as ABORT, FAIL, IGNORE and ROLLBACK are SQLite's own wording; without a
@@ -11825,6 +11833,7 @@ Update Update():
     [ LOOKAHEAD(2) <K_LOW_PRIORITY> { modifierPriority = UpdateModifierPriority.LOW_PRIORITY; }]
     [ LOOKAHEAD(2) <K_IGNORE> { modifierIgnore = true; }]
     target=DmlTarget() { update.setTableReference(target); }
+    [ LOOKAHEAD({ isSqliteIndexSelectionAhead() }) SqliteIndexSelection(target.getTable()) ]
     [ LOOKAHEAD(2) indexHints=MySQLIndexHints() { target.getTable().setIndexHints(indexHints); } ]
     [ forPortionClause=ForPortionClause() { update.setForPortionClause(forPortionClause); } ]
     [ startJoins=JoinsList() ]
@@ -12601,6 +12610,7 @@ Delete Delete():
     <K_FROM> | <K_FROM>) { hasFrom = true; }]
 
     [ LOOKAHEAD(3) target=DmlTarget() { delete.setTableReference(target); table = target.getTable(); }
+        [ LOOKAHEAD({ isSqliteIndexSelectionAhead() }) SqliteIndexSelection(table) ]
         [ forPortionClause=ForPortionClause() { delete.setForPortionClause(forPortionClause); } ]
         [ LOOKAHEAD(2) joins=JoinsList() ] ]
     // T-SQL: DELETE [ FROM ] target [ OUTPUT ... ] [ WHERE ... ]
@@ -13142,7 +13152,7 @@ Table TableWithAlias():
 }
 {
     table=TableReference()
-    [ LOOKAHEAD({ isAliasAhead() }) alias=Alias() { table.setAlias(alias); }]
+    [ LOOKAHEAD({ !isSqliteIndexSelectionAhead() && isAliasAhead() }) alias=Alias() { table.setAlias(alias); }]
     [ LOOKAHEAD(<K_WITH> "(") sqlServerHints=SQLServerHints() { table.setSqlServerHints(sqlServerHints); } ]
     { return table; }
 }
@@ -14985,6 +14995,18 @@ SQLServerHints SQLServerHints() : {
     { return hints; }
 }
 
+/** SQLite requires the named index, or forbids index use with NOT INDEXED. */
+void SqliteIndexSelection(FromItem item):
+{ String name; }
+{
+    { requireSyntax(item instanceof Table, "SQLite index selection requires a table"); }
+    (
+        <K_NOT> ContextualKeyword("INDEXED") { ((Table) item).setNotIndexed(true); }
+        |
+        ContextualKeyword("INDEXED") <K_BY> name=ObjectName() { ((Table) item).setIndexedBy(name); }
+    )
+}
+
 MySQLIndexHint MySQLIndexHint():
 {
 	Token actionToken = null;
@@ -15494,7 +15516,9 @@ FromItem FromItem() #FromItem:
         LOOKAHEAD({ getAsBoolean(Feature.allowUnparenthesizedSubSelects) }) fromItem=Select()
     )
 
-    [ LOOKAHEAD({ !isMatchRecognizeAhead() && isAliasAhead() }) alias=Alias() { fromItem.setAlias(alias); } ]
+    [ LOOKAHEAD({ !isMatchRecognizeAhead() && !isSqliteIndexSelectionAhead() && isAliasAhead() })
+      alias=Alias() { fromItem.setAlias(alias); } ]
+    [ LOOKAHEAD({ isSqliteIndexSelectionAhead() }) SqliteIndexSelection(fromItem) ]
     [
         // BigQuery: UNNEST(array) AS alias WITH OFFSET AS offsetAlias
         LOOKAHEAD(2, { fromItem instanceof TableFunction })

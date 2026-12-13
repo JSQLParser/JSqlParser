@@ -61,6 +61,8 @@ public class Table extends ASTNodeAccessImpl
     private UnPivot unpivot;
 
     private List<MySQLIndexHint> mysqlIndexHints;
+    private String indexedBy;
+    private boolean notIndexed;
 
     private SQLServerHints sqlServerHints;
 
@@ -482,8 +484,37 @@ public class Table extends ASTNodeAccessImpl
         return this;
     }
 
-    /** Appends the MySQL index hints, each with a leading space, in their order. */
+    /** The index required by SQLite's INDEXED BY clause, or null if none is specified. */
+    public String getIndexedBy() {
+        return indexedBy;
+    }
+
+    public void setIndexedBy(String indexedBy) {
+        this.indexedBy = indexedBy;
+        if (indexedBy != null) {
+            notIndexed = false;
+        }
+    }
+
+    /** Whether SQLite's NOT INDEXED clause rules out using an index. */
+    public boolean isNotIndexed() {
+        return notIndexed;
+    }
+
+    public void setNotIndexed(boolean notIndexed) {
+        this.notIndexed = notIndexed;
+        if (notIndexed) {
+            indexedBy = null;
+        }
+    }
+
+    /** Appends SQLite index selection or MySQL index hints, each with a leading space. */
     public StringBuilder appendIndexHintsTo(StringBuilder builder) {
+        if (indexedBy != null) {
+            builder.append(" INDEXED BY ").append(indexedBy);
+        } else if (notIndexed) {
+            builder.append(" NOT INDEXED");
+        }
         if (mysqlIndexHints != null) {
             for (MySQLIndexHint hint : mysqlIndexHints) {
                 hint.appendTo(builder);

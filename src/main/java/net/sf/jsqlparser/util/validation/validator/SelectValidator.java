@@ -328,6 +328,9 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
         validateOptional(table.getPivot(), p -> p.accept(this, context));
         validateOptional(table.getUnPivot(), up -> up.accept(this, context));
 
+        if (table.getIndexedBy() != null) {
+            validateName(NamedObject.index, table.getIndexedBy());
+        }
         if (table.getIndexHints() != null) {
             for (MySQLIndexHint indexHint : table.getIndexHints()) {
                 if (isNotEmpty(indexHint.getIndexNames())) {
