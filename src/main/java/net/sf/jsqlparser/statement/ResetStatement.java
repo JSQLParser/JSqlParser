@@ -13,7 +13,7 @@ import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 
 /**
  * PostgreSQL {@code RESET configuration_parameter}, {@code RESET ALL} and {@code RESET TIME ZONE},
- * and MySQL {@code RESET PERSIST [[IF EXISTS] system_var_name]}, which {@link #isPersist()} marks.
+ * MySQL {@code RESET PERSIST [[IF EXISTS] system_var_name]} and DuckDB {@code RESET VARIABLE name}.
  *
  * @see <a href="https://www.postgresql.org/docs/current/sql-reset.html">PostgreSQL RESET</a>
  * @see <a href="https://dev.mysql.com/doc/refman/8.4/en/reset-persist.html">MySQL RESET PERSIST</a>
@@ -21,6 +21,7 @@ import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 public final class ResetStatement extends ASTNodeAccessImpl implements Statement {
 
     private String name = "";
+    private boolean variable;
     private boolean persist;
     private boolean ifExists;
 
@@ -37,7 +38,7 @@ public final class ResetStatement extends ASTNodeAccessImpl implements Statement
     }
 
     /**
-     * Returns the parameter or, for RESET PERSIST, the system variable; null when RESET PERSIST
+     * Returns the parameter, DuckDB variable or MySQL system variable; null when RESET PERSIST
      * names none and removes every persisted variable.
      */
     public String getName() {
@@ -48,6 +49,24 @@ public final class ResetStatement extends ASTNodeAccessImpl implements Statement
         this.name = name;
     }
 
+    /** Whether RESET names a DuckDB variable instead of a configuration parameter. */
+    public boolean isVariable() {
+        return variable;
+    }
+
+    public void setVariable(boolean variable) {
+        this.variable = variable;
+        if (variable) {
+            persist = false;
+            ifExists = false;
+        }
+    }
+
+    public ResetStatement withVariable(boolean variable) {
+        setVariable(variable);
+        return this;
+    }
+
     /** Whether this is MySQL RESET PERSIST, which removes persisted global system variables. */
     public boolean isPersist() {
         return persist;
@@ -55,6 +74,9 @@ public final class ResetStatement extends ASTNodeAccessImpl implements Statement
 
     public void setPersist(boolean persist) {
         this.persist = persist;
+        if (persist) {
+            variable = false;
+        }
     }
 
     public ResetStatement withPersist(boolean persist) {
@@ -78,6 +100,9 @@ public final class ResetStatement extends ASTNodeAccessImpl implements Statement
 
     public StringBuilder appendTo(StringBuilder builder) {
         builder.append("RESET ");
+        if (variable) {
+            return builder.append("VARIABLE ").append(name);
+        }
         if (!persist) {
             return builder.append(name);
         }

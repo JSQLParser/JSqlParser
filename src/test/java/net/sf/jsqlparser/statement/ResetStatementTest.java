@@ -27,8 +27,11 @@ import java.util.stream.Collectors;
 import net.sf.jsqlparser.parser.ASTNodeAccess;
 import net.sf.jsqlparser.parser.CCJSqlParser;
 import net.sf.jsqlparser.parser.Node;
+import net.sf.jsqlparser.parser.feature.Feature;
 import net.sf.jsqlparser.util.TablesNamesFinder;
 import net.sf.jsqlparser.util.deparser.StatementDeParser;
+import net.sf.jsqlparser.util.validation.Validation;
+import net.sf.jsqlparser.util.validation.feature.FeaturesAllowed;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -38,6 +41,36 @@ public class ResetStatementTest {
     private static final Consumer<CCJSqlParser> MYSQL = parser -> parser.withDialect(Dialect.MYSQL);
     private static final Consumer<CCJSqlParser> NO_DIALECT = parser -> {
     };
+
+    @ParameterizedTest
+    @ValueSource(strings = {"min_id", "\"report.year\"", "variable"})
+    void resetsDuckDbVariables(String name) throws JSQLParserException {
+        String sql = "RESET VARIABLE " + name;
+        ResetStatement reset = (ResetStatement) assertSqlCanBeParsedAndDeparsed(sql, false);
+        assertTrue(reset.isVariable());
+        assertEquals(name, reset.getName());
+        assertEquals(sql, deparse(reset));
+    }
+
+    @Test
+    void variableAloneRemainsAParameter() throws JSQLParserException {
+        ResetStatement reset = (ResetStatement) CCJSqlParserUtil
+                .parseStatements("RESET variable; SELECT 1").get(0);
+        assertFalse(reset.isVariable());
+        assertEquals("variable", reset.getName());
+        assertEquals("RESET variable", reset.toString());
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse("RESET VARIABLE x",
+                parser -> parser.withDialect(Dialect.POSTGRESQL)));
+    }
+
+    @Test
+    void validatesVariableSeparatelyFromParameter() {
+        String sql = "RESET VARIABLE min_id";
+        FeaturesAllowed variables = new FeaturesAllowed("variables", Feature.resetVariable);
+        FeaturesAllowed parameters = new FeaturesAllowed("parameters", Feature.reset);
+        assertThat(Validation.validate(List.of(variables), sql)).isEmpty();
+        assertThat(Validation.validate(List.of(parameters), sql)).hasSize(1);
+    }
 
     @Test
     public void tesResetTZ() throws JSQLParserException {

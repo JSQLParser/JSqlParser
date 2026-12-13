@@ -9550,12 +9550,20 @@ SetStatement SqlServerSetOnOffOptions(): {
 
 ResetStatement Reset(): {
     String name;
-    ResetStatement reset;
+    boolean variable = false;
     Token all;
 }
 {
-    <K_RESET> ( name = ConfigurationParameterName() | all = <K_ALL> {name = all.image; } )
-    { reset = new ResetStatement(name);   return reset; }
+    <K_RESET>
+    (
+        // RESET variable alone still resets the PostgreSQL parameter named variable.
+        LOOKAHEAD({ isKeywordAhead("VARIABLE") && getAsString(Feature.dialect) == null
+                && isNameToken(getToken(2)) })
+        ContextualKeyword("VARIABLE") name=ObjectName() { variable = true; }
+        | name=ConfigurationParameterName()
+        | all=<K_ALL> { name = all.image; }
+    )
+    { return new ResetStatement(name).withVariable(variable); }
 }
 
 /**
