@@ -23173,6 +23173,7 @@ TableElement TableIndexSpec(boolean createContext):
         typeToken=<K_INDEX>
         [ LOOKAHEAD({ getToken(1).kind != OPENING_BRACKET
                 && getToken(1).kind != K_USING }) indexName=ObjectName() ]
+        clustering=SqlServerIndexClustering()
         [ using=UsingIndexType() ]
         columns=IndexColumnsWithParamsList()
         TableIndexOptions(createContext, indexOptions)
@@ -26464,6 +26465,9 @@ IndexSpecOption IndexSpecOption():
         |
         <K_VISIBLE> { option = IndexSpecOption.visibility(true); }
         |
+        // CockroachDB spells an invisible index NOT VISIBLE
+        LOOKAHEAD(2) <K_NOT> <K_VISIBLE> { option = IndexSpecOption.notVisible(); }
+        |
         <K_INVISIBLE> { option = IndexSpecOption.visibility(false); }
     )
     { return option; }
@@ -26965,6 +26969,7 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
     CheckConstraint checkCs = null;
     IndexOptions.Clustering clustering = null;
     String using = null;
+    List<KeyElement> keyColumns = null;
 }
 {
     <K_CONSTRAINT>
@@ -26979,8 +26984,8 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
               index = new KeyConstraint().withType(alterExp.getConstraintType())
                       .withIndexName(sk3).withUseConstraintKeyword(true);
             }
-            columnNames=ColumnsNamesList() {
-              index.setColumnsNames(columnNames);
+            keyColumns=IndexKeyColumns(true) {
+              index.setColumns(keyColumns);
               alterExp.setConstraint(index);
             }
         )
@@ -26996,13 +27001,13 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
                 clustering=SqlServerIndexClustering()
                 [ LOOKAHEAD({ getToken(1).kind == K_USING && getToken(2).kind != K_INDEX })
                     using=UsingIndexType() ]
-                columnNames=ColumnsNamesList()
+                keyColumns=IndexKeyColumns(true)
                 {
                     index = new KeyConstraint()
                         .withName(sk3)
                         .withType(tk.image + " " + tk2.image)
                         .withClustering(clustering).withUsing(using)
-                        .withColumnsNames(columnNames);
+                        .withColumns(keyColumns);
                     alterExp.setConstraint(index);
                 }
                 AlterExpressionConstraintTail(alterExp, index)
@@ -27033,13 +27038,13 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
                   clustering=SqlServerIndexClustering()
                   [ LOOKAHEAD({ getToken(1).kind == K_USING && getToken(2).kind != K_INDEX })
                       using=UsingIndexType() ]
-                  columnNames=ColumnsNamesList()
+                  keyColumns=IndexKeyColumns(true)
                   {
                       index = new KeyConstraint()
                         .withName(sk3)
                         .withType(tk.image + (tk2!=null?" " + tk2.image:""))
                         .withClustering(clustering).withUsing(using)
-                        .withColumnsNames(columnNames);
+                        .withColumns(keyColumns);
                       alterExp.setConstraint(index);
                   }
                   AlterExpressionConstraintTail(alterExp, index)
@@ -30024,7 +30029,7 @@ Statement Create():
          *  Create Index uses CreateParameter() which allows all kind of tokens
          *  it can conflict with other statements and must be at the end right now
          */
-        statement = CreateIndex()
+        statement = CreateIndex() { ((CreateIndex) statement).setOrReplace(isUsingOrReplace); }
         |
         captureRest = captureRest()
         { statement = unsupportedCreate(isUsingOrReplace, captureRest); }
