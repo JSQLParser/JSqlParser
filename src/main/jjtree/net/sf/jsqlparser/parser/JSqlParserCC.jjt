@@ -5473,6 +5473,57 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     }
 
     /**
+     * Builds a key element from its parsed attributes. The attributes are always typed. Outside the
+     * PostgreSQL dialect they are also written to the element's token list, in source order, which
+     * is where callers found them before the typed fields existed.
+     */
+    private KeyElement keyElement(String columnName, Expression expression,
+            boolean expressionParenthesized, Integer prefixLength, String collation,
+            String operatorClass, List<IndexOption> operatorClassParameters, Token sortOrder,
+            Token nullOrdering, List<String> leadingParams, List<String> trailingParams) {
+        List<String> params = new ArrayList<String>(leadingParams);
+        if (!isPostgreSqlDialect()) {
+            if (collation != null) {
+                params.add("COLLATE");
+                params.add(collation);
+            }
+            if (operatorClass != null) {
+                params.add(operatorClass);
+                if (operatorClassParameters != null) {
+                    params.add(PlainSelect.getStringList(operatorClassParameters, true, true));
+                }
+            }
+            if (sortOrder != null) {
+                params.add(sortOrder.image);
+            }
+            if (nullOrdering != null) {
+                params.add("NULLS");
+                params.add(nullOrdering.image);
+            }
+        }
+        params.addAll(trailingParams);
+        KeyElement element = expression != null
+                ? new KeyElement(expression, params.isEmpty() ? null : params)
+                : new KeyElement(columnName, params.isEmpty() ? null : params);
+        element.setCollation(collation);
+        element.setPrefixLength(prefixLength);
+        element.setExpressionParenthesized(expressionParenthesized);
+        if (operatorClass != null) {
+            element.setOperatorClass(operatorClass);
+            element.setOperatorClassParameters(operatorClassParameters);
+        }
+        if (sortOrder != null) {
+            element.setSortOrder(KeyElement.SortOrder.valueOf(
+                    sortOrder.image.toUpperCase(Locale.ROOT)));
+        }
+        if (nullOrdering != null) {
+            element.setNullOrdering(KeyElement.NullOrdering.valueOf(
+                    nullOrdering.image.toUpperCase(Locale.ROOT)));
+        }
+        return element;
+    }
+
+    /**
      * Without a dialect, a column name followed by one integer in parentheses stays a MySQL key-part
      * prefix length, as in KEY k (s(10)). PostgreSQL reads the same text as a function call.
      *
@@ -21181,7 +21232,8 @@ List<KeyElement> ColumnNamesWithParamsList() : {
 
 KeyElement IndexColumnWithParams(): {
     String columnName = null;
-    List<String> columnParams = new ArrayList<String>();
+    List<String> leadingParams = new ArrayList<String>();
+    List<String> trailingParams = new ArrayList<String>();
     List<String> parameter = null;
     Expression expression = null;
     String collation = null;
@@ -21189,8 +21241,6 @@ KeyElement IndexColumnWithParams(): {
     List<IndexOption> operatorClassParameters = null;
     Token sortOrder = null;
     Token nullOrdering = null;
-    KeyElement column = null;
-    boolean postgres = Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect));
     boolean expressionParenthesized = true;
     Token prefix = null;
     Integer prefixLength = null;
@@ -21219,58 +21269,28 @@ KeyElement IndexColumnWithParams(): {
             if (columnName != null && prefix.image.length() <= 9) {
                 prefixLength = Integer.valueOf(prefix.image);
             } else {
-                columnParams.add("(" + prefix.image + ")");
+                leadingParams.add("(" + prefix.image + ")");
             }
         }
     ]
-    [ LOOKAHEAD("(", { !Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect)) }) parameter=CreateParameter() { columnParams.addAll(parameter); } ]
-    [ LOOKAHEAD(2) <K_COLLATE> collation=IndexKeyAttributeName()
-        { if (!postgres) { columnParams.add("COLLATE"); columnParams.add(collation); } } ]
+    [ LOOKAHEAD("(", { !isPostgreSqlDialect() }) parameter=CreateParameter() { leadingParams.addAll(parameter); } ]
+    [ LOOKAHEAD(2) <K_COLLATE> collation=IndexKeyAttributeName() ]
     [ LOOKAHEAD(2, IndexKeyAttributeName(), {
             getToken(1).kind == S_IDENTIFIER || getToken(1).kind == S_QUOTED_IDENTIFIER
-            || (Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
+            || (isPostgreSqlDialect()
                 && getToken(1).kind != K_ASC && getToken(1).kind != K_DESC
                 && getToken(1).kind != K_NULLS && getToken(1).kind != K_COLLATE
                 && getToken(1).kind != K_WITH && getToken(1).kind != K_WITHOUT) })
         operatorClass=IndexKeyAttributeName()
         [ LOOKAHEAD(2) operatorClassParameters=PostgreSqlOptions(false) ]
-        {
-            if (!postgres) {
-                columnParams.add(operatorClass);
-                if (operatorClassParameters != null) {
-                    columnParams.add(PlainSelect.getStringList(
-                            operatorClassParameters, true, true));
-                }
-            }
-        }
     ]
-    [ LOOKAHEAD(2) (sortOrder=<K_ASC> | sortOrder=<K_DESC>)
-        { if (!postgres) { columnParams.add(sortOrder.image); } } ]
-    [ LOOKAHEAD(2) <K_NULLS> (nullOrdering=<K_FIRST> | nullOrdering=<K_LAST>)
-        { if (!postgres) { columnParams.add("NULLS"); columnParams.add(nullOrdering.image); } } ]
-    ( LOOKAHEAD(2, { !Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect)) && getToken(1).kind != K_WITH && getToken(1).kind != K_WITHOUT }) parameter=CreateParameter() { columnParams.addAll(parameter); } )*
+    [ LOOKAHEAD(2) (sortOrder=<K_ASC> | sortOrder=<K_DESC>) ]
+    [ LOOKAHEAD(2) <K_NULLS> (nullOrdering=<K_FIRST> | nullOrdering=<K_LAST>) ]
+    ( LOOKAHEAD(2, { !isPostgreSqlDialect() && getToken(1).kind != K_WITH && getToken(1).kind != K_WITHOUT }) parameter=CreateParameter() { trailingParams.addAll(parameter); } )*
     {
-        column = expression != null
-                ? new KeyElement(expression,
-                        columnParams.isEmpty() ? null : columnParams)
-                : new KeyElement(columnName,
-                        columnParams.isEmpty() ? null : columnParams);
-        column.setCollation(collation);
-        column.setPrefixLength(prefixLength);
-        column.setExpressionParenthesized(expressionParenthesized);
-        if (operatorClass != null) {
-            column.setOperatorClass(operatorClass);
-            column.setOperatorClassParameters(operatorClassParameters);
-        }
-        if (sortOrder != null) {
-            column.setSortOrder(KeyElement.SortOrder.valueOf(
-                    sortOrder.image.toUpperCase(Locale.ROOT)));
-        }
-        if (nullOrdering != null) {
-            column.setNullOrdering(KeyElement.NullOrdering.valueOf(
-                    nullOrdering.image.toUpperCase(Locale.ROOT)));
-        }
-        return column;
+        return keyElement(columnName, expression, expressionParenthesized, prefixLength,
+                collation, operatorClass, operatorClassParameters, sortOrder, nullOrdering,
+                leadingParams, trailingParams);
     }
 }
 
@@ -21479,11 +21499,7 @@ void CreateIndexTailOption(CreateIndex statement, Index index):
         algorithmOrLock=IndexAlgorithmOrLockOption()
         { statement.addAlgorithmOrLockOptions(algorithmOrLock); }
         |
-        LOOKAHEAD(IndexSpecOption(), { !(getToken(1).kind == K_USING && getToken(2).kind == K_INDEX) })
-        option=IndexSpecOption() { index.getIndexOptions().addSpecOptions(option); }
-        |
-        parameter=CreateParameter()
-        { index.getIndexOptions().addSpecOptions(IndexSpecOption.raw(parameter)); }
+        option=IndexSpecOptionOrTokens() { index.getIndexOptions().addSpecOptions(option); }
     )
 }
 
@@ -23170,23 +23186,10 @@ TableElement TableIndexSpec(boolean createContext):
             }
         }
         |
-        typeToken=<K_INDEX>
+        ( typeToken=<K_INDEX> | typeToken=<K_KEY> )
         [ LOOKAHEAD({ getToken(1).kind != OPENING_BRACKET
                 && getToken(1).kind != K_USING }) indexName=ObjectName() ]
         clustering=SqlServerIndexClustering()
-        [ using=UsingIndexType() ]
-        columns=IndexColumnsWithParamsList()
-        TableIndexOptions(createContext, indexOptions)
-        {
-            index = new Index().withType(createContext ? typeToken.image : null)
-                    .withIndexKeyword(typeToken.image).withKind(Index.Kind.INDEX)
-                    .withName(indexName).withUsing(using).withColumns(columns)
-                    .withSpecOptions(indexOptions);
-        }
-        |
-        typeToken=<K_KEY>
-        [ LOOKAHEAD({ getToken(1).kind != OPENING_BRACKET
-                && getToken(1).kind != K_USING }) indexName=ObjectName() ]
         [ using=UsingIndexType() ]
         columns=IndexColumnsWithParamsList()
         TableIndexOptions(createContext, indexOptions)
@@ -23234,11 +23237,7 @@ void TableIndexOptions(boolean createContext, List<IndexSpecOption> options):
                 && getToken(1).kind != K_DEFERRABLE && !isKeywordAhead("INITIALLY")
                 && !(getToken(1).kind == K_NOT && (getToken(2).kind == K_DEFERRABLE
                     || "VALID".equalsIgnoreCase(getToken(2).image))) })
-            (
-                LOOKAHEAD(IndexSpecOption()) option=IndexSpecOption() { options.add(option); }
-                |
-                parameter=CreateParameter() { options.add(IndexSpecOption.raw(parameter)); }
-            )
+            option=IndexSpecOptionOrTokens() { options.add(option); }
         )*
         |
         LOOKAHEAD({ !createContext })
@@ -26440,6 +26439,22 @@ String UsingIndexType() :
 }
 
 /** MySQL's index_option, shared by CREATE INDEX and the key definitions of CREATE/ALTER TABLE. */
+/** A typed index option where the words form one, otherwise the next tokens kept as written. */
+IndexSpecOption IndexSpecOptionOrTokens():
+{
+    IndexSpecOption option;
+    List<String> parameter;
+}
+{
+    (
+        LOOKAHEAD(IndexSpecOption(), { !(getToken(1).kind == K_USING && getToken(2).kind == K_INDEX) })
+        option=IndexSpecOption()
+        |
+        parameter=CreateParameter() { option = IndexSpecOption.raw(parameter); }
+    )
+    { return option; }
+}
+
 IndexSpecOption IndexSpecOption():
 {
     Token token;
@@ -26997,7 +27012,9 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
                 constraints=AlterExpressionConstraintState() { alterExp.setConstraints(constraints); }
             )
             |
-            ( tk=<K_PRIMARY> tk2=<K_KEY>
+            (
+                ( tk=<K_PRIMARY> tk2=<K_KEY>
+                    | tk=<K_UNIQUE> { tk2 = null; } [ tk2=<K_KEY> | tk2=<K_INDEX> ] )
                 clustering=SqlServerIndexClustering()
                 [ LOOKAHEAD({ getToken(1).kind == K_USING && getToken(2).kind != K_INDEX })
                     using=UsingIndexType() ]
@@ -27005,7 +27022,7 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
                 {
                     index = new KeyConstraint()
                         .withName(sk3)
-                        .withType(tk.image + " " + tk2.image)
+                        .withType(tk.image + (tk2 != null ? " " + tk2.image : ""))
                         .withClustering(clustering).withUsing(using)
                         .withColumns(keyColumns);
                     alterExp.setConstraint(index);
@@ -27031,23 +27048,6 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
                     checkCs.setNoInherit(true);
                 } ]
                 { alterExp.setConstraint(checkCs); }
-            )
-            |
-            (
-                tk=<K_UNIQUE> (tk2=<K_KEY> | tk2=<K_INDEX>)?
-                  clustering=SqlServerIndexClustering()
-                  [ LOOKAHEAD({ getToken(1).kind == K_USING && getToken(2).kind != K_INDEX })
-                      using=UsingIndexType() ]
-                  keyColumns=IndexKeyColumns(true)
-                  {
-                      index = new KeyConstraint()
-                        .withName(sk3)
-                        .withType(tk.image + (tk2!=null?" " + tk2.image:""))
-                        .withClustering(clustering).withUsing(using)
-                        .withColumns(keyColumns);
-                      alterExp.setConstraint(index);
-                  }
-                  AlterExpressionConstraintTail(alterExp, index)
             )
             |
             (
