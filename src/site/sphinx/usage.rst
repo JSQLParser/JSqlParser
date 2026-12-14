@@ -3915,3 +3915,43 @@ of the statement text are unknown. Validators report ``explain``, ``prepare``,
 include ``prepare``, ``executeExecute``, ``executeUsing`` and ``doStatement``. Feature analysis
 reports ``MODIFIES_SESSION`` instead of ``RETURNS_RESULT_SET`` for ``EXPLAIN ... INTO``, and reads
 the expressions of MySQL's ``DO`` instead of reporting ``OPAQUE``.
+
+Index definitions
+==============================
+
+``IndexDefinitions.of(statement)`` reports what a statement says about indexes. The result is the
+same for ``CREATE INDEX``, an index declared in ``CREATE TABLE`` or ``ALTER TABLE``, and a
+``PRIMARY KEY``, ``UNIQUE`` or ``EXCLUDE`` constraint, and it does not depend on where the parser
+stores a clause for a particular statement form or dialect.
+
+.. code-block:: java
+
+    Statement statement = CCJSqlParserUtil.parse(
+            "ALTER TABLE t ADD UNIQUE INDEX uk (name(20) DESC) USING BTREE COMMENT 'lookup', "
+                    + "ALGORITHM=INPLACE");
+    IndexStatement indexes = IndexDefinitions.of(statement);
+
+    IndexDefinition index = indexes.getDefinitions().get(0);
+    index.getIndexName();                        // uk
+    index.isUnique();                            // true
+    index.getConstraint().getKind();             // UNIQUE
+    index.getUsingMethod();                      // BTREE
+    index.getComment();                          // lookup
+    index.getKeys().get(0).getColumnName();      // name
+    index.getKeys().get(0).getPrefixLength();    // 20
+    index.getKeys().get(0).getSortOrder();       // DESC
+    indexes.getStatementOptions();               // [ALGORITHM=INPLACE]
+
+An ``IndexDefinition`` is a snapshot for reading. It holds the meaning of each clause, not its
+spelling: ``INCLUDE`` columns are ``getIncludedColumns()``, ``NOT VISIBLE`` and ``INVISIBLE`` are
+both ``Visibility.INVISIBLE``. It reports only what the SQL says and never a name or default that a
+database would derive. To change a statement, edit its AST as before.
+
+``getDiagnostics()`` lists what the definition could not state. ``UNRECOGNIZED`` carries tokens
+that have no field, so an empty list of that kind means nothing was left out. ``AMBIGUOUS_KEY``
+marks a key written ``name(10)``, which is a prefix length in MySQL and a function call in
+PostgreSQL; the definition holds the reading the parser chose.
+
+Options of the whole statement, such as MySQL's ``ALGORITHM`` and ``LOCK``, are on
+``IndexStatement`` and are not copied to each index. ``ADD CONSTRAINT ... USING INDEX name``
+defines no index and is reported by ``getExistingIndexUses()``.
