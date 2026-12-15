@@ -9,6 +9,7 @@
  */
 package net.sf.jsqlparser.statement.create.index;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import net.sf.jsqlparser.expression.Expression;
@@ -23,18 +24,16 @@ public final class IndexKey extends IndexColumn {
     private final String exclusionOperator;
     private final boolean withoutOverlaps;
 
-    IndexKey(String columnName, Expression expression, SortOrder sortOrder, NullsOrder nullsOrder,
-            Integer prefixLength, String collation, String operatorClass,
-            List<IndexDefinitionOption> operatorClassParameters, String exclusionOperator,
-            boolean withoutOverlaps) {
-        super(columnName, sortOrder, nullsOrder);
-        this.expression = expression;
-        this.prefixLength = prefixLength;
-        this.collation = collation;
-        this.operatorClass = operatorClass;
-        this.operatorClassParameters = Collections.unmodifiableList(operatorClassParameters);
-        this.exclusionOperator = exclusionOperator;
-        this.withoutOverlaps = withoutOverlaps;
+    IndexKey(Builder b) {
+        super(b.columnName, b.sortOrder, b.nullsOrder);
+        this.expression = b.expression;
+        this.prefixLength = b.prefixLength;
+        this.collation = b.collation;
+        this.operatorClass = b.operatorClass;
+        this.operatorClassParameters =
+                Collections.unmodifiableList(new ArrayList<>(b.operatorClassParameters));
+        this.exclusionOperator = b.exclusionOperator;
+        this.withoutOverlaps = b.withoutOverlaps;
     }
 
     /** The key expression; null for a column key. */
@@ -77,30 +76,34 @@ public final class IndexKey extends IndexColumn {
     public String toString() {
         StringBuilder sb = new StringBuilder();
         sb.append(expression != null ? "expr(" + expression + ")" : getColumnName());
-        if (prefixLength != null) {
-            sb.append(" prefix=").append(prefixLength);
-        }
-        if (collation != null) {
-            sb.append(" collate=").append(collation);
-        }
-        if (operatorClass != null) {
-            sb.append(" opclass=").append(operatorClass);
-            if (!operatorClassParameters.isEmpty()) {
-                sb.append(operatorClassParameters);
-            }
-        }
-        if (getSortOrder() != SortOrder.UNSPECIFIED) {
-            sb.append(' ').append(getSortOrder());
-        }
-        if (getNullsOrder() != NullsOrder.UNSPECIFIED) {
-            sb.append(" NULLS_").append(getNullsOrder());
-        }
-        if (exclusionOperator != null) {
-            sb.append(" WITH ").append(exclusionOperator);
-        }
-        if (withoutOverlaps) {
-            sb.append(" WITHOUT_OVERLAPS");
-        }
+        IndexDefinition.describe(sb, prefixLength != null, " prefix=", prefixLength, "");
+        IndexDefinition.describe(sb, collation != null, " collate=", collation, "");
+        IndexDefinition.describe(sb, operatorClass != null, " opclass=", operatorClass, "");
+        IndexDefinition.describe(sb, operatorClass != null && !operatorClassParameters.isEmpty(),
+                "", operatorClassParameters, "");
+        IndexDefinition.describe(sb, getSortOrder() != SortOrder.UNSPECIFIED, " ", getSortOrder(),
+                "");
+        IndexDefinition.describe(sb, getNullsOrder() != NullsOrder.UNSPECIFIED, " NULLS_",
+                getNullsOrder(), "");
+        IndexDefinition.describe(sb, exclusionOperator != null, " WITH ", exclusionOperator, "");
+        IndexDefinition.describe(sb, withoutOverlaps, " WITHOUT_OVERLAPS", "", "");
         return sb.toString();
+    }
+
+    static final class Builder {
+        String columnName;
+        Expression expression;
+        SortOrder sortOrder = SortOrder.UNSPECIFIED;
+        NullsOrder nullsOrder = NullsOrder.UNSPECIFIED;
+        Integer prefixLength;
+        String collation;
+        String operatorClass;
+        List<IndexDefinitionOption> operatorClassParameters = new ArrayList<>();
+        String exclusionOperator;
+        boolean withoutOverlaps;
+
+        IndexKey build() {
+            return new IndexKey(this);
+        }
     }
 }

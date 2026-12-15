@@ -54,7 +54,7 @@ public final class IndexDefinition implements Serializable {
     private final List<IndexDefinitionOption> options;
     private final List<IndexDiagnostic> diagnostics;
 
-    private IndexDefinition(Builder b) {
+    IndexDefinition(Builder b) {
         origin = b.origin;
         indexNameParts = Collections.unmodifiableList(new ArrayList<>(b.indexNameParts));
         table = b.table;
@@ -166,53 +166,32 @@ public final class IndexDefinition implements Serializable {
     @Override
     public String toString() {
         StringBuilder sb = new StringBuilder("IndexDefinition{").append(origin);
-        if (getIndexName() != null) {
-            sb.append(" index=").append(getIndexName());
-        }
-        if (table != null) {
-            sb.append(" table=").append(table);
-        }
-        if (partitionScope != PartitionScope.DEFAULT) {
-            sb.append(' ').append(partitionScope);
-        }
-        if (unique) {
-            sb.append(" unique");
-        }
-        if (constraint.getKind() != IndexConstraint.Kind.NONE) {
-            sb.append(" constraint=[").append(constraint).append(']');
-        }
-        if (!nullPolicy.isUnspecified()) {
-            sb.append(" nulls=").append(nullPolicy);
-        }
-        if (!indexKinds.isEmpty()) {
-            sb.append(" kinds=").append(indexKinds);
-        }
-        if (usingMethod != null) {
-            sb.append(" using=").append(usingMethod);
-        }
+        describe(sb, getIndexName() != null, " index=", getIndexName(), "");
+        describe(sb, table != null, " table=", table, "");
+        describe(sb, partitionScope != PartitionScope.DEFAULT, " ", partitionScope, "");
+        describe(sb, unique, " unique", "", "");
+        describe(sb, constraint.getKind() != IndexConstraint.Kind.NONE, " constraint=[", constraint,
+                "]");
+        describe(sb, !nullPolicy.isUnspecified(), " nulls=", nullPolicy, "");
+        describe(sb, !indexKinds.isEmpty(), " kinds=", indexKinds, "");
+        describe(sb, usingMethod != null, " using=", usingMethod, "");
         sb.append(" keys=").append(keys);
-        if (!includedColumns.isEmpty()) {
-            sb.append(" included=").append(includedColumns);
-        }
-        if (predicate != null) {
-            sb.append(" where=").append(predicate);
-        }
-        if (visibility != Visibility.UNSPECIFIED) {
-            sb.append(' ').append(visibility);
-        }
-        if (comment != null) {
-            sb.append(" comment=<").append(comment).append('>');
-        }
-        if (!storage.isUnspecified()) {
-            sb.append(" storage=[").append(storage).append(']');
-        }
-        if (!options.isEmpty()) {
-            sb.append(" options=").append(options);
-        }
-        if (!diagnostics.isEmpty()) {
-            sb.append(" diagnostics=").append(diagnostics);
-        }
+        describe(sb, !includedColumns.isEmpty(), " included=", includedColumns, "");
+        describe(sb, predicate != null, " where=", predicate, "");
+        describe(sb, visibility != Visibility.UNSPECIFIED, " ", visibility, "");
+        describe(sb, comment != null, " comment=<", comment, ">");
+        describe(sb, !storage.isUnspecified(), " storage=[", storage, "]");
+        describe(sb, !options.isEmpty(), " options=", options, "");
+        describe(sb, !diagnostics.isEmpty(), " diagnostics=", diagnostics, "");
         return sb.append('}').toString();
+    }
+
+    /** Appends one part of a description when the definition has it. */
+    static void describe(StringBuilder sb, boolean present, String prefix, Object value,
+            String suffix) {
+        if (present) {
+            sb.append(prefix).append(value).append(suffix);
+        }
     }
 
     static final class Builder {

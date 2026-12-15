@@ -18,30 +18,6 @@ import java.util.List;
  * indexes that already exist, and the options that apply to the statement as a whole.
  */
 public final class IndexStatement implements Serializable {
-    /** A constraint attached to an existing index (ADD CONSTRAINT ... USING INDEX name). */
-    public static final class ExistingIndexUse implements Serializable {
-        private final IndexConstraint constraint;
-        private final String existingIndexName;
-
-        ExistingIndexUse(IndexConstraint constraint, String existingIndexName) {
-            this.constraint = constraint;
-            this.existingIndexName = existingIndexName;
-        }
-
-        public IndexConstraint getConstraint() {
-            return constraint;
-        }
-
-        public String getExistingIndexName() {
-            return existingIndexName;
-        }
-
-        @Override
-        public String toString() {
-            return "ExistingIndexUse{" + constraint + " index=" + existingIndexName + "}";
-        }
-    }
-
     private final List<IndexDefinition> definitions;
     private final List<ExistingIndexUse> existingIndexUses;
     private final List<IndexDefinitionOption> statementOptions;
@@ -103,5 +79,29 @@ public final class IndexStatement implements Serializable {
                     .append(concurrently ? " CONCURRENTLY" : "");
         }
         return sb.toString();
+    }
+
+    /** A constraint attached to an existing index (ADD CONSTRAINT ... USING INDEX name). */
+    public static final class ExistingIndexUse implements Serializable {
+        private final IndexConstraint constraint;
+        private final String existingIndexName;
+
+        ExistingIndexUse(IndexConstraint constraint, String existingIndexName) {
+            this.constraint = constraint;
+            this.existingIndexName = existingIndexName;
+        }
+
+        public IndexConstraint getConstraint() {
+            return constraint;
+        }
+
+        public String getExistingIndexName() {
+            return existingIndexName;
+        }
+
+        @Override
+        public String toString() {
+            return "ExistingIndexUse{" + constraint + " index=" + existingIndexName + "}";
+        }
     }
 }

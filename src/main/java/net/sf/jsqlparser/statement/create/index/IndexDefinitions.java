@@ -11,7 +11,6 @@ package net.sf.jsqlparser.statement.create.index;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import net.sf.jsqlparser.expression.Expression;
@@ -99,10 +98,9 @@ public final class IndexDefinitions {
                         ? IndexOrigin.DeclarationSite.COLUMN
                         : IndexOrigin.DeclarationSite.TABLE);
                 if (b.keys.isEmpty() && column != null) {
-                    b.keys.add(new IndexKey(column.getColumnName(), null,
-                            IndexColumn.SortOrder.UNSPECIFIED, IndexColumn.NullsOrder.UNSPECIFIED,
-                            null, null, null, Collections.<IndexDefinitionOption>emptyList(), null,
-                            false));
+                    IndexKey.Builder key = new IndexKey.Builder();
+                    key.columnName = column.getColumnName();
+                    b.keys.add(key.build());
                 }
                 b.table = createTable.getTable();
                 definitions.add(b.build());
@@ -137,39 +135,44 @@ public final class IndexDefinitions {
                     ((ConstraintUsingIndex) constraint).getExistingIndexName()));
             return;
         }
-        IndexDefinition.Builder b;
-        Index index = expression.getIndex();
-        if (constraint != null && kind(constraint.getKind()) != null) {
-            b = fromConstraint(constraint, kind(constraint.getKind()));
-        } else if (index != null) {
-            b = fromIndex(index);
-        } else {
-            return;
-        }
-        if (b.keys.isEmpty()) {
+        IndexDefinition.Builder b = addedIndex(expression);
+        if (b == null || b.keys.isEmpty()) {
             return;
         }
         b.origin = new IndexOrigin(IndexOrigin.StatementKind.ALTER_TABLE,
                 IndexOrigin.DeclarationSite.TABLE);
         b.constraint = withStates(b.constraint, expression.getConstraints());
         b.table = alter.getTable();
-        // Some ALTER forms keep the clauses after the key list on the action itself.
-        List<String> rest = expression.getParameters();
-        if (rest != null && !rest.isEmpty()) {
-            List<String> tokens = new ArrayList<>(rest);
-            if (tokens.size() >= 4 && "USING".equalsIgnoreCase(tokens.get(0))
-                    && "INDEX".equalsIgnoreCase(tokens.get(1))
-                    && "TABLESPACE".equalsIgnoreCase(tokens.get(2))) {
-                b.locationKind = "TABLESPACE";
-                b.locationName = tokens.get(3);
-                tokens = tokens.subList(4, tokens.size());
-            } else if (tokens.size() >= 2 && "USING".equalsIgnoreCase(tokens.get(0))) {
-                b.usingMethod = tokens.get(1);
-                tokens = tokens.subList(2, tokens.size());
-            }
-            unrecognized(b, tokens, null);
-        }
+        readActionParameters(b, expression.getParameters());
         definitions.add(b.build());
+    }
+
+    /** The index an ADD action declares, or null when it declares none. */
+    private static IndexDefinition.Builder addedIndex(AlterExpression expression) {
+        NamedConstraint constraint = expression.getConstraint();
+        if (constraint != null && kind(constraint.getKind()) != null) {
+            return fromConstraint(constraint, kind(constraint.getKind()));
+        }
+        return expression.getIndex() == null ? null : fromIndex(expression.getIndex());
+    }
+
+    /** Some ALTER forms keep the clauses after the key list on the action itself. */
+    private static void readActionParameters(IndexDefinition.Builder b, List<String> rest) {
+        if (rest == null || rest.isEmpty()) {
+            return;
+        }
+        List<String> tokens = new ArrayList<>(rest);
+        if (tokens.size() >= 4 && "USING".equalsIgnoreCase(tokens.get(0))
+                && "INDEX".equalsIgnoreCase(tokens.get(1))
+                && "TABLESPACE".equalsIgnoreCase(tokens.get(2))) {
+            b.locationKind = "TABLESPACE";
+            b.locationName = tokens.get(3);
+            tokens = tokens.subList(4, tokens.size());
+        } else if (tokens.size() >= 2 && "USING".equalsIgnoreCase(tokens.get(0))) {
+            b.usingMethod = tokens.get(1);
+            tokens = tokens.subList(2, tokens.size());
+        }
+        unrecognized(b, tokens, null);
     }
 
     private static IndexConstraint.Kind kind(ConstraintKind kind) {
@@ -286,6 +289,19 @@ public final class IndexDefinitions {
             b.nullUniqueness = options.getNullsDistinct() ? IndexNullPolicy.Uniqueness.DISTINCT
                     : IndexNullPolicy.Uniqueness.NOT_DISTINCT;
         }
+        readIncludedAndStorage(b, options);
+        if (options.getTableSpace() != null) {
+            b.locationKind = "TABLESPACE";
+            b.locationName = options.getTableSpace();
+        }
+        if (options.getCommentText() != null) {
+            // some forms keep the comment as its SQL literal
+            b.comment = new StringValue(options.getCommentText()).getNotExcapedValue();
+        }
+        readSpecOptions(b, options.getSpecOptions());
+    }
+
+    private static void readIncludedAndStorage(IndexDefinition.Builder b, IndexOptions options) {
         if (options.getIncludeColumns() != null) {
             for (String column : options.getIncludeColumns()) {
                 b.includedColumns.add(new IndexColumn(column, IndexColumn.SortOrder.UNSPECIFIED,
@@ -298,19 +314,14 @@ public final class IndexDefinitions {
                 b.options.add(option(option));
             }
         }
-        if (options.getTableSpace() != null) {
-            b.locationKind = "TABLESPACE";
-            b.locationName = options.getTableSpace();
-        }
-        if (options.getCommentText() != null) {
-            // some forms keep the comment as its SQL literal
-            b.comment = new StringValue(options.getCommentText()).getNotExcapedValue();
-        }
-        if (options.getSpecOptions() == null) {
+    }
+
+    private static void readSpecOptions(IndexDefinition.Builder b, List<IndexSpecOption> options) {
+        if (options == null) {
             return;
         }
         List<String> rest = new ArrayList<>();
-        for (IndexSpecOption option : options.getSpecOptions()) {
+        for (IndexSpecOption option : options) {
             switch (option.getKind()) {
                 case INDEX_TYPE:
                     // MySQL: when the type is written before and after the keys, the last wins
@@ -397,47 +408,53 @@ public final class IndexDefinitions {
     }
 
     private static IndexKey key(KeyElement element, List<String> rest) {
-        IndexColumn.SortOrder sortOrder = element.getSortOrder() == null
-                ? IndexColumn.SortOrder.UNSPECIFIED
-                : IndexColumn.SortOrder.valueOf(element.getSortOrder().name());
-        IndexColumn.NullsOrder nullsOrder = element.getNullOrdering() == null
-                ? IndexColumn.NullsOrder.UNSPECIFIED
-                : IndexColumn.NullsOrder.valueOf(element.getNullOrdering().name());
-        List<IndexDefinitionOption> operatorClassParameters = new ArrayList<>();
+        IndexKey.Builder k = new IndexKey.Builder();
+        k.columnName = element.isExpression() ? null : element.getColumnName();
+        k.expression = element.getExpression();
+        if (element.getSortOrder() != null) {
+            k.sortOrder = IndexColumn.SortOrder.valueOf(element.getSortOrder().name());
+        }
+        if (element.getNullOrdering() != null) {
+            k.nullsOrder = IndexColumn.NullsOrder.valueOf(element.getNullOrdering().name());
+        }
         if (element.getOperatorClassParameters() != null) {
             for (net.sf.jsqlparser.statement.create.table.IndexOption option : element
                     .getOperatorClassParameters()) {
-                operatorClassParameters.add(option(option));
+                k.operatorClassParameters.add(option(option));
             }
         }
-        String collation = element.getCollation();
-        // Some dialects leave these attributes in the token list only.
+        k.prefixLength = element.getPrefixLength();
+        k.collation = element.getCollation();
+        k.operatorClass = element.getOperatorClass();
+        k.exclusionOperator = element.getExclusionOperator();
+        k.withoutOverlaps = element.isWithoutOverlaps();
+        readLooseAttributes(k, rest);
+        return k.build();
+    }
+
+    /** Some dialects leave the ordering and the collation in the token list only. */
+    private static void readLooseAttributes(IndexKey.Builder k, List<String> rest) {
         for (int i = 0; i < rest.size();) {
             String token = rest.get(i);
             String next = i + 1 < rest.size() ? rest.get(i + 1) : null;
-            if (sortOrder == IndexColumn.SortOrder.UNSPECIFIED
+            if (k.sortOrder == IndexColumn.SortOrder.UNSPECIFIED
                     && (token.equalsIgnoreCase("ASC") || token.equalsIgnoreCase("DESC"))) {
-                sortOrder = IndexColumn.SortOrder.valueOf(token.toUpperCase(Locale.ROOT));
+                k.sortOrder = IndexColumn.SortOrder.valueOf(token.toUpperCase(Locale.ROOT));
                 rest.remove(i);
-            } else if (nullsOrder == IndexColumn.NullsOrder.UNSPECIFIED
+            } else if (k.nullsOrder == IndexColumn.NullsOrder.UNSPECIFIED
                     && token.equalsIgnoreCase("NULLS") && next != null
                     && (next.equalsIgnoreCase("FIRST") || next.equalsIgnoreCase("LAST"))) {
-                nullsOrder = IndexColumn.NullsOrder.valueOf(next.toUpperCase(Locale.ROOT));
+                k.nullsOrder = IndexColumn.NullsOrder.valueOf(next.toUpperCase(Locale.ROOT));
                 rest.remove(i + 1);
                 rest.remove(i);
-            } else if (collation == null && token.equalsIgnoreCase("COLLATE") && next != null) {
-                collation = next;
+            } else if (k.collation == null && token.equalsIgnoreCase("COLLATE") && next != null) {
+                k.collation = next;
                 rest.remove(i + 1);
                 rest.remove(i);
             } else {
                 i++;
             }
         }
-        return new IndexKey(element.isExpression() ? null : element.getColumnName(),
-                element.getExpression(), sortOrder, nullsOrder, element.getPrefixLength(),
-                collation,
-                element.getOperatorClass(), operatorClassParameters,
-                element.getExclusionOperator(), element.isWithoutOverlaps());
     }
 
     /**
