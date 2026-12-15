@@ -110,6 +110,8 @@ import net.sf.jsqlparser.statement.imprt.Import;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.insert.InsertBulk;
 import net.sf.jsqlparser.statement.insert.InsertConflictAction;
+import net.sf.jsqlparser.statement.insert.OracleMultiInsertBranch;
+import net.sf.jsqlparser.statement.insert.OracleMultiInsertClause;
 import net.sf.jsqlparser.statement.insert.ParenthesedInsert;
 import net.sf.jsqlparser.statement.admin.FlushStatement;
 import net.sf.jsqlparser.statement.admin.KillStatement;
@@ -400,7 +402,11 @@ public class StatementVisitorAdapter<T> implements StatementVisitor<T> {
     public <S> T visit(Insert insert, S context) {
         visitWithItems(insert.getWithItemsList(), context);
 
-        insert.getTable().accept(fromItemVisitor, context);
+        if (insert.isOracleMultiInsert() && insert.getOracleMultiInsertBranches() != null) {
+            visitOracleMultiInsertBranches(insert.getOracleMultiInsertBranches(), context);
+        } else {
+            insert.getTable().accept(fromItemVisitor, context);
+        }
 
         if (insert.getColumns() != null) {
             for (Column column : insert.getColumns()) {
@@ -438,6 +444,30 @@ public class StatementVisitorAdapter<T> implements StatementVisitor<T> {
         }
         visitReturningClause(insert.getReturningClause(), context);
         return null;
+    }
+
+    /**
+     * Walks Oracle's multi-table INSERT: the predicate of every branch, and the target, column list
+     * and query of every INTO clause. {@code Insert#getTable()} answers the first target only, so
+     * every further branch and clause is unreachable from there.
+     */
+    private <S> void visitOracleMultiInsertBranches(List<OracleMultiInsertBranch> branches,
+            S context) {
+        for (OracleMultiInsertBranch branch : branches) {
+            expressionVisitor.visitExpression(branch.getWhenExpression(), context);
+            if (branch.getClauses() == null) {
+                continue;
+            }
+            for (OracleMultiInsertClause clause : branch.getClauses()) {
+                if (clause.getTable() != null) {
+                    clause.getTable().accept(fromItemVisitor, context);
+                }
+                expressionVisitor.visitExpressions(clause.getColumns(), context);
+                if (clause.getSelect() != null) {
+                    clause.getSelect().accept(selectVisitor, context);
+                }
+            }
+        }
     }
 
     private <S> T visitReturningClause(ReturningClause returningClause, S context) {
