@@ -236,6 +236,12 @@ public class CreateViewTest {
     }
 
     @Test
+    public void testCreateViewWithColumnCommentToString() throws JSQLParserException {
+        String stmt = "CREATE VIEW v14(c1 COMMENT 'comment1', c2) AS SELECT c1, C2 FROM t1";
+        assertEquals(stmt, CCJSqlParserUtil.parse(stmt).toString());
+    }
+
+    @Test
     public void testCreateViewWithTableComment1() throws JSQLParserException {
         String stmt =
                 "CREATE VIEW v14(c1 COMMENT 'comment1', c2 COMMENT 'comment2') COMMENT 'view' AS SELECT c1, C2 FROM t1 WITH READ ONLY";
