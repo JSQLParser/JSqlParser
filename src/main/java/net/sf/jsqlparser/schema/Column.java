@@ -280,8 +280,7 @@ public class Column extends ASTNodeAccessImpl implements Expression, MultiPartNa
     @Override
     public String toString() {
         return getFullyQualifiedName(true)
-                + (oldOracleJoinSyntax != SupportsOldOracleJoinSyntax.NO_ORACLE_JOIN ? "(+)" : "")
-                + (commentText != null ? " /* " + commentText + "*/ " : "");
+                + (oldOracleJoinSyntax != SupportsOldOracleJoinSyntax.NO_ORACLE_JOIN ? "(+)" : "");
     }
 
     public Column withTable(Table table) {
