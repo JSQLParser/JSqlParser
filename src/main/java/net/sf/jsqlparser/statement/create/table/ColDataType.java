@@ -75,10 +75,10 @@ public class ColDataType extends ASTNodeAccessImpl {
 
     /**
      * Spelling of a character set clause. The MySQL shorthands ASCII, UNICODE and BYTE also select
-     * a character set: latin1, ucs2 and binary.
+     * a character set: latin1, ucs2 and binary. CHAR_SET is MySQL's CHAR SET.
      */
     public enum CharacterSetSyntax {
-        CHARACTER_SET, CHARSET, ASCII, UNICODE, BYTE
+        CHARACTER_SET, CHARSET, ASCII, UNICODE, BYTE, CHAR_SET
     }
 
     /** The name, without the arguments. */
@@ -728,6 +728,8 @@ public class ColDataType extends ASTNodeAccessImpl {
                 return " " + characterSetSyntax;
             case CHARSET:
                 return " CHARSET " + characterSet;
+            case CHAR_SET:
+                return " CHAR SET " + characterSet;
             default:
                 return " CHARACTER SET " + characterSet;
         }

@@ -3294,8 +3294,24 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     }
 
     private boolean isMySqlCharacterSetClauseAhead() {
-        return getToken(1).kind == K_CHARACTER && getToken(2).kind == K_SET
-                || isWordAt(1, "CHARSET");
+        return isCharacterSetKeywordAt(1);
+    }
+
+    /** Whether CHARACTER SET, CHAR SET or CHARSET starts at the offset. */
+    private boolean isCharacterSetKeywordAt(int offset) {
+        int kind = getToken(offset).kind;
+        return (kind == K_CHARACTER || kind == K_CHAR) && getToken(offset + 1).kind == K_SET
+                || isWordAt(offset, "CHARSET");
+    }
+
+    /** How a column type spells the keyword CharacterSetKeyword() returned. */
+    private static ColDataType.CharacterSetSyntax characterSetSyntax(String keyword) {
+        if ("CHARSET".equalsIgnoreCase(keyword)) {
+            return ColDataType.CharacterSetSyntax.CHARSET;
+        }
+        return keyword.regionMatches(true, 0, "CHAR ", 0, 5)
+                ? ColDataType.CharacterSetSyntax.CHAR_SET
+                : ColDataType.CharacterSetSyntax.CHARACTER_SET;
     }
 
     /**
@@ -9520,7 +9536,8 @@ void SetAssignment(SetStatement set):
 }
 {
     (
-    LOOKAHEAD({ (getToken(1).kind == K_CHARACTER && getToken(2).kind == K_SET)
+    LOOKAHEAD({ ((getToken(1).kind == K_CHARACTER || getToken(1).kind == K_CHAR)
+                && getToken(2).kind == K_SET)
             || (isKeywordAhead("CHARSET") && !"=".equals(getToken(2).image)
                 && !":=".equals(getToken(2).image)) }) SetCharacterSet(set)
     |
@@ -9572,8 +9589,7 @@ void SetCharacterSet(SetStatement set):
     Expression expression;
 }
 {
-    ( <K_CHARACTER> <K_SET> { name = "CHARACTER SET"; }
-      | <S_IDENTIFIER> { name = "CHARSET"; } )
+    name=CharacterSetKeyword() { name = name.toUpperCase(Locale.ROOT); }
     ( value=<S_CHAR_LITERAL> { expression = stringValue(value); }
       | (value=<S_IDENTIFIER> | value=<S_QUOTED_IDENTIFIER> | value=<K_DEFAULT>)
         { expression = linkToLastToken(new Column(value.image)); } )
@@ -10386,12 +10402,24 @@ List<UpdateSet> MySqlLoadDataSets():
     { return updateSets; }
 }
 
-/** MySQL's CHARACTER SET or CHARSET before a character set name: true for CHARSET. */
-boolean MySqlCharacterSetKeyword():
-{ boolean charsetKeyword = false; }
+/**
+ * MySQL's keyword before a character set name, as written: CHARACTER SET, CHAR SET or CHARSET.
+ * What may follow the keyword is left to each caller.
+ */
+String CharacterSetKeyword():
+{ Token first; Token second = null; }
 {
-    ( <K_CHARACTER> <K_SET> | ContextualKeyword("CHARSET") { charsetKeyword = true; } )
-    { return charsetKeyword; }
+    ( first=<K_CHARACTER> second=<K_SET>
+      | first=<K_CHAR> second=<K_SET>
+      | LOOKAHEAD({ isWordAt(1, "CHARSET") }) first=<S_IDENTIFIER> )
+    { return second == null ? first.image : first.image + " " + second.image; }
+}
+
+/** CharacterSetKeyword() for the callers that record only the CHARSET abbreviation. */
+boolean MySqlCharacterSetKeyword():
+{ String keyword; }
+{
+    keyword=CharacterSetKeyword() { return "CHARSET".equalsIgnoreCase(keyword); }
 }
 
 /**
@@ -22897,19 +22925,9 @@ DatabaseOption MySqlDatabaseOption():
 {
     [ <K_DEFAULT> { useDefault = true; } ]
     (
-        <K_CHARACTER> <K_SET> {
+        LOOKAHEAD({ isCharacterSetKeywordAt(1) }) name=CharacterSetKeyword() {
             kind = DatabaseOption.Kind.CHARACTER_SET;
-            name = "CHARACTER SET";
-        }
-        |
-        <K_CHAR> <K_SET> {
-            kind = DatabaseOption.Kind.CHARACTER_SET;
-            name = "CHAR SET";
-        }
-        |
-        LOOKAHEAD({ isKeywordAhead("CHARSET") }) ContextualKeyword("CHARSET") {
-            kind = DatabaseOption.Kind.CHARACTER_SET;
-            name = "CHARSET";
+            name = name.toUpperCase(Locale.ROOT);
         }
         |
         <K_COLLATE> {
@@ -23886,15 +23904,7 @@ TableOption MySqlTableOption(): {
         |
         [ tk=<K_DEFAULT> { name = tk.image + " "; } ]
         (
-            tk=<K_CHARACTER> tk2=<K_SET> {
-                name += tk.image + " " + tk2.image;
-            }
-            |
-            tk=<K_CHAR> tk2=<K_SET> {
-                name += tk.image + " " + tk2.image;
-            }
-            |
-            tk=<S_IDENTIFIER> { name += tk.image; }
+            value=CharacterSetKeyword() { name += value; }
             |
             tk=<K_COLLATE> {
                 name += tk.image;
@@ -24151,8 +24161,8 @@ ColDataType DataType():
             }
             (
                 // Signedness is parsed by ColDataType after the arguments. Do not consume
-                // CHARACTER when it starts the trailing CHARACTER SET clause.
-                LOOKAHEAD(2, { getToken(1).kind != K_CHARACTER || getToken(2).kind != K_SET })
+                // CHARACTER or CHAR when it starts the trailing character set clause.
+                LOOKAHEAD(2, { !isCharacterSetKeywordAt(1) })
                 ( tk = <DATA_TYPE>
                     | tk=<K_CHARACTER>  | tk=<K_BIT> | tk=<K_BYTES> | tk=<K_BINARY> | tk=<K_BOOLEAN>
                     | tk=<K_CHAR> | tk=<K_JSON>  | tk=<K_STRING> ) { type += " " + tk.image; }
@@ -24433,8 +24443,7 @@ ColDataType ColDataType():
             { colDataType.setArrayData(array); } ]
     )
     [
-        LOOKAHEAD({ (getToken(1).kind == K_CHARACTER && getToken(2).kind == K_SET)
-                || isKeywordAhead("CHARSET") }) TypeCharacterSet(colDataType)
+        LOOKAHEAD({ isCharacterSetKeywordAt(1) }) TypeCharacterSet(colDataType)
         |
         // MySQL's ASCII, UNICODE and BYTE stand for CHARACTER SET latin1, ucs2 and binary.
         LOOKAHEAD({ Dialect.MYSQL.name().equals(getAsString(Feature.dialect))
@@ -24464,17 +24473,14 @@ ColDataType ColDataType():
 void TypeCharacterSet(ColDataType type):
 {
     Token name;
-    boolean abbreviated = false;
+    String keyword;
 }
 {
-    ( <K_CHARACTER> <K_SET>
-      | LOOKAHEAD({ isKeywordAhead("CHARSET") }) <S_IDENTIFIER> { abbreviated = true; } )
+    keyword=CharacterSetKeyword()
     name=CharacterSetName()
     {
         type.setCharacterSet(name.image);
-        type.setCharacterSetSyntax(abbreviated
-                ? ColDataType.CharacterSetSyntax.CHARSET
-                : ColDataType.CharacterSetSyntax.CHARACTER_SET);
+        type.setCharacterSetSyntax(characterSetSyntax(keyword));
     }
 }
 
@@ -27722,8 +27728,7 @@ AlterExpression AlterExpression():
           alterExp.setConvertType(AlterExpression.ConvertType.CONVERT_TO);
         }
         <K_TO>
-        ( <K_CHARACTER> <K_SET>
-          | LOOKAHEAD({ isKeywordAhead("CHARSET") }) <S_IDENTIFIER> { alterExp.setUseCharsetKeyword(true); } )
+        sk3=CharacterSetKeyword() { alterExp.setUseCharsetKeyword("CHARSET".equalsIgnoreCase(sk3)); }
         ( tk=<K_DEFAULT> | tk=CharacterSetName() ) { alterExp.setCharacterSet(tk.image); }
         [ LOOKAHEAD(2) <K_COLLATE> tk2=CharacterSetName() { alterExp.setCollation(tk2.image); }]
         )
