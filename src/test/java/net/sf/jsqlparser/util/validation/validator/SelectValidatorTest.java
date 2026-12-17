@@ -300,4 +300,35 @@ public class SelectValidatorTest extends ValidationTestAsserts {
                         + "where name = 'sadf' order by Content.title desc",
                 1, DatabaseType.POSTGRESQL);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SELECT * FROM t |> WHERE a = evilfn(1)",
+            "SELECT * FROM t |> SELECT evilfn(1)",
+            "SELECT * FROM t |> EXTEND evilfn(1) AS z",
+            "SELECT * FROM t |> SET a = evilfn(1)",
+            "SELECT * FROM t |> AGGREGATE evilfn(1) GROUP BY b",
+            "SELECT * FROM t |> AGGREGATE sum(a) GROUP BY evilfn(1)",
+            "SELECT * FROM t |> ORDER BY evilfn(1)",
+            "SELECT * FROM t |> LIMIT evilfn(1)",
+            "SELECT * FROM t |> JOIN s ON s.a = evilfn(1)",
+            "SELECT * FROM t |> CALL p(evilfn(1))",
+            "SELECT * FROM t |> UNION ALL (SELECT evilfn(1))",
+            "SELECT * FROM t |> PIVOT (evilfn(1) FOR b IN (1))",
+            "SELECT * FROM t |> WINDOW evilfn(1) AS z",
+            "FROM (SELECT evilfn(1) AS a FROM t) |> WHERE a = 1",
+            "WITH c AS (SELECT evilfn(1) AS a FROM t) FROM c |> WHERE a = 1",
+            "FROM t |> WHERE a IN (SELECT b FROM s WHERE b = evilfn(1))",
+            "SELECT * FROM x WHERE a IN (FROM s |> SELECT evilfn(1))"})
+    public void testValidateFunctionInPipeQuery(String sql) {
+        validateNotAllowed(sql, 1, 1,
+                new FeaturesAllowed(Feature.values()).remove(Feature.function), Feature.function);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SELECT * FROM t |> WHERE a IN (SELECT x FROM s FOR UPDATE)",
+            "SELECT * FROM t |> JOIN (SELECT x FROM s FOR UPDATE) z ON z.x = t.x",
+            "SELECT * FROM t |> UNION ALL (SELECT x FROM s FOR UPDATE)"})
+    public void testValidateSubSelectInPipeQuery(String sql) {
+        validateNotAllowed(sql, 1, 1, FeaturesAllowed.SELECT, Feature.selectForUpdate);
+    }
 }
