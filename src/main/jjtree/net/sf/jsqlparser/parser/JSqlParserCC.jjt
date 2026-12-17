@@ -3304,6 +3304,14 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 || isWordAt(offset, "CHARSET");
     }
 
+    /**
+     * Whether BINARY follows a type name it does not belong to. It is a word of the name after
+     * LONG, as in LONG BINARY, and MySQL's attribute after any other type.
+     */
+    private boolean isTypeBinaryAttributeAhead() {
+        return getToken(1).kind == K_BINARY && !"LONG".equalsIgnoreCase(getToken(0).image);
+    }
+
     /** How a column type spells the keyword CharacterSetKeyword() returned. */
     private static ColDataType.CharacterSetSyntax characterSetSyntax(String keyword) {
         if ("CHARSET".equalsIgnoreCase(keyword)) {
@@ -24161,8 +24169,9 @@ ColDataType DataType():
             }
             (
                 // Signedness is parsed by ColDataType after the arguments. Do not consume
-                // CHARACTER or CHAR when it starts the trailing character set clause.
-                LOOKAHEAD(2, { !isCharacterSetKeywordAt(1) })
+                // CHARACTER or CHAR when it starts the trailing character set clause, nor the
+                // BINARY attribute of a character type: CHAR BINARY is the type CHAR.
+                LOOKAHEAD(2, { !isCharacterSetKeywordAt(1) && !isTypeBinaryAttributeAhead() })
                 ( tk = <DATA_TYPE>
                     | tk=<K_CHARACTER>  | tk=<K_BIT> | tk=<K_BYTES> | tk=<K_BINARY> | tk=<K_BOOLEAN>
                     | tk=<K_CHAR> | tk=<K_JSON>  | tk=<K_STRING> ) { type += " " + tk.image; }
@@ -24442,6 +24451,9 @@ ColDataType ColDataType():
             { array.add(tk!=null?Integer.valueOf(tk.image):null); } "]" )+
             { colDataType.setArrayData(array); } ]
     )
+    // MySQL's BINARY attribute of a character type stands before or after the character set.
+    [ LOOKAHEAD({ getToken(1).kind == K_BINARY }) <K_BINARY>
+        { colDataType.setBinaryAttribute(ColDataType.BinaryAttribute.BEFORE_CHARACTER_SET); } ]
     [
         LOOKAHEAD({ isCharacterSetKeywordAt(1) }) TypeCharacterSet(colDataType)
         |
@@ -24453,6 +24465,15 @@ ColDataType ColDataType():
         { colDataType.setCharacterSetSyntax(
                 ColDataType.CharacterSetSyntax.valueOf(tk.image.toUpperCase(Locale.ROOT))); }
     ]
+    [ LOOKAHEAD({ getToken(1).kind == K_BINARY && colDataType.getBinaryAttribute() == null })
+        <K_BINARY>
+        { colDataType.setBinaryAttribute(ColDataType.BinaryAttribute.AFTER_CHARACTER_SET); } ]
+    {
+        // without a character set the attribute has no position to keep
+        if (colDataType.getBinaryAttribute() != null && colDataType.getCharacterSet() == null) {
+            colDataType.setBinaryAttribute(ColDataType.BinaryAttribute.AFTER_CHARACTER_SET);
+        }
+    }
 
     {
         requireDdlSyntax(colDataType.getXmlTypeModifier() == null

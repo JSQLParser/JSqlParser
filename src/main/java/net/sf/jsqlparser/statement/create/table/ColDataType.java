@@ -81,6 +81,17 @@ public class ColDataType extends ASTNodeAccessImpl {
         CHARACTER_SET, CHARSET, ASCII, UNICODE, BYTE, CHAR_SET
     }
 
+    /**
+     * MySQL's BINARY attribute of a character type, which selects the binary collation of the
+     * column's character set. It is not the character set named binary: {@code VARCHAR(3)
+     * CHARACTER SET binary} is a binary string type, {@code VARCHAR(3) CHARACTER SET latin1 BINARY}
+     * a character type. The value tells on which side of the character set the attribute is
+     * written; without a character set it is AFTER_CHARACTER_SET.
+     */
+    public enum BinaryAttribute {
+        BEFORE_CHARACTER_SET, AFTER_CHARACTER_SET
+    }
+
     /** The name, without the arguments. */
     private String dataType;
     /** The arguments, or null when there are none. */
@@ -92,6 +103,7 @@ public class ColDataType extends ASTNodeAccessImpl {
     private String legacyDataType;
     private String characterSet;
     private CharacterSetSyntax characterSetSyntax = CharacterSetSyntax.CHARACTER_SET;
+    private BinaryAttribute binaryAttribute;
     private IntervalQualifier intervalQualifier;
     private List<Integer> arrayData = new ArrayList<Integer>();
     private boolean usingArrayKeyword;
@@ -448,6 +460,20 @@ public class ColDataType extends ASTNodeAccessImpl {
         }
     }
 
+    /** MySQL's BINARY attribute of a character type, or null when the type has none. */
+    public BinaryAttribute getBinaryAttribute() {
+        return binaryAttribute;
+    }
+
+    public void setBinaryAttribute(BinaryAttribute binaryAttribute) {
+        this.binaryAttribute = binaryAttribute;
+    }
+
+    public ColDataType withBinaryAttribute(BinaryAttribute binaryAttribute) {
+        setBinaryAttribute(binaryAttribute);
+        return this;
+    }
+
     private static boolean isShorthand(CharacterSetSyntax syntax) {
         return syntax == CharacterSetSyntax.ASCII || syntax == CharacterSetSyntax.UNICODE
                 || syntax == CharacterSetSyntax.BYTE;
@@ -718,6 +744,16 @@ public class ColDataType extends ASTNodeAccessImpl {
     }
 
     private String characterSetClause() {
+        String characterSetOnly = characterSetOnlyClause();
+        if (binaryAttribute == null) {
+            return characterSetOnly;
+        }
+        return binaryAttribute == BinaryAttribute.BEFORE_CHARACTER_SET
+                ? " BINARY" + characterSetOnly
+                : characterSetOnly + " BINARY";
+    }
+
+    private String characterSetOnlyClause() {
         if (characterSet == null) {
             return "";
         }
@@ -838,6 +874,7 @@ public class ColDataType extends ASTNodeAccessImpl {
                 && Objects.equals(getArgumentsStringList(), that.getArgumentsStringList())
                 && Objects.equals(characterSet, that.characterSet)
                 && characterSetSyntax == that.characterSetSyntax
+                && binaryAttribute == that.binaryAttribute
                 && Objects.equals(intervalQualifier, that.intervalQualifier)
                 && Objects.equals(arrayData, that.arrayData)
                 && usingArrayKeyword == that.usingArrayKeyword
@@ -857,6 +894,7 @@ public class ColDataType extends ASTNodeAccessImpl {
         result = 31 * result + Objects.hashCode(getArgumentsStringList());
         result = 31 * result + Objects.hashCode(characterSet);
         result = 31 * result + Objects.hashCode(characterSetSyntax);
+        result = 31 * result + Objects.hashCode(binaryAttribute);
         result = 31 * result + Objects.hashCode(intervalQualifier);
         result = 31 * result + Objects.hashCode(arrayData);
         result = 31 * result + Boolean.hashCode(usingArrayKeyword);
