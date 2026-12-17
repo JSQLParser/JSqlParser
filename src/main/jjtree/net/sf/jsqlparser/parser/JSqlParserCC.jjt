@@ -3297,6 +3297,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return isCharacterSetKeywordAt(1);
     }
 
+    /** Whether Oracle's table option DEFAULT COLLATION comes next. */
+    private boolean isDefaultCollationOptionAhead() {
+        return getToken(1).kind == K_DEFAULT && isWordAt(2, "COLLATION");
+    }
+
     /** Whether CHARACTER SET, CHAR SET or CHARSET starts at the offset. */
     private boolean isCharacterSetKeywordAt(int offset) {
         int kind = getToken(offset).kind;
@@ -23825,6 +23830,8 @@ TableOption CreateTableOption():
       |
       LOOKAHEAD({ isMySqlTableOptionAhead() }) option=MySqlTableOption()
       |
+      LOOKAHEAD({ isDefaultCollationOptionAhead() }) option=DefaultCollationTableOption()
+      |
       // Snowflake: COPY is reserved because it starts the COPY statement
       LOOKAHEAD({ getToken(1).kind == K_COPY && "GRANTS".equalsIgnoreCase(getToken(2).image) })
       <K_COPY> ContextualKeyword("GRANTS") { option = TableOption.raw("COPY", "GRANTS"); }
@@ -24044,6 +24051,30 @@ String MySqlSizeNumber():
 }
 
 /** Adapts CREATE's option nodes to the existing ALTER option APIs. */
+/**
+ * Oracle's DEFAULT COLLATION name of CREATE TABLE and ALTER TABLE: the collation of the columns
+ * declared without one. It is a COLLATE table option that keeps its spelling.
+ */
+TableOption DefaultCollationTableOption():
+{ Token keyword; Token collation; Token name; }
+{
+    keyword=<K_DEFAULT> collation=<S_IDENTIFIER> name=CharacterSetName()
+    {
+        return new TableOption(TableOption.Kind.COLLATE, keyword.image + " " + collation.image,
+                name.image, false);
+    }
+}
+
+AlterExpression AlterDefaultCollation():
+{ TableOption option; AlterExpressionTableOption action = new AlterExpressionTableOption(); }
+{
+    option=DefaultCollationTableOption()
+    {
+        action.setStructuredTableOption(option);
+        return action;
+    }
+}
+
 AlterExpression AlterSharedTableOption():
 {
     TableOption option;
@@ -27680,6 +27711,8 @@ AlterExpression AlterExpression():
       |
         LOOKAHEAD({ isMySqlTableOptionAhead() })
         alterExp=AlterSharedTableOption()
+      |
+        LOOKAHEAD({ isDefaultCollationOptionAhead() }) alterExp=AlterDefaultCollation()
       |
         LOOKAHEAD({ getToken(1).kind == K_ALTER && getToken(2).kind == K_CONSTRAINT
                 && isPostgreSqlConstraintAttributeAhead(4) }) alterExp=AlterConstraintAttributes()
