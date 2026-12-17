@@ -10,7 +10,10 @@
 package net.sf.jsqlparser.statement.create;
 
 import static net.sf.jsqlparser.test.TestUtils.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.math.BigInteger;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.schema.Database;
 import net.sf.jsqlparser.schema.Sequence;
@@ -158,6 +161,38 @@ public class CreateSequenceTest {
         assertDeparse(new CreateSequence().withSequence(
                 new Sequence().withName("my_seq").withDataType("integer")),
                 statement);
+    }
+
+    @Test
+    public void testCreateSequence_withValuesBeyondLongRange() throws JSQLParserException {
+        // Oracle's default MAXVALUE, as written by DBMS_METADATA.GET_DDL
+        String statement =
+                "CREATE SEQUENCE my_seq MINVALUE -999999999999999999999999999 MAXVALUE 9999999999999999999999999999 INCREMENT BY 1 START WITH 1 CACHE 20 NOORDER NOCYCLE";
+        CreateSequence createSequence =
+                (CreateSequence) assertSqlCanBeParsedAndDeparsed(statement);
+
+        Parameter minValue = createSequence.getSequence().getParameters().get(0);
+        assertEquals(new BigInteger("-999999999999999999999999999"),
+                minValue.getBigIntegerValue());
+        Parameter maxValue = createSequence.getSequence().getParameters().get(1);
+        assertEquals(new BigInteger("9999999999999999999999999999"),
+                maxValue.getBigIntegerValue());
+        assertThrows(ArithmeticException.class, maxValue::getValue);
+        assertEquals(1L, createSequence.getSequence().getParameters().get(2).getValue());
+
+        assertDeparse(new CreateSequence().withSequence(new Sequence().withName("my_seq")
+                .addParameters(new Parameter(ParameterType.MAXVALUE)
+                        .withBigIntegerValue(new BigInteger("9999999999999999999999999999")))),
+                "CREATE SEQUENCE my_seq MAXVALUE 9999999999999999999999999999");
+    }
+
+    @Test
+    public void testSequenceOptionsWithValueBeyondLongRange()
+            throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(
+                "CREATE TABLE t (id NUMBER GENERATED ALWAYS AS IDENTITY (MAXVALUE 9999999999999999999999999999))");
+        assertSqlCanBeParsedAndDeparsed(
+                "ALTER SEQUENCE my_seq MAXVALUE 9999999999999999999999999999");
     }
 
 }
