@@ -3955,3 +3955,107 @@ PostgreSQL; the definition holds the reading the parser chose.
 Options of the whole statement, such as MySQL's ``ALGORITHM`` and ``LOCK``, are on
 ``IndexStatement`` and are not copied to each index. ``ADD CONSTRAINT ... USING INDEX name``
 defines no index and is reported by ``getExistingIndexUses()``.
+
+Character set and collation declarations
+========================================
+
+``CharsetDeclarations`` reads character sets and collations in ``CREATE TABLE`` and
+``ALTER TABLE``. Use ``ofTable`` for table defaults and conversions, and ``ofColumn`` for one
+column. Both return read-only snapshots.
+
+The parser stores table defaults as options in ``CREATE TABLE`` and as expressions in
+``ALTER TABLE``. A column's type holds its character set, and its options hold its collation.
+This example reads the defaults for table ``t`` and the attributes of column ``c``.
+
+.. code-block:: java
+
+    Statement statement = CCJSqlParserUtil.parse(
+            "ALTER TABLE t COLLATE utf8mb4_bin, CHARACTER SET 'utf8mb4', "
+                    + "MODIFY c VARCHAR(3) CHARACTER SET latin1 BINARY");
+    TableCharset table = CharsetDeclarations.ofTable(statement);
+
+    table.getDeclarations();                     // [DEFAULT_COLLATION COLLATE utf8mb4_bin,
+                                                 //  DEFAULT_CHARACTER_SET 'utf8mb4']
+    table.getDefaultCharacterSet().getUnquotedName();    // utf8mb4
+    table.getDefaultCollation().getUnquotedName();       // utf8mb4_bin
+    table.getConversion();                       // null, there is no CONVERT TO
+
+    ColumnDefinition column = ((Alter) statement).getAlterExpressions().get(2)
+            .getColDataTypeList().get(0);
+    ColumnCharset charset = CharsetDeclarations.ofColumn(column);
+    charset.getCharacterSet().getUnquotedName();         // latin1
+    charset.getCollation();                      // null, the column has no COLLATE
+    charset.hasBinaryAttribute();                // true
+
+Table defaults and conversions
+------------------------------
+
+``TableCharset`` keeps all declarations in source order, including repeats. In both
+``CREATE TABLE`` and ``ALTER TABLE``, ``DEFAULT CHARACTER SET x COLLATE y`` produces two
+declarations. Oracle's ``DEFAULT COLLATION BINARY_CI`` produces one ``DEFAULT_COLLATION``
+declaration.
+
+A ``COLLATE`` inside ``CONVERT TO`` stays on the ``CONVERT_TO`` declaration. Read it with
+``getCollation()`` on that declaration.
+
+``getDefaultCharacterSet()``, ``getDefaultCollation()`` and ``getConversion()`` return a value
+when exactly one declaration of that kind appears. Otherwise they return ``null``.
+Use ``getDeclarations(kind)`` to list all matches.
+
+Column collations
+-----------------
+
+``ColumnCharset.getCollation()`` returns a value when the column has exactly one ``COLLATE``
+clause. It returns ``null`` if the clause is missing or repeated. ``getCollations()`` lists all
+collations in source order.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 20 50 30
+
+    * - Database
+      - Type and collation
+      - Unquoted collation
+    * - PostgreSQL
+      - ``text COLLATE "C"``
+      - ``C``
+    * - SQL Server
+      - ``VARCHAR(10) COLLATE [Latin1_General_CI_AS]``
+      - ``Latin1_General_CI_AS``
+    * - Oracle
+      - ``VARCHAR2(10) COLLATE BINARY_CI``
+      - ``BINARY_CI``
+    * - SQLite
+      - ``TEXT COLLATE NOCASE``
+      - ``NOCASE``
+
+None of these columns declares a character set, so ``getCharacterSet()`` returns ``null``.
+
+Names and the DEFAULT keyword
+-----------------------------
+
+``DeclaredName`` keeps the text and quote style of each part of a name. For example,
+``pg_catalog."en_US"`` has two parts, ``pg_catalog`` and ``en_US``. ``getFullyQualifiedName()``
+preserves the quotes and ``getUnquotedName()`` returns ``pg_catalog.en_US``.
+
+Use ``isDefault()`` to identify the ``DEFAULT`` keyword in ``CONVERT TO CHARACTER SET DEFAULT``.
+For this keyword, ``getUnquotedName()`` returns ``null``.
+
+Type attributes and server defaults
+-----------------------------------
+
+``ColumnCharset.isNational()`` recognizes the spellings ``NATIONAL CHAR``, ``NCHAR``, ``NVARCHAR``,
+``NVARCHAR2``, ``NCLOB`` and ``NTEXT`` in every dialect. The database determines their meaning.
+For example, PostgreSQL treats ``NCHAR`` as ``CHAR``.
+
+In MySQL, the ``binary`` character set changes the column type. For example,
+``VARCHAR(3) CHARACTER SET binary`` creates a ``VARBINARY(3)`` column.
+
+The ``BINARY`` attribute selects a collation. ``VARCHAR(3) CHARACTER SET latin1 BINARY`` keeps
+the ``latin1`` character set and selects ``latin1_bin``. ``ColDataType.getBinaryAttribute()``
+reports where the attribute appears relative to the character set.
+
+In the Java example, ``charset.hasBinaryAttribute()`` returns ``true`` and
+``charset.getCollation()`` returns ``null``. The reader does not infer the collation selected
+by ``BINARY``, the default collation of a character set or the character set of a
+``NATIONAL`` type.
