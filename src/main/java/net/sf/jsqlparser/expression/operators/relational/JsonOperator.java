@@ -27,6 +27,11 @@ public class JsonOperator extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_BITWISE;
+    }
+
+    @Override
     public String getStringExpression() {
         return op;
     }

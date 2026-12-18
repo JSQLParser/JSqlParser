@@ -44,4 +44,9 @@ public class OrExpression extends BinaryExpression {
         return "OR";
     }
 
+    @Override
+    public int getPrecedence() {
+        return PRECEDENCE_OR;
+    }
+
 }

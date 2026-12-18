@@ -32,6 +32,11 @@ public class IntegerDivision extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_MULTIPLICATIVE;
+    }
+
+    @Override
     public IntegerDivision withLeftExpression(Expression arg0) {
         return (IntegerDivision) super.withLeftExpression(arg0);
     }

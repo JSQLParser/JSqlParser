@@ -32,6 +32,11 @@ public class Concat extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_ADDITIVE;
+    }
+
+    @Override
     public Concat withLeftExpression(Expression arg0) {
         return (Concat) super.withLeftExpression(arg0);
     }

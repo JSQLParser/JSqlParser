@@ -23,11 +23,11 @@ public abstract class OldOracleJoinBinaryExpression extends BinaryExpression
     public String toString() {
         return // (isNot() ? "NOT " : "")
         (oraclePriorPosition == ORACLE_PRIOR_START ? "PRIOR " : "")
-                + getLeftExpression()
+                + operandToString(getLeftExpression())
                 + (oldOracleJoinSyntax == ORACLE_JOIN_RIGHT ? "(+)" : "") + " "
                 + getStringExpression() + " "
                 + (oraclePriorPosition == ORACLE_PRIOR_END ? "PRIOR " : "")
-                + getRightExpression()
+                + operandToString(getRightExpression())
                 + (oldOracleJoinSyntax == ORACLE_JOIN_LEFT ? "(+)" : "");
     }
 

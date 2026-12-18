@@ -18,6 +18,7 @@ import net.sf.jsqlparser.expression.operators.arithmetic.BitwiseRightShift;
 import net.sf.jsqlparser.expression.operators.arithmetic.BitwiseXor;
 import net.sf.jsqlparser.expression.operators.arithmetic.Concat;
 import net.sf.jsqlparser.expression.operators.arithmetic.Division;
+import net.sf.jsqlparser.expression.operators.arithmetic.Exponentiation;
 import net.sf.jsqlparser.expression.operators.arithmetic.Modulo;
 import net.sf.jsqlparser.expression.operators.arithmetic.Multiplication;
 import net.sf.jsqlparser.expression.operators.arithmetic.Subtraction;
@@ -35,7 +36,9 @@ import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionLi
 import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.test.TestUtils;
+import net.sf.jsqlparser.util.deparser.StatementDeParser;
 
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
@@ -344,5 +347,76 @@ public class ExpressionPrecedenceTest {
                 CCJSqlParserUtil.parseExpression("1 XOR 1 AND 1", false,
                         parser -> parser.withDialect(Dialect.MYSQL)));
         Assertions.assertInstanceOf(AndExpression.class, xor.getRightExpression());
+    }
+
+    @Test
+    public void testAndedOrKeepsItsGrouping() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil
+                .parse("SELECT * FROM t WHERE a = 1 OR b = 2");
+        select.setWhere(new AndExpression(select.getWhere(),
+                CCJSqlParserUtil.parseCondExpression("tenant_id = 42")));
+
+        String expected = "SELECT * FROM t WHERE (a = 1 OR b = 2) AND tenant_id = 42";
+        Assertions.assertEquals(expected, select.toString());
+
+        StringBuilder builder = new StringBuilder();
+        select.accept(new StatementDeParser(builder), null);
+        Assertions.assertEquals(expected, builder.toString());
+
+        PlainSelect reparsed = (PlainSelect) CCJSqlParserUtil.parse(select.toString());
+        Assertions.assertInstanceOf(AndExpression.class, reparsed.getWhere());
+    }
+
+    @Test
+    public void testOperandsBindingLooserAreParenthesized() throws JSQLParserException {
+        Expression or = CCJSqlParserUtil.parseCondExpression("a OR b");
+        Assertions.assertEquals("(a OR b) AND c",
+                new AndExpression(or, new Column("c")).toString());
+        Assertions.assertEquals("c AND (a OR b)",
+                new AndExpression(new Column("c"), or).toString());
+        Assertions.assertEquals("(a OR b) = c",
+                new EqualsTo().withLeftExpression(or).withRightExpression(new Column("c"))
+                        .toString());
+        Assertions.assertEquals("(a OR b) & c",
+                new BitwiseAnd(or, new Column("c")).toString());
+
+        Expression sum = CCJSqlParserUtil.parseExpression("1 + 2");
+        Assertions.assertEquals("(1 + 2) * 3",
+                new Multiplication(sum, new LongValue(3)).toString());
+        Assertions.assertEquals("(1 + 2) ** 3",
+                new Exponentiation(sum, new LongValue(3)).toString());
+    }
+
+    @Test
+    public void testOperandsBindingAtLeastAsTightlyStayFlat() throws JSQLParserException {
+        Expression and = CCJSqlParserUtil.parseCondExpression("a AND b");
+        Assertions.assertEquals("a AND b OR c", new OrExpression(and, new Column("c")).toString());
+
+        // OR and XOR share one left associative level outside Dialect.MYSQL
+        Expression or = CCJSqlParserUtil.parseCondExpression("a OR b");
+        Assertions.assertEquals("a OR b XOR c",
+                new XorExpression(or, new Column("c")).toString());
+
+        Expression product = CCJSqlParserUtil.parseExpression("2 * 3");
+        Assertions.assertEquals("1 + 2 * 3", new Addition(new LongValue(1), product).toString());
+        Assertions.assertEquals("2 * 3 + 1", new Addition(product, new LongValue(1)).toString());
+
+        Expression sum = CCJSqlParserUtil.parseExpression("1 + 2");
+        Assertions.assertEquals("1 + 2 & 3", new BitwiseAnd(sum, new LongValue(3)).toString());
+
+        Expression distance = CCJSqlParserUtil.parseExpression("a <-> b");
+        Assertions.assertEquals("a <-> b & c",
+                new BitwiseAnd(distance, new Column("c")).toString());
+    }
+
+    @Test
+    public void testParsedStatementsStillDeparseUnchanged() throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT * FROM t WHERE a = 1 OR b = 2 AND c = 3");
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT * FROM t WHERE (a = 1 OR b = 2) AND c = 3");
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT 1 + 2 * 3 - 4 / 5 % 6 FROM t");
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT a & b | c << d >> e FROM t");
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT a + b * c ^ d FROM t");
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT * FROM t WHERE a = b + c * d");
     }
 }

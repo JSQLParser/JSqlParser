@@ -32,6 +32,11 @@ public class BitwiseLeftShift extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_BITWISE;
+    }
+
+    @Override
     public BitwiseLeftShift withLeftExpression(Expression arg0) {
         return (BitwiseLeftShift) super.withLeftExpression(arg0);
     }

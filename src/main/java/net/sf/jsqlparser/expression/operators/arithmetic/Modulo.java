@@ -35,6 +35,11 @@ public class Modulo extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_MULTIPLICATIVE;
+    }
+
+    @Override
     public Modulo withLeftExpression(Expression arg0) {
         return (Modulo) super.withLeftExpression(arg0);
     }

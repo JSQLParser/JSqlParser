@@ -32,6 +32,11 @@ public class BitwiseXor extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_POWER;
+    }
+
+    @Override
     public BitwiseXor withLeftExpression(Expression arg0) {
         return (BitwiseXor) super.withLeftExpression(arg0);
     }
