@@ -19,7 +19,26 @@ import net.sf.jsqlparser.expression.WindowDefinition;
 import net.sf.jsqlparser.parser.feature.Feature;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.imprt.Import;
+import net.sf.jsqlparser.statement.piped.AggregatePipeOperator;
+import net.sf.jsqlparser.statement.piped.AsPipeOperator;
+import net.sf.jsqlparser.statement.piped.CallPipeOperator;
+import net.sf.jsqlparser.statement.piped.DropPipeOperator;
+import net.sf.jsqlparser.statement.piped.ExtendPipeOperator;
 import net.sf.jsqlparser.statement.piped.FromQuery;
+import net.sf.jsqlparser.statement.piped.JoinPipeOperator;
+import net.sf.jsqlparser.statement.piped.LimitPipeOperator;
+import net.sf.jsqlparser.statement.piped.OrderByPipeOperator;
+import net.sf.jsqlparser.statement.piped.PipeOperator;
+import net.sf.jsqlparser.statement.piped.PipeOperatorVisitor;
+import net.sf.jsqlparser.statement.piped.PivotPipeOperator;
+import net.sf.jsqlparser.statement.piped.RenamePipeOperator;
+import net.sf.jsqlparser.statement.piped.SelectPipeOperator;
+import net.sf.jsqlparser.statement.piped.SetOperationPipeOperator;
+import net.sf.jsqlparser.statement.piped.SetPipeOperator;
+import net.sf.jsqlparser.statement.piped.TableSamplePipeOperator;
+import net.sf.jsqlparser.statement.piped.UnPivotPipeOperator;
+import net.sf.jsqlparser.statement.piped.WherePipeOperator;
+import net.sf.jsqlparser.statement.piped.WindowPipeOperator;
 import net.sf.jsqlparser.statement.select.ExceptOp;
 import net.sf.jsqlparser.statement.select.Fetch;
 import net.sf.jsqlparser.statement.select.ForMode;
@@ -557,6 +576,139 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
     }
 
     @Override
+    public <S> Void visit(FromQuery fromQuery, S context) {
+        if (isNotEmpty(fromQuery.getWithItemsList())) {
+            fromQuery.getWithItemsList()
+                    .forEach(withItem -> withItem.accept((SelectVisitor<Void>) this, context));
+        }
+
+        validateOptionalFromItem(fromQuery.getFromItem());
+        if (isNotEmpty(fromQuery.getLateralViews())) {
+            fromQuery.getLateralViews()
+                    .forEach(view -> validateOptionalExpression(view.getGeneratorFunction()));
+        }
+        validateOptionalJoins(fromQuery.getJoins());
+
+        PipeOperatorWalker<S> pipeOperators = new PipeOperatorWalker<>();
+        for (PipeOperator pipeOperator : fromQuery.getPipeOperators()) {
+            pipeOperator.accept(pipeOperators, context);
+        }
+        return null;
+    }
+
+    /** Validates the expressions, joins and nested queries of the pipe operators of a FromQuery. */
+    private final class PipeOperatorWalker<S> implements PipeOperatorVisitor<Void, S> {
+
+        @Override
+        public Void visit(AggregatePipeOperator aggregate, S context) {
+            validateSelectItems(aggregate.getSelectItems(), context);
+            validateSelectItems(aggregate.getGroupItems(), context);
+            return null;
+        }
+
+        @Override
+        public Void visit(AsPipeOperator as, S context) {
+            return null;
+        }
+
+        @Override
+        public Void visit(CallPipeOperator call, S context) {
+            validateOptionalFromItem(call.getTableFunction(), SelectValidator.this);
+            return null;
+        }
+
+        @Override
+        public Void visit(DropPipeOperator drop, S context) {
+            validateOptionalExpressions(drop.getColumns());
+            return null;
+        }
+
+        @Override
+        public Void visit(ExtendPipeOperator extend, S context) {
+            return visit((SelectPipeOperator) extend, context);
+        }
+
+        @Override
+        public Void visit(JoinPipeOperator join, S context) {
+            validateOptionalJoin(join.getJoin());
+            return null;
+        }
+
+        @Override
+        public Void visit(LimitPipeOperator limit, S context) {
+            validateOptionalExpression(limit.getLimitExpression());
+            validateOptionalExpression(limit.getOffsetExpression());
+            return null;
+        }
+
+        @Override
+        public Void visit(OrderByPipeOperator orderBy, S context) {
+            validateOptionalOrderByElements(orderBy.getOrderByElements());
+            return null;
+        }
+
+        @Override
+        public Void visit(PivotPipeOperator pivot, S context) {
+            validateOptionalExpression(pivot.getAggregateExpression());
+            validateSelectItems(pivot.getPivotColumns(), context);
+            return null;
+        }
+
+        @Override
+        public Void visit(RenamePipeOperator rename, S context) {
+            return visit((SelectPipeOperator) rename, context);
+        }
+
+        @Override
+        public Void visit(SelectPipeOperator select, S context) {
+            validateSelectItems(select.getSelectItems(), context);
+            return null;
+        }
+
+        @Override
+        public Void visit(SetPipeOperator set, S context) {
+            validateOptionalUpdateSets(set.getUpdateSets());
+            return null;
+        }
+
+        @Override
+        public Void visit(TableSamplePipeOperator tableSample, S context) {
+            return null;
+        }
+
+        @Override
+        public Void visit(SetOperationPipeOperator union, S context) {
+            for (ParenthesedSelect select : union.getSelects()) {
+                select.accept((SelectVisitor<Void>) SelectValidator.this, context);
+            }
+            return null;
+        }
+
+        @Override
+        public Void visit(UnPivotPipeOperator unPivot, S context) {
+            validateSelectItems(unPivot.getPivotColumns(), context);
+            return null;
+        }
+
+        @Override
+        public Void visit(WherePipeOperator where, S context) {
+            validateOptionalExpression(where.getExpression());
+            return null;
+        }
+
+        @Override
+        public Void visit(WindowPipeOperator window, S context) {
+            return visit((SelectPipeOperator) window, context);
+        }
+
+        private void validateSelectItems(List<SelectItem<?>> selectItems, S context) {
+            if (isNotEmpty(selectItems)) {
+                selectItems.forEach(item -> item.accept(SelectValidator.this, context));
+            }
+        }
+    }
+
+    @Override
     public void validate(SelectItem<?> statement) {
         statement.accept(this, null);
     }
@@ -612,11 +764,6 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
 
     public void visit(TableStatement tableStatement) {
         visit(tableStatement, null);
-    }
-
-    @Override
-    public <S> Void visit(FromQuery fromQuery, S context) {
-        return null;
     }
 
     public void visit(TableFunction tableFunction) {

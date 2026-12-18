@@ -1500,7 +1500,7 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(FromQuery fromQuery, S context) {
-        return null;
+        return visit((Select) fromQuery, context);
     }
 
     @Override
