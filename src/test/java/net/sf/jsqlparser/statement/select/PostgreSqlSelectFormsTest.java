@@ -167,6 +167,37 @@ class PostgreSqlSelectFormsTest {
         assertRejected(sql, POSTGRESQL);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT a, count(*) FROM t GROUP BY ALL a",
+            "SELECT a, count(*) FROM t GROUP BY DISTINCT a",
+            "SELECT a, b, count(*) FROM t GROUP BY ALL a, b",
+            "SELECT a, b, count(*) FROM t GROUP BY DISTINCT a, b",
+            "SELECT a, b, count(*) FROM t GROUP BY DISTINCT ROLLUP(a, b), ROLLUP(a)",
+            "SELECT a, b, count(*) FROM t GROUP BY ALL ROLLUP(a, b)",
+            "SELECT a, b, count(*) FROM t GROUP BY ALL CUBE(a, b)",
+            "SELECT a, count(*) FROM t GROUP BY ALL 1",
+            "SELECT a, count(*) FROM t GROUP BY DISTINCT (a)"})
+    void testGroupBySetQuantifierWithoutDialect(String sql) throws Exception {
+        // #3004, #3005: the quantifier is read without a dialect as well, never with another one
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sql);
+        assertEquals(sql.contains("GROUP BY ALL"), select.getGroupBy().isAll());
+        assertEquals(sql.contains("GROUP BY DISTINCT"), select.getGroupBy().isDistinct());
+        assertRejected(sql, parser -> parser.withDialect(Dialect.MYSQL));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT a, count(*) FROM t GROUP BY ALL",
+            "SELECT a, count(*) FROM t GROUP BY ALL HAVING count(*) > 1",
+            "SELECT a, count(*) FROM t GROUP BY ALL ORDER BY a",
+            "SELECT count(*) FROM t GROUP BY ALL (a)"})
+    void testGroupByAllKeepsItsMeaningWithoutDialect(String sql) throws Exception {
+        // a bare ALL and ALL (...) are still a column and a function without a dialect
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sql);
+        assertFalse(select.getGroupBy().isAll());
+    }
+
     @Test
     void testSelectIntoPersistence() throws Exception {
         for (Persistence persistence : Persistence.values()) {

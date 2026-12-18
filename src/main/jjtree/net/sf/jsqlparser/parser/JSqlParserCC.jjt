@@ -5370,6 +5370,38 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         requireDdlSyntax(seen.containsAll(required), "Missing required text-search functions");
     }
 
+    /**
+     * Whether PostgreSQL's GROUP BY set quantifier (ALL or DISTINCT) starts here. It is read with
+     * that dialect and without one, never with another dialect. Without a dialect, a bare
+     * GROUP BY ALL and ALL (...) keep their old meaning (a column and a function), so ALL is a
+     * quantifier only before a name, a number, ROLLUP or GROUPING SETS.
+     */
+    private boolean isGroupBySetQuantifierAhead() {
+        String dialect = getAsString(Feature.dialect);
+        if (Dialect.POSTGRESQL.name().equals(dialect)) {
+            return getToken(1).kind == K_ALL || getToken(1).kind == K_DISTINCT;
+        }
+        if (dialect != null) {
+            return false;
+        }
+        if (getToken(1).kind == K_DISTINCT) {
+            return true;
+        }
+        if (getToken(1).kind != K_ALL) {
+            return false;
+        }
+        switch (getToken(2).kind) {
+            case S_IDENTIFIER:
+            case S_QUOTED_IDENTIFIER:
+            case S_LONG:
+            case K_ROLLUP:
+            case K_GROUPING:
+                return true;
+            default:
+                return false;
+        }
+    }
+
     /** Whether the dialect is PostgreSQL: forms the server rejects are then not read. */
     private boolean isPostgreSqlDialect() {
         return Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect));
@@ -16366,8 +16398,7 @@ GroupByElement GroupByColumnReferences():
 {
     <K_GROUP> <K_BY>
     // PostgreSQL: GROUP BY [ ALL | DISTINCT ] grouping_element [, ...]
-    [ LOOKAHEAD({ Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
-            && (getToken(1).kind == K_ALL || getToken(1).kind == K_DISTINCT) })
+    [ LOOKAHEAD({ isGroupBySetQuantifierAhead() })
         ( <K_ALL> { groupBy.setAll(true); } | <K_DISTINCT> { groupBy.setDistinct(true); } )
     ]
     (
