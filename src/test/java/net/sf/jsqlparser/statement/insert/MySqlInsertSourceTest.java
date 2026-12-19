@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.function.Consumer;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParser;
@@ -76,6 +77,38 @@ class MySqlInsertSourceTest {
         assertEquals(2, insert.getColumns().size());
         assertInstanceOf(Values.class, insert.getSelect());
         assertEquals(1, insert.getDuplicateUpdateSets().size());
+    }
+
+    @Test
+    void duplicateKeyUpdateAfterJoin() throws JSQLParserException {
+        Insert insert = (Insert) parse("INSERT INTO summary (id, amount)"
+                + " SELECT o.id, p.amount FROM orders o JOIN payments p ON p.order_id = o.id"
+                + " ON DUPLICATE KEY UPDATE amount = p.amount");
+
+        PlainSelect select = assertInstanceOf(PlainSelect.class, insert.getSelect());
+        var conditions = select.getJoins().get(0).getOnExpressions();
+        assertEquals(1, conditions.size());
+        assertInstanceOf(EqualsTo.class, conditions.iterator().next());
+        assertEquals("amount = p.amount", insert.getDuplicateUpdateSets().get(0).toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"a, b", "a NATURAL JOIN b"})
+    void duplicateKeyUpdateAfterJoinWithoutOn(String source) throws JSQLParserException {
+        Insert insert = (Insert) parse("INSERT INTO t SELECT b.id FROM " + source
+                + " ON DUPLICATE KEY UPDATE id = b.id");
+
+        PlainSelect select = assertInstanceOf(PlainSelect.class, insert.getSelect());
+        assertTrue(select.getJoins().get(0).getOnExpressions().isEmpty());
+        assertEquals("id = b.id", insert.getDuplicateUpdateSets().get(0).toString());
+    }
+
+    @Test
+    void duplicateAliasInTrailingJoinCondition() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) parse("SELECT a.id FROM a JOIN b JOIN c AS duplicate"
+                + " ON duplicate.id = b.id ON duplicate.id = a.id");
+
+        assertEquals(2, select.getJoins().get(1).getOnExpressions().size());
     }
 
     @Test
@@ -168,6 +201,7 @@ class MySqlInsertSourceTest {
             "INSERT INTO t (,) VALUES ()",
             "INSERT INTO t () VALUES",
             "INSERT INTO t TABLE",
+            "INSERT INTO t SELECT b.id FROM a JOIN b ON DUPLICATE KEY UPDATE id = b.id",
             "INSERT INTO t VALUES ROW",
             "INSERT INTO t VALUES ROW(1, 2) ROW(3, 4)",
             // a row constructor list starts with VALUES only
