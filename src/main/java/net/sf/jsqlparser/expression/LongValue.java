@@ -89,7 +89,7 @@ public class LongValue extends ASTNodeAccessImpl implements Expression {
             return false;
         }
         LongValue longValue = (LongValue) o;
-        return stringValue.equals(longValue.stringValue);
+        return Objects.equals(stringValue, longValue.stringValue);
     }
 
     @Override

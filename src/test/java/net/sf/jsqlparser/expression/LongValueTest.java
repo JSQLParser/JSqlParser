@@ -11,7 +11,9 @@ package net.sf.jsqlparser.expression;
 
 import java.math.BigInteger;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import org.junit.jupiter.api.Test;
 
@@ -43,6 +45,17 @@ public class LongValueTest {
             // expected to fail
         }
         assertEquals(new BigInteger(largeNumber), value.getBigIntegerValue());
+    }
+
+    @Test
+    public void testEqualsWithoutValue() {
+        LongValue empty = new LongValue();
+        LongValue zero = new LongValue(0);
+
+        assertFalse(empty.equals(zero));
+        assertFalse(zero.equals(empty));
+        assertTrue(empty.equals(new LongValue()));
+        assertEquals(empty.hashCode(), new LongValue().hashCode());
     }
 
     @Test
