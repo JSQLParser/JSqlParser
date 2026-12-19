@@ -105,10 +105,15 @@ class MySqlInsertSourceTest {
 
     @Test
     void duplicateAliasInTrailingJoinCondition() throws JSQLParserException {
-        PlainSelect select = (PlainSelect) parse("SELECT a.id FROM a JOIN b JOIN c AS duplicate"
-                + " ON duplicate.id = b.id ON duplicate.id = a.id");
+        String query = "SELECT a.id FROM a JOIN b JOIN c AS duplicate"
+                + " ON duplicate.id = b.id ON duplicate.id = a.id";
 
+        PlainSelect select = (PlainSelect) parse(query);
         assertEquals(2, select.getJoins().get(1).getOnExpressions().size());
+
+        Insert insert = (Insert) parse("INSERT INTO t " + query
+                + " ON DUPLICATE KEY UPDATE id = duplicate.id");
+        assertEquals("id = duplicate.id", insert.getDuplicateUpdateSets().get(0).toString());
     }
 
     @Test
