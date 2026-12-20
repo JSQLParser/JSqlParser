@@ -11,6 +11,7 @@ package net.sf.jsqlparser.util.deparser;
 
 import java.util.List;
 import net.sf.jsqlparser.expression.ExpressionVisitor;
+import net.sf.jsqlparser.statement.OutputClause;
 import net.sf.jsqlparser.statement.StatementVisitorAdapter;
 import net.sf.jsqlparser.statement.delete.ParenthesedDelete;
 import net.sf.jsqlparser.statement.insert.ParenthesedInsert;
@@ -50,6 +51,12 @@ final class DmlDeParserSupport {
                 selects.visit(items.get(i), context);
             }
             builder.append(' ');
+        }
+    }
+
+    void deparseOutputClause(OutputClause clause) {
+        if (clause != null) {
+            clause.appendTo(builder, item -> item.accept(selects, null));
         }
     }
 

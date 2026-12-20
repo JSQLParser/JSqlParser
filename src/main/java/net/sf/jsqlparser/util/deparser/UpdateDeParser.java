@@ -70,9 +70,7 @@ public class UpdateDeParser extends AbstractDeParser<Update>
 
         deparseUpdateSetsClause(update);
 
-        if (update.getOutputClause() != null) {
-            update.getOutputClause().appendTo(builder);
-        }
+        sources.deparseOutputClause(update.getOutputClause());
 
         if (!update.isFromBeforeSet()) {
             sources.deparseFrom(update.getFromItem(), update.getJoins());
