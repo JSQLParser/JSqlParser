@@ -556,6 +556,9 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
     @Override
     public <S> Void visit(ParenthesedFromItem parenthesis, S context) {
         validateOptional(parenthesis.getFromItem(), e -> e.accept(this, context));
+        validateOptionalJoins(parenthesis.getJoins());
+        validateOptional(parenthesis.getPivot(), p -> p.accept(this, context));
+        validateOptional(parenthesis.getUnPivot(), up -> up.accept(this, context));
         return null;
     }
 
