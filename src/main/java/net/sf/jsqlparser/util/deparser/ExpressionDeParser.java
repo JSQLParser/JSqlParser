@@ -83,7 +83,7 @@ import net.sf.jsqlparser.expression.TrimFunction;
 import net.sf.jsqlparser.expression.UserVariable;
 import net.sf.jsqlparser.expression.VariableAssignment;
 import net.sf.jsqlparser.expression.WhenClause;
-import net.sf.jsqlparser.expression.WindowElement;
+import net.sf.jsqlparser.expression.WindowDefinition;
 import net.sf.jsqlparser.expression.XMLSerializeExpr;
 import net.sf.jsqlparser.expression.XmlTableFunction;
 import net.sf.jsqlparser.expression.operators.arithmetic.Addition;
@@ -1255,9 +1255,7 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
         Expression defaultValue = analyticExpression.getDefaultValue();
         boolean isAllColumns = analyticExpression.isAllColumns();
         KeepExpression keep = analyticExpression.getKeep();
-        ExpressionList<?> partitionExpressionList = analyticExpression.getPartitionExpressionList();
-        List<OrderByElement> orderByElements = analyticExpression.getOrderByElements();
-        WindowElement windowElement = analyticExpression.getWindowElement();
+        WindowDefinition window = analyticExpression.getWindowDefinition();
 
         builder.append(name).append("(");
         if (analyticExpression.isDistinct()) {
@@ -1337,6 +1335,11 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
             }
         }
 
+        List<OrderByElement> orderByElements = analyticExpression.getOrderByElements();
+        if (orderByElements != null && !orderByElements.isEmpty()) {
+            orderByDeParser.setExpressionVisitor(this);
+            orderByDeParser.setBuilder(builder);
+        }
         switch (analyticExpression.getType()) {
             case FILTER_ONLY:
                 return null;
@@ -1345,11 +1348,10 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
                 break;
             case WITHIN_GROUP_OVER:
                 builder.append("WITHIN GROUP (");
-                analyticExpression.getWindowDefinition().getOrderBy()
-                        .toStringOrderByElements(builder);
+                window.getOrderBy().appendTo(builder,
+                        element -> deParseOrderByElement(orderByDeParser, element, context));
                 builder.append(") OVER (");
-                analyticExpression.getWindowDefinition().getPartitionBy()
-                        .toStringPartitionBy(builder);
+                window.getPartitionBy().appendTo(builder, part -> part.accept(this, context));
                 builder.append(")");
                 break;
             default:
@@ -1359,48 +1361,9 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
         if (analyticExpression.getWindowName() != null) {
             builder.append(" ").append(analyticExpression.getWindowName());
         } else if (analyticExpression.getType() != AnalyticType.WITHIN_GROUP_OVER) {
-            builder.append(" (");
-            if (analyticExpression.getWindowDefinition() != null) {
-                analyticExpression.getWindowDefinition().appendBaseWindowNameTo(builder);
-            }
-
-            if (partitionExpressionList != null
-                    && !partitionExpressionList.isEmpty()) {
-                builder.append("PARTITION BY ");
-                if (analyticExpression.isPartitionByBrackets()) {
-                    builder.append("(");
-                }
-                for (int i = 0; i < ((List<?>) partitionExpressionList).size(); i++) {
-                    if (i > 0) {
-                        builder.append(", ");
-                    }
-                    ((List<Expression>) partitionExpressionList).get(i).accept(this, context);
-                }
-                if (analyticExpression.isPartitionByBrackets()) {
-                    builder.append(")");
-                }
-                builder.append(" ");
-            }
-            if (orderByElements != null && !orderByElements.isEmpty()) {
-                builder.append("ORDER BY ");
-                orderByDeParser.setExpressionVisitor(this);
-                orderByDeParser.setBuilder(builder);
-                for (int i = 0; i < orderByElements.size(); i++) {
-                    if (i > 0) {
-                        builder.append(", ");
-                    }
-                    deParseOrderByElement(orderByDeParser, orderByElements.get(i), context);
-                }
-            }
-
-            if (windowElement != null) {
-                if (orderByElements != null && !orderByElements.isEmpty()) {
-                    builder.append(' ');
-                }
-                builder.append(windowElement);
-            }
-
-            builder.append(")");
+            builder.append(" ");
+            window.appendTo(builder, part -> part.accept(this, context),
+                    element -> deParseOrderByElement(orderByDeParser, element, context));
         }
         if (analyticExpression.getFilterExpression() != null
                 && analyticExpression.getType() == AnalyticType.WITHIN_GROUP) {

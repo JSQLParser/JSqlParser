@@ -81,6 +81,20 @@ class ExpressionContextTest {
     }
 
     @Test
+    void passesContextToNamedWindowExpressions() throws Exception {
+        String sql = "SELECT sum(x) OVER w FROM t WINDOW w AS "
+                + "(PARTITION BY x + 7 ORDER BY y + 8 ROWS 9 PRECEDING)";
+        Object context = new Object();
+        List<Long> seen = new ArrayList<>();
+        StringBuilder output = new StringBuilder();
+        CCJSqlParserUtil.parse(sql).accept(new StatementDeParser(visitor(output, seen, context),
+                new SelectDeParser(), output), context);
+
+        assertEquals(List.of(7L, 8L, 9L), seen);
+        assertEquals(sql, output.toString());
+    }
+
+    @Test
     void legacyExpressionEntryPointStillUsesNullContext() throws Exception {
         StringBuilder out = new StringBuilder();
         List<Long> seen = new ArrayList<>();

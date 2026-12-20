@@ -10,6 +10,7 @@
 package net.sf.jsqlparser.expression;
 
 import java.io.Serializable;
+import java.util.function.Consumer;
 
 public class WindowRange implements Serializable {
 
@@ -34,10 +35,20 @@ public class WindowRange implements Serializable {
 
     @Override
     public String toString() {
-        return " BETWEEN" +
-                start +
-                " AND" +
-                end;
+        StringBuilder builder = new StringBuilder();
+        appendTo(builder, builder::append);
+        return builder.toString();
+    }
+
+    void appendTo(StringBuilder builder, Consumer<Expression> renderer) {
+        builder.append(" BETWEEN");
+        if (start != null) {
+            start.appendTo(builder, renderer);
+        }
+        builder.append(" AND");
+        if (end != null) {
+            end.appendTo(builder, renderer);
+        }
     }
 
     public WindowRange withStart(WindowOffset start) {
