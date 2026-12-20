@@ -123,16 +123,23 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         this.expressionVisitor = expressionVisitor;
     }
 
+    private <S> void deparseWithItems(Select select, S context) {
+        List<WithItem<?>> items = select.getWithItemsList();
+        if (items != null && !items.isEmpty()) {
+            builder.append("WITH ");
+            for (Iterator<WithItem<?>> iter = items.iterator(); iter.hasNext();) {
+                iter.next().accept((SelectVisitor<?>) this, context);
+                if (iter.hasNext()) {
+                    builder.append(", ");
+                }
+            }
+            builder.append(' ');
+        }
+    }
+
     @Override
     public <S> StringBuilder visit(ParenthesedSelect select, S context) {
-        List<WithItem<?>> withItemsList = select.getWithItemsList();
-        if (withItemsList != null && !withItemsList.isEmpty()) {
-            builder.append("WITH ");
-            for (WithItem<?> withItem : withItemsList) {
-                withItem.accept((SelectVisitor<?>) this, context);
-                builder.append(" ");
-            }
-        }
+        deparseWithItems(select, context);
 
         builder.append("(");
         select.getSelect().accept((SelectVisitor<StringBuilder>) this, context);
@@ -185,17 +192,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
     @SuppressWarnings({"PMD.CyclomaticComplexity", "PMD.ExcessiveMethodLength",
             "PMD.NPathComplexity"})
     public <S> StringBuilder visit(PlainSelect plainSelect, S context) {
-        List<WithItem<?>> withItemsList = plainSelect.getWithItemsList();
-        if (withItemsList != null && !withItemsList.isEmpty()) {
-            builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = withItemsList.iterator(); iter.hasNext();) {
-                iter.next().accept((SelectVisitor<?>) this, context);
-                if (iter.hasNext()) {
-                    builder.append(",");
-                }
-                builder.append(" ");
-            }
-        }
+        deparseWithItems(plainSelect, context);
 
         if (plainSelect.isFromFirst()) {
             // DuckDB allows the FROM clause to lead, with an optional SELECT clause behind it
@@ -439,17 +436,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
     @Override
     public <S> StringBuilder visit(PivotQuery pivotQuery, S context) {
-        List<WithItem<?>> withItemsList = pivotQuery.getWithItemsList();
-        if (withItemsList != null && !withItemsList.isEmpty()) {
-            builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = withItemsList.iterator(); iter.hasNext();) {
-                iter.next().accept((SelectVisitor<?>) this, context);
-                if (iter.hasNext()) {
-                    builder.append(",");
-                }
-                builder.append(" ");
-            }
-        }
+        deparseWithItems(pivotQuery, context);
 
         builder.append("PIVOT ");
         pivotQuery.getFromItem().accept(this, context);
@@ -811,17 +798,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
     @Override
     public <S> StringBuilder visit(SetOperationList list, S context) {
-        List<WithItem<?>> withItemsList = list.getWithItemsList();
-        if (withItemsList != null && !withItemsList.isEmpty()) {
-            builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = withItemsList.iterator(); iter.hasNext();) {
-                iter.next().accept((SelectVisitor<?>) this, context);
-                if (iter.hasNext()) {
-                    builder.append(",");
-                }
-                builder.append(" ");
-            }
-        }
+        deparseWithItems(list, context);
 
         for (int i = 0; i < list.getSelects().size(); i++) {
             if (i != 0) {
@@ -1001,17 +978,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
     @Override
     public <S> StringBuilder visit(FromQuery fromQuery, S context) {
-        List<WithItem<?>> withItemsList = fromQuery.getWithItemsList();
-        if (withItemsList != null && !withItemsList.isEmpty()) {
-            builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = withItemsList.iterator(); iter.hasNext();) {
-                iter.next().accept((SelectVisitor<?>) this, context);
-                if (iter.hasNext()) {
-                    builder.append(",");
-                }
-                builder.append(" ");
-            }
-        }
+        deparseWithItems(fromQuery, context);
 
         if (fromQuery.isUsingFromKeyword()) {
             builder.append("FROM ");
