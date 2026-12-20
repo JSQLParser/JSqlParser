@@ -582,12 +582,7 @@ public class TablesNamesFinder<Void>
             select.getUnPivot().accept(this, context);
         }
         visitLimit(select.getLimit(), context);
-        if (select.getOffset() != null) {
-            select.getOffset().getOffset().accept(this, context);
-        }
-        if (select.getFetch() != null) {
-            select.getFetch().getExpression().accept(this, context);
-        }
+        visitSelectPagination(select, context);
         leaveWithItems(select.getWithItemsList());
         return null;
     }
@@ -1267,12 +1262,7 @@ public class TablesNamesFinder<Void>
         }
         visitOrderBy(list.getOrderByElements(), context);
         visitLimit(list.getLimit(), context);
-        if (list.getOffset() != null) {
-            list.getOffset().getOffset().accept(this, context);
-        }
-        if (list.getFetch() != null) {
-            list.getFetch().getExpression().accept(this, context);
-        }
+        visitSelectPagination(list, context);
         leaveWithItems(list.getWithItemsList());
         return null;
     }
@@ -1307,7 +1297,10 @@ public class TablesNamesFinder<Void>
     @Override
     public <S> Void visit(TableStatement tableStatement, S context) {
         visitWithItems(tableStatement.getWithItemsList(), context);
-        tableStatement.getTable().accept(this, null);
+        tableStatement.getTable().accept(this, context);
+        visitOrderBy(tableStatement.getOrderByElements(), context);
+        visitLimit(tableStatement.getLimit(), context);
+        visitSelectPagination(tableStatement, context);
         leaveWithItems(tableStatement.getWithItemsList());
         return null;
     }
@@ -2539,12 +2532,7 @@ public class TablesNamesFinder<Void>
         values.getExpressions().accept(this, context);
         visitOrderBy(values.getOrderByElements(), context);
         visitLimit(values.getLimit(), context);
-        if (values.getOffset() != null) {
-            values.getOffset().getOffset().accept(this, context);
-        }
-        if (values.getFetch() != null) {
-            values.getFetch().getExpression().accept(this, context);
-        }
+        visitSelectPagination(values, context);
         leaveWithItems(values.getWithItemsList());
         return null;
     }
