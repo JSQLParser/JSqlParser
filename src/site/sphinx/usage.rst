@@ -3956,6 +3956,29 @@ Options of the whole statement, such as MySQL's ``ALGORITHM`` and ``LOCK``, are 
 ``IndexStatement`` and are not copied to each index. ``ADD CONSTRAINT ... USING INDEX name``
 defines no index and is reported by ``getExistingIndexUses()``.
 
+An ``ALTER TABLE`` action can declare several indexes, and a key can be written on a column.
+Each one is a definition of its own, in source order:
+
+.. code-block:: java
+
+    Statement statement = CCJSqlParserUtil.parse(
+            "ALTER TABLE t ADD (id INT PRIMARY KEY, code INT, UNIQUE KEY uk (code), INDEX ix (id))",
+            parser -> parser.withDialect(Dialect.MYSQL));
+    List<IndexDefinition> indexes = IndexDefinitions.of(statement).getDefinitions();
+
+    indexes.size();                                      // 3
+    indexes.get(0).getConstraint().getKind();            // PRIMARY_KEY
+    indexes.get(0).getKeys().get(0).getColumnName();     // id
+    indexes.get(0).getOrigin().getDeclarationSite();     // COLUMN
+    indexes.get(1).getIndexName();                       // uk
+    indexes.get(2).getIndexName();                       // ix
+
+A key written on a column of ``ADD``, ``MODIFY`` or ``CHANGE`` has that column as its key, as in
+``CREATE TABLE``: in ``CHANGE a b INT UNIQUE KEY`` the key column is ``b``. A SQL Server or
+Snowflake ``ADD`` list without parentheses is read the same way:
+``ADD a INT PRIMARY KEY, CONSTRAINT u UNIQUE (a) USING HASH, CONSTRAINT v UNIQUE (a)`` declares the
+primary key on ``a``, ``u`` with ``USING HASH`` and ``v``.
+
 Character set and collation declarations
 ========================================
 
