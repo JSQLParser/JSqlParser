@@ -9,12 +9,18 @@
  */
 package net.sf.jsqlparser.statement.create.table;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /**
- * A view of a constraint declared in a CREATE TABLE definition. Its source nodes remain editable;
- * no constraint data is copied. A column declaration retains its owning column rather than
- * manufacturing a table constraint or a key-column list.
+ * A view of a constraint declared by a table element: an option of a column definition or a
+ * table-level constraint, in CREATE TABLE or in an ALTER TABLE action. Its source nodes remain
+ * editable; no constraint data is copied. A column declaration retains its owning column rather
+ * than manufacturing a table constraint or a key-column list.
  *
  * @see CreateTable#getConstraints()
+ * @see #fromElement(TableElement)
  */
 public final class ConstraintDeclaration {
     private final ColumnDefinition column;
@@ -31,6 +37,35 @@ public final class ConstraintDeclaration {
         this.column = null;
         this.columnOption = null;
         this.constraint = constraint;
+    }
+
+    /**
+     * Returns the constraints one table element declares, in source order: one declaration per
+     * constraint option of a column definition, the constraint itself for a table-level constraint,
+     * and none for an index or another element. A column option counts when it holds a constraint
+     * node or when its kind is a constraint kind, such as REFERENCES or an explicit NOT NULL;
+     * ordinary DEFAULT, NULL and raw options do not.
+     *
+     * <p>
+     * The list is an unmodifiable membership snapshot; each view reads the original nodes.
+     */
+    public static List<ConstraintDeclaration> fromElement(TableElement element) {
+        if (element instanceof NamedConstraint) {
+            return Collections.singletonList(new ConstraintDeclaration((NamedConstraint) element));
+        }
+        if (!(element instanceof ColumnDefinition)
+                || ((ColumnDefinition) element).getColumnOptions() == null) {
+            return Collections.emptyList();
+        }
+        ColumnDefinition column = (ColumnDefinition) element;
+        List<ConstraintDeclaration> declarations = new ArrayList<>();
+        for (ColumnOption option : column.getColumnOptions()) {
+            if (option.getKind() == ColumnOption.Kind.CONSTRAINT && option.getConstraint() != null
+                    || option.getConstraintKind() != ConstraintKind.OTHER) {
+                declarations.add(new ConstraintDeclaration(column, option));
+            }
+        }
+        return Collections.unmodifiableList(declarations);
     }
 
     /**

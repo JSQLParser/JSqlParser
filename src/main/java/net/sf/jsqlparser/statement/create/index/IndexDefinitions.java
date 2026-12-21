@@ -87,23 +87,12 @@ public final class IndexDefinitions {
                 }
             }
             for (ConstraintDeclaration declaration : createTable.getConstraints()) {
-                IndexConstraint.Kind kind = kind(declaration.getKind());
-                if (kind == null) {
-                    continue;
+                IndexDefinition.Builder b =
+                        fromDeclaration(declaration, IndexOrigin.StatementKind.CREATE_TABLE);
+                if (b != null) {
+                    b.table = createTable.getTable();
+                    definitions.add(b.build());
                 }
-                NamedConstraint constraint = declaration.getConstraint();
-                IndexDefinition.Builder b = fromConstraint(constraint, kind);
-                ColumnDefinition column = declaration.getColumn();
-                b.origin = new IndexOrigin(IndexOrigin.StatementKind.CREATE_TABLE, column != null
-                        ? IndexOrigin.DeclarationSite.COLUMN
-                        : IndexOrigin.DeclarationSite.TABLE);
-                if (b.keys.isEmpty() && column != null) {
-                    IndexKey.Builder key = new IndexKey.Builder();
-                    key.columnName = column.getColumnName();
-                    b.keys.add(key.build());
-                }
-                b.table = createTable.getTable();
-                definitions.add(b.build());
             }
         } else if (statement instanceof Alter) {
             Alter alter = (Alter) statement;
@@ -145,6 +134,29 @@ public final class IndexDefinitions {
         b.table = alter.getTable();
         readActionParameters(b, expression.getParameters());
         definitions.add(b.build());
+    }
+
+    /**
+     * The index a PRIMARY KEY, UNIQUE or EXCLUDE declaration defines, or null for another kind. A
+     * key declared on a column without a key list has that column as its key.
+     */
+    private static IndexDefinition.Builder fromDeclaration(ConstraintDeclaration declaration,
+            IndexOrigin.StatementKind statement) {
+        IndexConstraint.Kind kind = kind(declaration.getKind());
+        if (kind == null) {
+            return null;
+        }
+        IndexDefinition.Builder b = fromConstraint(declaration.getConstraint(), kind);
+        ColumnDefinition column = declaration.getColumn();
+        b.origin = new IndexOrigin(statement, column != null
+                ? IndexOrigin.DeclarationSite.COLUMN
+                : IndexOrigin.DeclarationSite.TABLE);
+        if (b.keys.isEmpty() && column != null) {
+            IndexKey.Builder key = new IndexKey.Builder();
+            key.columnName = column.getColumnName();
+            b.keys.add(key.build());
+        }
+        return b;
     }
 
     /** The index an ADD action declares, or null when it declares none. */

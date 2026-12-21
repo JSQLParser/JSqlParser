@@ -12,7 +12,8 @@ package net.sf.jsqlparser.statement.create.table;
 import java.io.Serializable;
 
 /**
- * A column or table constraint/index declared inside a {@code CREATE TABLE} definition.
+ * A column or table constraint/index declared inside a {@code CREATE TABLE} definition or an
+ * {@code ALTER TABLE ... ADD} action.
  *
  * <p>
  * This common type lets callers inspect columns, constraints and indexes in their source order
