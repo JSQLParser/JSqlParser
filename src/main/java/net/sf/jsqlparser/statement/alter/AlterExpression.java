@@ -394,14 +394,14 @@ public class AlterExpression implements Serializable {
     }
 
     private ForeignKeyConstraint getForeignKeyConstraint() {
-        return constraint instanceof ForeignKeyConstraint ? (ForeignKeyConstraint) constraint
-                : null;
+        NamedConstraint stored = storedConstraint();
+        return stored instanceof ForeignKeyConstraint ? (ForeignKeyConstraint) stored : null;
     }
 
     private ForeignKeyConstraint foreignKeyForUpdate(boolean create) {
         ForeignKeyConstraint foreignKey = getForeignKeyConstraint();
         if (foreignKey == null && create) {
-            if (constraint != null || index != null || getPkColumns() != null
+            if (storedConstraint() != null || index != null || getPkColumns() != null
                     || getUkColumns() != null) {
                 throw new IllegalStateException(
                         "Foreign-key setters cannot replace an existing definition; use setConstraint");
@@ -447,8 +447,9 @@ public class AlterExpression implements Serializable {
     }
 
     /**
-     * Returns the mutable declarations of a parenthesized mixed ADD group in source order. Parsed
-     * columns are {@link ColumnDataType} nodes shared with {@link #getColDataTypeList()}.
+     * Returns the mutable declarations of a mixed ADD group in source order: a parenthesized group,
+     * or a SQL Server or Snowflake ADD list without parentheses that declares a table constraint.
+     * Parsed columns are {@link ColumnDataType} nodes shared with {@link #getColDataTypeList()}.
      */
     public List<TableElement> getAddGroupElements() {
         return addGroupElements;
@@ -470,28 +471,58 @@ public class AlterExpression implements Serializable {
     }
 
     private <E extends TableElement> E firstAddGroupElement(Class<E> type) {
-        for (TableElement element : addGroupElements) {
-            if (type.isInstance(element)) {
-                return type.cast(element);
-            }
-        }
-        return null;
+        int i = addGroupElementIndex(type, false);
+        return i < 0 ? null : type.cast(addGroupElements.get(i));
     }
 
     private <E extends TableElement> void replaceFirstAddGroupElement(Class<E> type, E element) {
+        replaceAddGroupElement(addGroupElementIndex(type, false), element);
+    }
+
+    /**
+     * The constraint the single-constraint accessors read and edit in a mixed ADD group: the first
+     * one in parentheses, the last one in a SQL Server or Snowflake list without parentheses, where
+     * these accessors have always read the constraint written last.
+     */
+    private int legacyGroupConstraintIndex() {
+        return addGroupElementIndex(NamedConstraint.class, bareAddList);
+    }
+
+    private int addGroupElementIndex(Class<? extends TableElement> type, boolean last) {
+        int found = -1;
         for (int i = 0; i < addGroupElements.size(); i++) {
             if (type.isInstance(addGroupElements.get(i))) {
-                if (element == null) {
-                    addGroupElements.remove(i);
-                } else {
-                    addGroupElements.set(i, element);
+                found = i;
+                if (!last) {
+                    break;
                 }
-                return;
             }
         }
-        if (element != null) {
-            addGroupElements.add(element);
+        return found;
+    }
+
+    private void replaceAddGroupElement(int i, TableElement element) {
+        if (i < 0) {
+            if (element != null) {
+                addGroupElements.add(element);
+            }
+        } else if (element == null) {
+            addGroupElements.remove(i);
+        } else {
+            addGroupElements.set(i, element);
         }
+    }
+
+    /**
+     * The constraint stored for this action: the field, or the constraint a SQL Server or Snowflake
+     * ADD list without parentheses wrote last.
+     */
+    private NamedConstraint storedConstraint() {
+        if (hasAddGroupElements() && bareAddList) {
+            int i = legacyGroupConstraintIndex();
+            return i < 0 ? null : (NamedConstraint) addGroupElements.get(i);
+        }
+        return constraint;
     }
 
     public void addColDataType(String columnName, ColDataType colDataType) {
@@ -706,7 +737,8 @@ public class AlterExpression implements Serializable {
      * shared with {@link #getConstraint()} and can be edited directly.
      */
     public KeyConstraint getKeyConstraint() {
-        return constraint instanceof KeyConstraint ? (KeyConstraint) constraint : null;
+        NamedConstraint stored = storedConstraint();
+        return stored instanceof KeyConstraint ? (KeyConstraint) stored : null;
     }
 
     /**
@@ -750,7 +782,7 @@ public class AlterExpression implements Serializable {
             return dropColumns == null ? null : new ArrayList<>(dropColumns);
         }
         return hasKeyConstraint(ConstraintKind.PRIMARY_KEY)
-                ? ((KeyConstraint) constraint).getColumnsNames()
+                ? ((KeyConstraint) storedConstraint()).getColumnsNames()
                 : null;
     }
 
@@ -782,7 +814,7 @@ public class AlterExpression implements Serializable {
      */
     public List<String> getUkColumns() {
         return hasKeyConstraint(ConstraintKind.UNIQUE)
-                ? ((KeyConstraint) constraint).getColumnsNames()
+                ? ((KeyConstraint) storedConstraint()).getColumnsNames()
                 : null;
     }
 
@@ -808,17 +840,18 @@ public class AlterExpression implements Serializable {
     }
 
     private boolean hasKeyConstraint(ConstraintKind kind) {
-        return constraint instanceof KeyConstraint && constraint.getKind() == kind;
+        NamedConstraint stored = storedConstraint();
+        return stored instanceof KeyConstraint && stored.getKind() == kind;
     }
 
     private KeyConstraint keyForUpdate(ConstraintKind kind, boolean create) {
         if (hasKeyConstraint(kind)) {
-            return (KeyConstraint) constraint;
+            return (KeyConstraint) storedConstraint();
         }
         if (!create) {
             return null;
         }
-        if (constraint != null || index != null || getFkColumns() != null) {
+        if (storedConstraint() != null || index != null || getFkColumns() != null) {
             throw new IllegalStateException(
                     "Key setters cannot replace an existing definition; use setConstraint");
         }
@@ -830,7 +863,7 @@ public class AlterExpression implements Serializable {
 
     public String getUkName() {
         return hasKeyConstraint(ConstraintKind.UNIQUE)
-                ? ((KeyConstraint) constraint).getIndexName()
+                ? ((KeyConstraint) storedConstraint()).getIndexName()
                 : null;
     }
 
@@ -958,21 +991,25 @@ public class AlterExpression implements Serializable {
         }
     }
 
-    /** Returns the constraint definition, or the first constraint in a mixed ADD group. */
+    /**
+     * Returns the constraint definition. In a parenthesized mixed ADD group, returns its first
+     * constraint; in a SQL Server or Snowflake ADD list without parentheses, its last one.
+     */
     public NamedConstraint getConstraint() {
         if (hasAddGroupElements()) {
-            return firstAddGroupElement(NamedConstraint.class);
+            int i = legacyGroupConstraintIndex();
+            return i < 0 ? null : (NamedConstraint) addGroupElements.get(i);
         }
         return constraint;
     }
 
     /**
      * Sets a constraint definition; a non-null value replaces any ordinary index definition. In a
-     * mixed ADD group, replaces or removes only its first constraint.
+     * mixed ADD group, replaces or removes only the constraint {@link #getConstraint()} returns.
      */
     public void setConstraint(NamedConstraint constraint) {
         if (hasAddGroupElements()) {
-            replaceFirstAddGroupElement(NamedConstraint.class, constraint);
+            replaceAddGroupElement(legacyGroupConstraintIndex(), constraint);
             return;
         }
         clearReplacedConstraintAliases(constraint);
@@ -1347,14 +1384,28 @@ public class AlterExpression implements Serializable {
         if (hasColumn) {
             b.append("COLUMN ");
         }
-        b.append('(');
+        if (bareAddList) {
+            // SQL Server and Snowflake: the list is written without parentheses
+            if (hasColumns) {
+                b.append("COLUMNS ");
+            }
+            if (usingIfExists) {
+                b.append("IF EXISTS ");
+            } else if (useIfNotExists) {
+                b.append("IF NOT EXISTS ");
+            }
+        } else {
+            b.append('(');
+        }
         for (int i = 0; i < addGroupElements.size(); i++) {
             if (i > 0) {
                 b.append(", ");
             }
             elementPrinter.accept(addGroupElements.get(i));
         }
-        b.append(')');
+        if (!bareAddList) {
+            b.append(')');
+        }
     }
 
     /** Whether this action selects the general body, before choosing its active payload. */

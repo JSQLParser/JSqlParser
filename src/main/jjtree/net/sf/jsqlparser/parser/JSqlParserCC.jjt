@@ -27341,6 +27341,8 @@ AlterExpression AlterExpressionAddAlterModify():
     AlterExpression.ColumnDataType alterExpressionColumnDataType = null;
     AlterExpression.ColumnDropNotNull alterExpressionColumnDropNotNull = null;
     List<IndexSpecOption> indexSpec = new ArrayList<IndexSpecOption>();
+    List<TableElement> addListElements = new ArrayList<TableElement>();
+    boolean addListHasConstraint = false;
 }
 {
     (
@@ -27442,7 +27444,10 @@ AlterExpression AlterExpressionAddAlterModify():
                     { alterExp.addColDropNotNull( alterExpressionColumnDropNotNull);}
                 |
                 LOOKAHEAD(2) alterExpressionColumnDataType = AlterExpressionColumnDataType()
-                    { alterExp.addColDataType(alterExpressionColumnDataType); }
+                    {
+                        alterExp.addColDataType(alterExpressionColumnDataType);
+                        addListElements.add(alterExpressionColumnDataType);
+                    }
                 // T-SQL and Snowflake let one ADD list several columns and table
                 // constraints without repeating ADD.
                 (
@@ -27455,12 +27460,27 @@ AlterExpression AlterExpressionAddAlterModify():
                         LOOKAHEAD({ getToken(1).kind == K_CONSTRAINT || getToken(1).kind == K_CHECK
                                 || getToken(1).kind == K_PRIMARY || getToken(1).kind == K_UNIQUE
                                 || getToken(1).kind == K_FOREIGN })
-                        element=TableConstraint(false) { setAlterTableElement(alterExp, element); }
+                        element=TableConstraint(false)
+                            {
+                                addListElements.add(element);
+                                addListHasConstraint = true;
+                            }
                         |
                         alterExpressionColumnDataType = AlterExpressionColumnDataType()
-                            { alterExp.addColDataType(alterExpressionColumnDataType); }
+                            {
+                                alterExp.addColDataType(alterExpressionColumnDataType);
+                                addListElements.add(alterExpressionColumnDataType);
+                            }
                     )
                 )*
+                {
+                    // A list with table constraints keeps every element in source order, each
+                    // with its own clauses; a list of columns only keeps the column list.
+                    if (addListHasConstraint) {
+                        alterExp.setAddGroupElements(addListElements);
+                        alterExp.useBrackets(false);
+                    }
+                }
             )
         )
         |
