@@ -9,6 +9,7 @@
  */
 package net.sf.jsqlparser.statement.refresh;
 
+import java.util.List;
 import java.util.function.Consumer;
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 import net.sf.jsqlparser.schema.Table;
@@ -28,6 +29,7 @@ public class RefreshMaterializedViewStatement extends ASTNodeAccessImpl implemen
     private Table view;
     private RefreshMode refreshMode;
     private boolean concurrently = false;
+    private List<String> options;
 
     public RefreshMaterializedViewStatement() {}
 
@@ -62,6 +64,19 @@ public class RefreshMaterializedViewStatement extends ASTNodeAccessImpl implemen
         this.concurrently = concurrently;
     }
 
+    /**
+     * The tokens after the view name and the refresh mode, e.g. <code>FORCE</code> in StarRocks.
+     *
+     * @return the tokens as written, or null if there are none
+     */
+    public List<String> getOptions() {
+        return options;
+    }
+
+    public void setOptions(List<String> options) {
+        this.options = options;
+    }
+
     public StringBuilder appendTo(StringBuilder builder, Consumer<Table> tablePrinter) {
         builder.append("REFRESH MATERIALIZED VIEW ");
         if (concurrently) {
@@ -72,6 +87,11 @@ public class RefreshMaterializedViewStatement extends ASTNodeAccessImpl implemen
             builder.append(" WITH DATA");
         } else if (refreshMode == RefreshMode.WITH_NO_DATA) {
             builder.append(" WITH NO DATA");
+        }
+        if (options != null) {
+            for (String option : options) {
+                builder.append(" ").append(option);
+            }
         }
         return builder;
     }
@@ -94,6 +114,11 @@ public class RefreshMaterializedViewStatement extends ASTNodeAccessImpl implemen
 
     public RefreshMaterializedViewStatement withConcurrently(boolean concurrently) {
         this.setConcurrently(concurrently);
+        return this;
+    }
+
+    public RefreshMaterializedViewStatement withOptions(List<String> options) {
+        this.setOptions(options);
         return this;
     }
 }

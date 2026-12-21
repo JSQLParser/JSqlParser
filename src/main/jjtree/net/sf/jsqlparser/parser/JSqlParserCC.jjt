@@ -11735,6 +11735,7 @@ Statement RefreshMaterializedView(): {
     boolean concurrently = false;
     RefreshMode refreshMode = null;
     List<String> captureRest;
+    Token statementStart = getToken(0);
 }
 {
     <K_REFRESH> <K_MATERIALIZED> <K_VIEW>
@@ -11750,9 +11751,10 @@ Statement RefreshMaterializedView(): {
     captureRest = captureRest()
     {
         if (concurrently && refreshMode == RefreshMode.WITH_NO_DATA) {
-            return new UnsupportedStatement("REFRESH", captureRest);
+            return captureStatementTokens(statementStart);
         } else {
-           return new RefreshMaterializedViewStatement(view, concurrently, refreshMode);
+           return new RefreshMaterializedViewStatement(view, concurrently, refreshMode)
+                .withOptions(captureRest.isEmpty() ? null : captureRest);
         }
     }
 }
