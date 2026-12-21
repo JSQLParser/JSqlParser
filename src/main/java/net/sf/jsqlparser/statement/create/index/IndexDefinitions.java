@@ -108,8 +108,11 @@ public final class IndexDefinitions {
                             .add(new IndexDefinitionOption("LOCK", expression.getLockOption()));
                 } else if (expression.hasAddGroupElements()) {
                     readAddGroup(alter, expression, definitions, uses);
-                } else if (expression.getOperation() == AlterOperation.ADD) {
-                    readAdd(alter, expression, definitions, uses);
+                } else if (definesColumns(expression.getOperation())) {
+                    readColumnDefinitionKeys(alter, expression, definitions);
+                    if (expression.getOperation() == AlterOperation.ADD) {
+                        readAdd(alter, expression, definitions, uses);
+                    }
                 }
             }
         }
@@ -145,6 +148,10 @@ public final class IndexDefinitions {
         TableElement tailOwner = singleAddChoice(expression);
         boolean tailRead = false;
         for (TableElement element : expression.getAddGroupElements()) {
+            if (element instanceof ColumnDefinition) {
+                readColumnKeys(alter, (ColumnDefinition) element, definitions);
+                continue;
+            }
             if (element instanceof ConstraintUsingIndex) {
                 uses.add(existingIndexUse((ConstraintUsingIndex) element));
                 continue;
@@ -159,6 +166,35 @@ public final class IndexDefinitions {
             }
             b.table = alter.getTable();
             definitions.add(b.build());
+        }
+    }
+
+    private static boolean definesColumns(AlterOperation operation) {
+        return operation == AlterOperation.ADD || operation == AlterOperation.MODIFY
+                || operation == AlterOperation.CHANGE;
+    }
+
+    /** Keys written on the columns an ADD, MODIFY or CHANGE action defines, in source order. */
+    private static void readColumnDefinitionKeys(Alter alter, AlterExpression expression,
+            List<IndexDefinition> definitions) {
+        if (!expression.hasActiveColumnDefinitions()) {
+            return;
+        }
+        for (ColumnDefinition column : expression.getColDataTypeList()) {
+            readColumnKeys(alter, column, definitions);
+        }
+    }
+
+    /** A PRIMARY KEY or UNIQUE written on a column has that column as its key. */
+    private static void readColumnKeys(Alter alter, ColumnDefinition column,
+            List<IndexDefinition> definitions) {
+        for (ConstraintDeclaration declaration : ConstraintDeclaration.fromElement(column)) {
+            IndexDefinition.Builder b =
+                    fromDeclaration(declaration, IndexOrigin.StatementKind.ALTER_TABLE);
+            if (b != null) {
+                b.table = alter.getTable();
+                definitions.add(b.build());
+            }
         }
     }
 

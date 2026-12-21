@@ -136,4 +136,84 @@ class AlterTableIndexDefinitionsTest {
         assertTrue(statement.getExistingIndexUses().get(1).getConstraint().getKind()
                 .toString().startsWith("PRIMARY"));
     }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "MYSQL      | ADD COLUMN id INT PRIMARY KEY         | [PRIMARY_KEY null (id)]",
+            "POSTGRESQL | ADD COLUMN id INT PRIMARY KEY         | [PRIMARY_KEY null (id)]",
+            "MYSQL      | ADD id INT AUTO_INCREMENT KEY FIRST   | [PRIMARY_KEY null (id)]",
+            "MYSQL      | MODIFY COLUMN code VARCHAR(10) UNIQUE | [UNIQUE null (code)]",
+            "MYSQL      | CHANGE a b INT UNIQUE KEY AFTER c     | [UNIQUE null (b)]",
+            "ORACLE     | MODIFY (a CONSTRAINT uq UNIQUE)       | [UNIQUE null (a)]",
+            "MYSQL      | ADD (a INT PRIMARY KEY, b INT UNIQUE) | [PRIMARY_KEY null (a), UNIQUE null (b)]",
+            "MYSQL      | ADD COLUMN code TEXT UNIQUE, ADD COLUMN id INT PRIMARY KEY"
+                    + " | [UNIQUE null (code), PRIMARY_KEY null (id)]"
+    })
+    void readsAKeyWrittenOnAColumnOfTheAction(String dialect, String action, String expected)
+            throws JSQLParserException {
+        IndexStatement statement = IndexDefinitions.of(parse("ALTER TABLE t " + action, dialect));
+        assertEquals(expected, summary(statement));
+        for (IndexDefinition definition : statement.getDefinitions()) {
+            assertEquals("ALTER_TABLE/COLUMN", definition.getOrigin().toString());
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "POSTGRESQL | id INT CONSTRAINT pk PRIMARY KEY",
+            "POSTGRESQL | a INT CONSTRAINT u UNIQUE DEFERRABLE INITIALLY DEFERRED",
+            "POSTGRESQL | a INT UNIQUE NULLS NOT DISTINCT",
+            "MYSQL      | id INT AUTO_INCREMENT PRIMARY KEY COMMENT 'x'",
+            "ORACLE     | a NUMBER CONSTRAINT uq UNIQUE"
+    })
+    void aColumnKeyReadsTheSameInCreateTableAndAlterTable(String dialect, String column)
+            throws JSQLParserException {
+        IndexDefinition created = IndexDefinitions
+                .of(parse("CREATE TABLE t (" + column + ")", dialect)).getDefinitions().get(0);
+        List<IndexDefinition> added = IndexDefinitions
+                .of(parse("ALTER TABLE t ADD " + column, dialect)).getDefinitions();
+
+        assertEquals(1, added.size());
+        assertEquals(created.toString().replace("CREATE_TABLE/COLUMN", "ALTER_TABLE/COLUMN"),
+                added.get(0).toString());
+    }
+
+    @Test
+    void columnKeysAndTableIndexesKeepTheirOrderAcrossActions() throws JSQLParserException {
+        IndexStatement statement = IndexDefinitions.of(parse("ALTER TABLE t "
+                + "ADD (a INT PRIMARY KEY, KEY k (x), b INT UNIQUE), ADD INDEX j (b), "
+                + "ALGORITHM=INPLACE, LOCK=NONE", "MYSQL"));
+
+        assertEquals("[PRIMARY_KEY null (a), NONE k (x), UNIQUE null (b), NONE j (b)]",
+                summary(statement));
+        assertEquals("[ALGORITHM=INPLACE, LOCK=NONE]",
+                statement.getStatementOptions().toString());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"SQLSERVER", "SNOWFLAKE"})
+    void clausesOfAnAddListStayWithTheTableConstraint(String dialect) throws JSQLParserException {
+        IndexStatement statement = IndexDefinitions.of(parse(
+                "ALTER TABLE t ADD a INT PRIMARY KEY, CONSTRAINT uk UNIQUE (a) USING HASH",
+                dialect));
+        List<IndexDefinition> definitions = statement.getDefinitions();
+
+        assertEquals("[PRIMARY_KEY null (a), UNIQUE null (a)]", summary(statement));
+        assertNull(definitions.get(0).getUsingMethod());
+        assertEquals("HASH", definitions.get(1).getUsingMethod());
+        assertEquals("uk", definitions.get(1).getConstraint().getName());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "POSTGRESQL | ALTER COLUMN a TYPE INT UNIQUE",
+            "POSTGRESQL | ALTER COLUMN a SET NOT NULL",
+            "MYSQL      | ADD COLUMN a INT NOT NULL DEFAULT 0 COMMENT 'x' AFTER b",
+            "MYSQL      | ADD COLUMN a INT CHECK (a > 0) REFERENCES p (id)"
+    })
+    void otherColumnClausesDeclareNoIndex(String dialect, String action)
+            throws JSQLParserException {
+        assertEquals("[]",
+                summary(IndexDefinitions.of(parse("ALTER TABLE t " + action, dialect))));
+    }
 }
