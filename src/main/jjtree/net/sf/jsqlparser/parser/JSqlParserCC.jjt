@@ -4210,6 +4210,21 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 return true;        }
     }
 
+    private boolean canStartJoinCondition(Join join) {
+        if (join.isSimple() && getToken(1).kind == K_USING) {
+            return getToken(2).kind == OPENING_BRACKET;
+        }
+        if (join.isSimple() || join.isNatural()) {
+            return !isOnDuplicateKeyUpdateAhead();
+        }
+        return true;
+    }
+
+    private boolean isOnDuplicateKeyUpdateAhead() {
+        return getToken(1).kind == K_ON && getToken(2).kind == K_DUPLICATE
+                && getToken(3).kind == K_KEY && getToken(4).kind == K_UPDATE;
+    }
+
     /**
      * True when the pending {@code ON} opens the ON CONFLICT clause of the enclosing
      * INSERT rather than another trailing join condition: after a join, the trailing
@@ -16039,11 +16054,12 @@ Join JoinerExpression() #JoinerExpression:
         <K_BY> <K_SIMILARITY> onExpression=Expression() { join.setSimilarity(onExpression); }
     ]
     [
-        LOOKAHEAD(2, { !join.isSimple() || getToken(1).kind != K_USING
-                || getToken(2).kind == OPENING_BRACKET }) (
+        LOOKAHEAD(2, { canStartJoinCondition(join) }) (
                         [ <K_WITHIN> joinWindow = KSQLJoinWindowClause() {join.setJoinWindow(joinWindow);} ]
                         ( <K_ON> onExpression=Expression()  { join.addOnExpression(onExpression); }
-                          ( LOOKAHEAD({ getToken(1).kind == K_ON && !isInsertOnConflictAhead() })  <K_ON> onExpression=Expression()  { join.addOnExpression(onExpression); } )*
+                          ( LOOKAHEAD({ getToken(1).kind == K_ON && !isInsertOnConflictAhead()
+                                  && !isOnDuplicateKeyUpdateAhead() })
+                            <K_ON> onExpression=Expression() { join.addOnExpression(onExpression); } )*
                         )
                         |
                         <K_USING> (
