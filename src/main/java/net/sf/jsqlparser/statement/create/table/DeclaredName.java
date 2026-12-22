@@ -53,28 +53,9 @@ public final class DeclaredName implements MultiPartName, Serializable {
 
     /** The position of the dot that ends the part starting at {@code start}, or the length. */
     private static int partEnd(String text, int start) {
-        int i = start;
-        if (i < text.length() && Quote.closing(text.charAt(i)) != 0) {
-            i = quotedEnd(text, i);
-        }
+        int i = start < text.length() ? MultiPartName.endOfQuoted(text, start) : start;
         int dot = text.indexOf('.', i);
         return dot < 0 ? text.length() : dot;
-    }
-
-    /** The position after the quote closing the one at {@code open}; a doubled quote stays open. */
-    private static int quotedEnd(String text, int open) {
-        char close = Quote.closing(text.charAt(open));
-        int i = open + 1;
-        while (i < text.length()) {
-            if (text.charAt(i) != close) {
-                i++;
-            } else if (i + 1 < text.length() && text.charAt(i + 1) == close) {
-                i += 2;
-            } else {
-                return i + 1;
-            }
-        }
-        return text.length();
     }
 
     /**

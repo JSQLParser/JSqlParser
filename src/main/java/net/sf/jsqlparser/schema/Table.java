@@ -303,19 +303,16 @@ public class Table extends ASTNodeAccessImpl
         if (name == null) {
             return separator;
         }
-        char closingQuote = 0;
-        for (int i = 0; i < name.length(); i++) {
+        int i = 0;
+        while (i < name.length()) {
             char c = name.charAt(i);
-            if (closingQuote != 0) {
-                if (c == closingQuote) {
-                    closingQuote = 0;
+            if (c == '"' || c == '`' || c == '[') {
+                i = MultiPartName.endOfQuoted(name, i);
+            } else {
+                if (c == '@' && i > 0) {
+                    separator = i;
                 }
-            } else if (c == '"' || c == '`') {
-                closingQuote = c;
-            } else if (c == '[') {
-                closingQuote = ']';
-            } else if (c == '@' && i > 0) {
-                separator = i;
+                i++;
             }
         }
         return separator;
