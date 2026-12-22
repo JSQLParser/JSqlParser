@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
+import net.sf.jsqlparser.schema.MultiPartName;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.CascadeBehavior;
 import net.sf.jsqlparser.statement.CastSignature;
@@ -316,25 +317,7 @@ public class Drop extends ASTNodeAccessImpl implements Statement {
 
     /** Splits a routine name at the dots outside quoted identifiers. */
     private static Table qualifiedTable(String name) {
-        List<String> parts = new ArrayList<>();
-        int start = 0;
-        char closingQuote = 0;
-        for (int i = 0; i < name.length(); i++) {
-            char ch = name.charAt(i);
-            if (closingQuote != 0) {
-                if (ch == closingQuote) {
-                    closingQuote = 0;
-                }
-            } else if (ch == '"' || ch == '`') {
-                closingQuote = ch;
-            } else if (ch == '[') {
-                closingQuote = ']';
-            } else if (ch == '.') {
-                parts.add(name.substring(start, i));
-                start = i + 1;
-            }
-        }
-        parts.add(name.substring(start));
+        List<String> parts = MultiPartName.splitQualifiedName(name);
         return parts.size() == 1 ? new Table(parts.get(0), false) : new Table(parts);
     }
 

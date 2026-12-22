@@ -9,10 +9,8 @@
  */
 package net.sf.jsqlparser.statement.create.table;
 
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
@@ -20,12 +18,11 @@ import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 
 /** An index declaration, independent of table and column constraints. */
-public class Index implements TableElement, Serializable, KeyColumnSource, IndexOptionSource {
+public class Index extends NamedTableElement implements KeyColumnSource, IndexOptionSource {
     public enum Kind {
         UNIQUE, INDEX, FULLTEXT, SPATIAL, OTHER
     }
 
-    private final List<String> name = new ArrayList<>();
     private String type;
     private Kind kind = Kind.OTHER;
     private List<KeyElement> columns;
@@ -45,26 +42,6 @@ public class Index implements TableElement, Serializable, KeyColumnSource, Index
     public Index withTailParameters(List<String> values) {
         setTailParameters(values);
         return this;
-    }
-
-    public String getName() {
-        return name.isEmpty() ? null : String.join(".", name);
-    }
-
-    public void setName(String value) {
-        name.clear();
-        if (value != null) {
-            name.add(value);
-        }
-    }
-
-    public void setName(List<String> value) {
-        name.clear();
-        name.addAll(value);
-    }
-
-    public List<String> getNameParts() {
-        return Collections.unmodifiableList(name);
     }
 
     public String getType() {
@@ -233,7 +210,7 @@ public class Index implements TableElement, Serializable, KeyColumnSource, Index
                 .endsWith(indexKeyword.toUpperCase(java.util.Locale.ROOT)))) {
             appendWord(sql, start, indexKeyword);
         }
-        if (!name.isEmpty()) {
+        if (getName() != null) {
             appendWord(sql, start, getName());
         }
         if (getUsing() != null) {
