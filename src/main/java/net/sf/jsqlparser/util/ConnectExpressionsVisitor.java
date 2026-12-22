@@ -66,6 +66,8 @@ public abstract class ConnectExpressionsVisitor<T>
 
     @Override
     public <S> T visit(PlainSelect plainSelect, S context) {
+        // items collected from a previous select do not belong to this one
+        itemsExpr.clear();
         for (SelectItem<?> item : plainSelect.getSelectItems()) {
             item.accept(this, context);
         }
