@@ -65,6 +65,18 @@ class QuotedHexValueTest {
         TestUtils.assertSqlCanBeParsedAndDeparsed(select.toString(), false);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"X'61 62'", "X'61' '62'", "X'61''62'", "X' 6162 '", "x'61'  '62'"})
+    void digitsOfSpacedAndContinuedLiterals(String literal) throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse("SELECT " + literal + " AS v");
+        HexValue hex = (HexValue) select.getSelectItem(0).getExpression();
+        assertEquals("6162", hex.getDigits());
+        assertEquals(24930L, hex.getLong());
+        assertEquals(24930L, hex.getLongValue().getValue());
+        assertEquals("ab", hex.getStringValue().getValue());
+        assertEquals("\\x61\\x62", hex.getBlob().getValue());
+    }
+
     @Test
     void jsonDefaultHexIsAccessibleAndEditable() throws JSQLParserException {
         String sql = "SELECT JSON_VALUE('{}', '$.v' DEFAULT X'6162' ON EMPTY)";
