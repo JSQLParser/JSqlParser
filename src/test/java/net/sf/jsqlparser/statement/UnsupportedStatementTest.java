@@ -139,6 +139,11 @@ public class UnsupportedStatementTest {
         String sqlStr = "REFRESH MATERIALIZED VIEW CONCURRENTLY my_view WITH NO DATA";
         Statements statement = CCJSqlParserUtil.parseStatements(sqlStr);
         assertTrue(statement.get(0) instanceof UnsupportedStatement);
+        assertEquals(sqlStr, statement.get(0).toString());
+
+        statement = CCJSqlParserUtil.parseStatements("SELECT 1; " + sqlStr + "; SELECT 2");
+        assertEquals(3, statement.size());
+        assertEquals(sqlStr, statement.get(1).toString());
     }
 
     @Test
