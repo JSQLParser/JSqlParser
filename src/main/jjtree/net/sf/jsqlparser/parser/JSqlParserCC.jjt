@@ -17421,8 +17421,15 @@ Expression IsDistinctExpression(Expression leftExpression) #IsDistinctExpression
     Expression rightExpression = null;
 }
 {
-    <K_IS> [<K_NOT> { result.setNot(true); } ] <K_DISTINCT> <K_FROM>
-    rightExpression=SimpleExpression()
+    <K_IS> [ LOOKAHEAD(1) <K_NOT> { result.setNot(true); } ]
+    (
+        LOOKAHEAD(2) <K_DISTINCT> <K_FROM> rightExpression=SimpleExpression()
+        |
+        // SQLite: a IS b means a IS NOT DISTINCT FROM b, a IS NOT b means a IS DISTINCT FROM b
+        LOOKAHEAD({ Dialect.SQLITE.name().equals(getAsString(Feature.dialect)) })
+        rightExpression=ComparisonItem()
+        { result.setUseIsOperator(true); result.setNot(!result.isNot()); }
+    )
     {
         result.setLeftExpression(leftExpression);
         result.setRightExpression(rightExpression);
