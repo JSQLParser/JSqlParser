@@ -29887,22 +29887,22 @@ List<Sequence.Parameter> SequenceParameters():
 Sequence.Parameter SequenceParameter():
 {
     Sequence.ParameterType type;
-    Long value = null;
+    java.math.BigInteger value = null;
     Token token;
     boolean withKeyword = false;
 }
 {
     (
-        <K_INCREMENT> [ <K_BY> { withKeyword = true; } ] value=SequenceParameterValue()
+        <K_INCREMENT> [ <K_BY> { withKeyword = true; } ] value=SequenceNumber()
         { type = withKeyword ? Sequence.ParameterType.INCREMENT_BY : Sequence.ParameterType.INCREMENT; }
         |
-        <K_START> [ <K_WITH> { withKeyword = true; } ] value=SequenceParameterValue()
+        <K_START> [ <K_WITH> { withKeyword = true; } ] value=SequenceNumber()
         { type = withKeyword ? Sequence.ParameterType.START_WITH : Sequence.ParameterType.START; }
         |
-        <K_RESTART> [ LOOKAHEAD(2) <K_WITH> value=SequenceParameterValue() ]
+        <K_RESTART> [ LOOKAHEAD(2) <K_WITH> value=SequenceNumber() ]
         { type = Sequence.ParameterType.RESTART_WITH; }
         |
-        ( token=<K_MINVALUE> | token=<K_MAXVALUE> | token=<K_CACHE> ) value=SequenceParameterValue()
+        ( token=<K_MINVALUE> | token=<K_MAXVALUE> | token=<K_CACHE> ) value=SequenceNumber()
         { type = Sequence.ParameterType.valueOf(token.image.toUpperCase(Locale.ROOT)); }
         |
         <K_NO> ( token=<K_MINVALUE> | token=<K_MAXVALUE> | token=<K_CYCLE> )
@@ -29913,7 +29913,7 @@ Sequence.Parameter SequenceParameter():
             | token=<K_NOKEEP> | token=<K_SESSION> | token=<K_GLOBAL> )
         { type = Sequence.ParameterType.valueOf(token.image.toUpperCase(Locale.ROOT)); }
     )
-    { return new Sequence.Parameter(type).withValue(value); }
+    { return new Sequence.Parameter(type).withBigIntegerValue(value); }
 }
 
 Long SequenceParameterValue():
@@ -29924,6 +29924,20 @@ Long SequenceParameterValue():
 {
     [ sign="-" | sign="+" ] value=<S_LONG>
     { return Long.valueOf((sign == null ? "" : sign.image) + value.image); }
+}
+
+/**
+ * A signed integer of a sequence option. Oracle allows up to 28 digits, as in its default
+ * {@code MAXVALUE 9999999999999999999999999999}, so the value is not limited to a long.
+ */
+java.math.BigInteger SequenceNumber():
+{
+    Token sign = null;
+    Token value;
+}
+{
+    [ sign="-" | sign="+" ] value=<S_LONG>
+    { return new java.math.BigInteger((sign == null ? "" : sign.image) + value.image); }
 }
 
 SequenceOwnership SequenceOwnership():

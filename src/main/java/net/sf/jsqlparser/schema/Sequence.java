@@ -9,6 +9,7 @@
  */
 package net.sf.jsqlparser.schema;
 
+import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -127,15 +128,35 @@ public class Sequence extends AbstractSchemaObjectName {
     public static class Parameter implements java.io.Serializable {
 
         private final ParameterType option;
-        private Long value;
+        private BigInteger value;
         private Sequence sequenceName;
 
         public Parameter(ParameterType option) {
             this.option = option;
         }
 
+        /**
+         * Returns the numeric value of this parameter.
+         *
+         * @throws ArithmeticException if the value does not fit into a long, see
+         *         {@link #getBigIntegerValue()}
+         */
         public Long getValue() {
+            return value != null ? value.longValueExact() : null;
+        }
+
+        /** Returns the numeric value of this parameter, which may exceed the range of a long. */
+        public BigInteger getBigIntegerValue() {
             return value;
+        }
+
+        public void setBigIntegerValue(BigInteger value) {
+            this.value = value;
+        }
+
+        public Parameter withBigIntegerValue(BigInteger value) {
+            this.setBigIntegerValue(value);
+            return this;
         }
 
         public ParameterType getOption() {
@@ -162,7 +183,7 @@ public class Sequence extends AbstractSchemaObjectName {
         }
 
         public void setValue(Long value) {
-            this.value = value;
+            this.value = value != null ? BigInteger.valueOf(value) : null;
         }
 
         public String formatParameter() {
