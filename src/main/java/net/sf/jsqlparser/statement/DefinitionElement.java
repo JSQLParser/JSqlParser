@@ -11,6 +11,7 @@ package net.sf.jsqlparser.statement;
 
 import java.io.Serializable;
 import java.util.List;
+import java.util.Locale;
 import java.util.stream.Collectors;
 
 /**
@@ -77,5 +78,25 @@ public class DefinitionElement implements Serializable {
     @Override
     public String toString() {
         return argument == null ? name : name + " = " + argument;
+    }
+
+    /**
+     * Returns the last element with the name, or null. Unquoted names match in any letter case, as
+     * PostgreSQL folds them.
+     */
+    public static DefinitionElement findLast(List<DefinitionElement> elements, String name) {
+        String requested = foldedName(name);
+        for (int i = elements.size() - 1; i >= 0; i--) {
+            if (requested.equals(foldedName(elements.get(i).getName()))) {
+                return elements.get(i);
+            }
+        }
+        return null;
+    }
+
+    private static String foldedName(String name) {
+        return name.startsWith("\"")
+                ? name.substring(1, name.length() - 1).replace("\"\"", "\"")
+                : name.toLowerCase(Locale.ROOT);
     }
 }
