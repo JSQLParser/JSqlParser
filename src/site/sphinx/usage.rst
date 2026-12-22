@@ -3398,6 +3398,23 @@ returns each explicit direction, or null when omitted. Directions follow list po
 replacing the expression list clears them. Validators report the separate
 ``selectGroupByOrdering`` feature, which is not enabled in the MySQL 8.0 capability.
 
+PostgreSQL GROUP BY quantifiers
+================================
+
+To parse ``GROUP BY ALL`` or ``GROUP BY DISTINCT`` followed by grouping elements,
+select ``Dialect.POSTGRESQL``. The default parser rejects both forms.
+
+.. code-block:: java
+
+    PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse(
+        "SELECT a, b, count(*) FROM t GROUP BY DISTINCT ROLLUP(a, b), ROLLUP(a)",
+        parser -> parser.withDialect(Dialect.POSTGRESQL));
+    select.getGroupBy().isDistinct();  // true
+    select.getGroupBy().isAll();       // false
+
+``GroupByElement.isAll()`` reports an explicit ``ALL``. If the query omits the
+quantifier, both flags are false.
+
 PostgreSQL COMMENT targets
 =========================
 
