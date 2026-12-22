@@ -38,6 +38,7 @@ import net.sf.jsqlparser.statement.create.table.IndexSpecOption;
 import net.sf.jsqlparser.statement.create.table.KeyConstraint;
 import net.sf.jsqlparser.statement.create.table.KeyElement;
 import net.sf.jsqlparser.statement.create.table.NamedConstraint;
+import net.sf.jsqlparser.statement.create.table.TableElement;
 
 /**
  * Reads index definitions from statements. The same SQL gives the same definition whichever dialect
@@ -87,23 +88,12 @@ public final class IndexDefinitions {
                 }
             }
             for (ConstraintDeclaration declaration : createTable.getConstraints()) {
-                IndexConstraint.Kind kind = kind(declaration.getKind());
-                if (kind == null) {
-                    continue;
+                IndexDefinition.Builder b =
+                        fromDeclaration(declaration, IndexOrigin.StatementKind.CREATE_TABLE);
+                if (b != null) {
+                    b.table = createTable.getTable();
+                    definitions.add(b.build());
                 }
-                NamedConstraint constraint = declaration.getConstraint();
-                IndexDefinition.Builder b = fromConstraint(constraint, kind);
-                ColumnDefinition column = declaration.getColumn();
-                b.origin = new IndexOrigin(IndexOrigin.StatementKind.CREATE_TABLE, column != null
-                        ? IndexOrigin.DeclarationSite.COLUMN
-                        : IndexOrigin.DeclarationSite.TABLE);
-                if (b.keys.isEmpty() && column != null) {
-                    IndexKey.Builder key = new IndexKey.Builder();
-                    key.columnName = column.getColumnName();
-                    b.keys.add(key.build());
-                }
-                b.table = createTable.getTable();
-                definitions.add(b.build());
             }
         } else if (statement instanceof Alter) {
             Alter alter = (Alter) statement;
@@ -116,8 +106,13 @@ public final class IndexDefinitions {
                         && expression.getLockOption() != null) {
                     statementOptions
                             .add(new IndexDefinitionOption("LOCK", expression.getLockOption()));
-                } else if (expression.getOperation() == AlterOperation.ADD) {
-                    readAdd(alter, expression, definitions, uses);
+                } else if (expression.hasAddGroupElements()) {
+                    readAddGroup(alter, expression, definitions, uses);
+                } else if (definesColumns(expression.getOperation())) {
+                    readColumnDefinitionKeys(alter, expression, definitions);
+                    if (expression.getOperation() == AlterOperation.ADD) {
+                        readAdd(alter, expression, definitions, uses);
+                    }
                 }
             }
         }
@@ -129,10 +124,7 @@ public final class IndexDefinitions {
             List<IndexDefinition> definitions, List<IndexStatement.ExistingIndexUse> uses) {
         NamedConstraint constraint = expression.getConstraint();
         if (constraint instanceof ConstraintUsingIndex) {
-            IndexConstraint.Kind kind = kind(constraint.getKind());
-            uses.add(new IndexStatement.ExistingIndexUse(
-                    constraint(constraint, kind == null ? IndexConstraint.Kind.NONE : kind),
-                    ((ConstraintUsingIndex) constraint).getExistingIndexName()));
+            uses.add(existingIndexUse((ConstraintUsingIndex) constraint));
             return;
         }
         IndexDefinition.Builder b = addedIndex(expression);
@@ -141,10 +133,136 @@ public final class IndexDefinitions {
         }
         b.origin = new IndexOrigin(IndexOrigin.StatementKind.ALTER_TABLE,
                 IndexOrigin.DeclarationSite.TABLE);
-        b.constraint = withStates(b.constraint, expression.getConstraints());
+        readActionTail(b, expression);
         b.table = alter.getTable();
-        readActionParameters(b, expression.getParameters());
         definitions.add(b.build());
+    }
+
+    /**
+     * Reads every index of a mixed {@code ADD (...)} group in source order. The parser puts no
+     * clause after the group; clauses set on the action of a built AST stay with the element a
+     * single ADD would have read, so that its definition does not change.
+     */
+    private static void readAddGroup(Alter alter, AlterExpression expression,
+            List<IndexDefinition> definitions, List<IndexStatement.ExistingIndexUse> uses) {
+        TableElement tailOwner = singleAddChoice(expression);
+        boolean tailRead = false;
+        for (TableElement element : expression.getAddGroupElements()) {
+            if (element instanceof ColumnDefinition) {
+                readColumnKeys(alter, (ColumnDefinition) element, definitions);
+                continue;
+            }
+            if (element instanceof ConstraintUsingIndex) {
+                uses.add(existingIndexUse((ConstraintUsingIndex) element));
+                continue;
+            }
+            IndexDefinition.Builder b = groupElementIndex(element);
+            if (b == null || b.keys.isEmpty()) {
+                continue;
+            }
+            if (!tailRead && element == tailOwner) {
+                readActionTail(b, expression);
+                tailRead = true;
+            }
+            b.table = alter.getTable();
+            definitions.add(b.build());
+        }
+    }
+
+    private static boolean definesColumns(AlterOperation operation) {
+        return operation == AlterOperation.ADD || operation == AlterOperation.MODIFY
+                || operation == AlterOperation.CHANGE;
+    }
+
+    /** Keys written on the columns an ADD, MODIFY or CHANGE action defines, in source order. */
+    private static void readColumnDefinitionKeys(Alter alter, AlterExpression expression,
+            List<IndexDefinition> definitions) {
+        if (!expression.hasActiveColumnDefinitions()) {
+            return;
+        }
+        for (ColumnDefinition column : expression.getColDataTypeList()) {
+            readColumnKeys(alter, column, definitions);
+        }
+    }
+
+    /** A PRIMARY KEY or UNIQUE written on a column has that column as its key. */
+    private static void readColumnKeys(Alter alter, ColumnDefinition column,
+            List<IndexDefinition> definitions) {
+        for (ConstraintDeclaration declaration : ConstraintDeclaration.fromElement(column)) {
+            IndexDefinition.Builder b =
+                    fromDeclaration(declaration, IndexOrigin.StatementKind.ALTER_TABLE);
+            if (b != null) {
+                b.table = alter.getTable();
+                definitions.add(b.build());
+            }
+        }
+    }
+
+    /** The index a table-level element of an ADD group declares, or null. */
+    private static IndexDefinition.Builder groupElementIndex(TableElement element) {
+        if (element instanceof Index) {
+            IndexDefinition.Builder b = fromIndex((Index) element);
+            b.origin = new IndexOrigin(IndexOrigin.StatementKind.ALTER_TABLE,
+                    IndexOrigin.DeclarationSite.TABLE);
+            return b;
+        }
+        if (element instanceof NamedConstraint) {
+            return fromDeclaration(ConstraintDeclaration.fromElement(element).get(0),
+                    IndexOrigin.StatementKind.ALTER_TABLE);
+        }
+        return null;
+    }
+
+    /**
+     * The element {@link #readAdd} reads from an action: its first constraint, else its first
+     * index.
+     */
+    private static TableElement singleAddChoice(AlterExpression expression) {
+        NamedConstraint constraint = expression.getConstraint();
+        if (constraint instanceof ConstraintUsingIndex) {
+            return null;
+        }
+        if (constraint != null && kind(constraint.getKind()) != null) {
+            return constraint;
+        }
+        return expression.getIndex();
+    }
+
+    /** DEFERRABLE, VALIDATE, ENABLE and the clauses after the key list kept on the action. */
+    private static void readActionTail(IndexDefinition.Builder b, AlterExpression expression) {
+        b.constraint = withStates(b.constraint, expression.getConstraints());
+        readActionParameters(b, expression.getParameters());
+    }
+
+    private static IndexStatement.ExistingIndexUse existingIndexUse(
+            ConstraintUsingIndex constraint) {
+        IndexConstraint.Kind kind = kind(constraint.getKind());
+        return new IndexStatement.ExistingIndexUse(
+                constraint(constraint, kind == null ? IndexConstraint.Kind.NONE : kind),
+                constraint.getExistingIndexName());
+    }
+
+    /**
+     * The index a PRIMARY KEY, UNIQUE or EXCLUDE declaration defines, or null for another kind. A
+     * key declared on a column without a key list has that column as its key.
+     */
+    private static IndexDefinition.Builder fromDeclaration(ConstraintDeclaration declaration,
+            IndexOrigin.StatementKind statement) {
+        IndexConstraint.Kind kind = kind(declaration.getKind());
+        if (kind == null) {
+            return null;
+        }
+        IndexDefinition.Builder b = fromConstraint(declaration.getConstraint(), kind);
+        ColumnDefinition column = declaration.getColumn();
+        b.origin = new IndexOrigin(statement, column != null
+                ? IndexOrigin.DeclarationSite.COLUMN
+                : IndexOrigin.DeclarationSite.TABLE);
+        if (b.keys.isEmpty() && column != null) {
+            IndexKey.Builder key = new IndexKey.Builder();
+            key.columnName = column.getColumnName();
+            b.keys.add(key.build());
+        }
+        return b;
     }
 
     /** The index an ADD action declares, or null when it declares none. */
