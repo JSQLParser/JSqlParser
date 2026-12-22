@@ -9,46 +9,22 @@
  */
 package net.sf.jsqlparser.statement.create.table;
 
-import java.io.Serializable;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.Consumer;
 import net.sf.jsqlparser.expression.Expression;
 
 /** Common syntax and attributes of a constraint; a constraint is not an index. */
-public abstract class NamedConstraint implements TableElement, Serializable {
+public abstract class NamedConstraint extends NamedTableElement {
     public enum ConstraintNamePosition {
         BEFORE, AFTER
     }
 
-    private final List<String> name = new ArrayList<>();
     private String type;
     private ConstraintKind kind = ConstraintKind.OTHER;
     private ConstraintAttributes constraintAttributes;
     private boolean useConstraintKeyword;
     private ConstraintNamePosition constraintNamePosition = ConstraintNamePosition.BEFORE;
-
-    public String getName() {
-        return name.isEmpty() ? null : String.join(".", name);
-    }
-
-    public void setName(String value) {
-        name.clear();
-        if (value != null) {
-            name.add(value);
-        }
-    }
-
-    public void setName(List<String> value) {
-        name.clear();
-        name.addAll(value);
-    }
-
-    public List<String> getNameParts() {
-        return Collections.unmodifiableList(name);
-    }
 
     public String getType() {
         return type;
