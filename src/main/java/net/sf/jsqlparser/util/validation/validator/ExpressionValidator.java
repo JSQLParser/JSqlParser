@@ -9,11 +9,13 @@
  */
 package net.sf.jsqlparser.util.validation.validator;
 
-import java.util.Set;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import net.sf.jsqlparser.statement.select.Limit;
 import net.sf.jsqlparser.statement.select.MatchRecognize;
 
-import java.util.Map;
 import net.sf.jsqlparser.expression.AllValue;
 import net.sf.jsqlparser.expression.AnalyticExpression;
 import net.sf.jsqlparser.expression.AnyComparisonExpression;
@@ -32,6 +34,7 @@ import net.sf.jsqlparser.expression.DateUnitExpression;
 import net.sf.jsqlparser.expression.DateValue;
 import net.sf.jsqlparser.expression.DoubleValue;
 import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.ExpressionChildVisitor;
 import net.sf.jsqlparser.expression.ExpressionVisitor;
 import net.sf.jsqlparser.expression.ExtractExpression;
 import net.sf.jsqlparser.expression.Function;
@@ -44,8 +47,6 @@ import net.sf.jsqlparser.expression.JdbcParameter;
 import net.sf.jsqlparser.expression.JsonAggregateFunction;
 import net.sf.jsqlparser.expression.JsonExpression;
 import net.sf.jsqlparser.expression.JsonFunction;
-import net.sf.jsqlparser.expression.JsonFunctionExpression;
-import net.sf.jsqlparser.expression.JsonKeyValuePair;
 import net.sf.jsqlparser.expression.JsonTableFunction;
 import net.sf.jsqlparser.expression.KeepExpression;
 import net.sf.jsqlparser.expression.KeyExpression;
@@ -146,7 +147,6 @@ import net.sf.jsqlparser.statement.select.FunctionAllColumns;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
-import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.util.validation.ValidationCapability;
 import net.sf.jsqlparser.util.validation.metadata.NamedObject;
 
@@ -156,7 +156,9 @@ import net.sf.jsqlparser.util.validation.metadata.NamedObject;
 @SuppressWarnings({"PMD.CyclomaticComplexity"})
 public class ExpressionValidator extends AbstractValidator<Expression>
         implements ExpressionVisitor<Void> {
+    private final ExpressionChildVisitor<Void> children = new ExpressionChildVisitor<>(this);
     private Set<String> rowPatternVariables = Collections.emptySet();
+    private boolean inDocumentPath;
 
     @Override
     public <S> Void visit(Addition addition, S context) {
@@ -172,17 +174,12 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(Between between, S context) {
-        between.getLeftExpression().accept(this, context);
-        between.getBetweenExpressionStart().accept(this, context);
-        between.getBetweenExpressionEnd().accept(this, context);
-        return null;
+        return between.accept(children, context);
     }
 
     @Override
     public <S> Void visit(OverlapsCondition overlapsCondition, S context) {
-        validateOptionalExpressionList(overlapsCondition.getLeft());
-        validateOptionalExpressionList(overlapsCondition.getRight());
-        return null;
+        return overlapsCondition.accept(children, context);
     }
 
 
@@ -224,8 +221,7 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(NotExpression notExpr, S context) {
-        notExpr.getExpression().accept(this, context);
-        return null;
+        return notExpr.accept(children, context);
     }
 
     @Override
@@ -283,53 +279,42 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(IncludesExpression includesExpression, S context) {
-        validateOptionalExpression(includesExpression.getLeftExpression(), this);
-        validateOptionalExpression(includesExpression.getRightExpression(), this);
-        return null;
+        return includesExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(ExcludesExpression excludesExpression, S context) {
-        validateOptionalExpression(excludesExpression.getLeftExpression(), this);
-        validateOptionalExpression(excludesExpression.getRightExpression(), this);
-        return null;
+        return excludesExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(FullTextSearch fullTextSearch, S context) {
-        validateOptionalExpressions(fullTextSearch.getMatchColumns());
-        validateOptionalExpression(fullTextSearch.getAgainstValue(), this);
-        return null;
+        return fullTextSearch.accept(children, context);
     }
 
     @Override
     public <S> Void visit(SignedExpression signedExpression, S context) {
-        signedExpression.getExpression().accept(this, context);
-        return null;
+        return signedExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(IsNullExpression isNullExpression, S context) {
-        isNullExpression.getLeftExpression().accept(this, context);
-        return null;
+        return isNullExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(IsBooleanExpression isBooleanExpression, S context) {
-        isBooleanExpression.getLeftExpression().accept(this, context);
-        return null;
+        return isBooleanExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(IsUnknownExpression isUnknownExpression, S context) {
-        isUnknownExpression.getLeftExpression().accept(this, context);
-        return null;
+        return isUnknownExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(IsNormalizedExpression isNormalizedExpression, S context) {
-        isNormalizedExpression.getLeftExpression().accept(this, context);
-        return null;
+        return isNormalizedExpression.accept(children, context);
     }
 
     @Override
@@ -440,20 +425,18 @@ public class ExpressionValidator extends AbstractValidator<Expression>
         validateFeature(Feature.exprLike);
         visitBinaryExpression(likeExpression, (likeExpression.isNot() ? " NOT" : "")
                 + (likeExpression.isCaseInsensitive() ? " ILIKE " : " LIKE "));
+        validateOptionalExpression(likeExpression.getEscape(), this);
         return null;
     }
 
     @Override
     public <S> Void visit(ExistsExpression existsExpression, S context) {
-        existsExpression.getRightExpression().accept(this, context);
-        return null;
+        return existsExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(MemberOfExpression memberOfExpression, S context) {
-        memberOfExpression.getLeftExpression().accept(this, context);
-        memberOfExpression.getRightExpression().accept(this, context);
-        return null;
+        return memberOfExpression.accept(children, context);
     }
 
     @Override
@@ -492,19 +475,19 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(DoubleAnd doubleAnd, S context) {
-
+        visitBinaryExpression(doubleAnd, " && ");
         return null;
     }
 
     @Override
     public <S> Void visit(Contains contains, S context) {
-
+        visitBinaryExpression(contains, " &> ");
         return null;
     }
 
     @Override
     public <S> Void visit(ContainedBy containedBy, S context) {
-
+        visitBinaryExpression(containedBy, " <& ");
         return null;
     }
 
@@ -577,10 +560,11 @@ public class ExpressionValidator extends AbstractValidator<Expression>
         }
         // A pattern qualifier is not a schema/table name. Resolving its columns
         // requires binding the input relation, which metadata validation does not do.
-        if (tableColumn.getTable() == null || !rowPatternVariables.contains(
-                MatchRecognize.normalizeVariableName(tableColumn.getTable().getName()))) {
+        if (!inDocumentPath && (tableColumn.getTable() == null || !rowPatternVariables.contains(
+                MatchRecognize.normalizeVariableName(tableColumn.getTable().getName())))) {
             validateName(NamedObject.column, tableColumn.getFullyQualifiedName());
         }
+        validateOptionalExpression(tableColumn.getArrayConstructor(), this);
         return null;
     }
 
@@ -592,14 +576,34 @@ public class ExpressionValidator extends AbstractValidator<Expression>
         validateOptionalExpressionList(function.getParameters());
         validateOptionalExpressionList(function.getChainedParameters());
 
-        Object attribute = function.getAttribute();
-        if (attribute instanceof Expression) {
-            validateOptionalExpression((Expression) attribute, this);
+        // an attribute column names a field of the result, only an attribute function is validated
+        if (function.getAttribute() != function.getAttributeColumn()) {
+            validateOptionalExpression((Expression) function.getAttribute(), this);
         }
 
         validateOptionalExpression(function.getKeep(), this);
         validateOptionalOrderByElements(function.getOrderByElements());
+        validateAggregateModifiers(function.getHavingClause(), function.getKeywordArguments(),
+                function.getLimit());
         return null;
+    }
+
+    private void validateAggregateModifiers(Function.HavingClause having,
+            List<Function.KeywordArgument> arguments, Limit limit) {
+        validateOptionalExpression(having, this);
+        if (arguments != null) {
+            for (Function.KeywordArgument argument : arguments) {
+                // a bare word can be a character set or a format: USING utf8mb4, FORMAT json
+                if (!(argument.getExpression() instanceof Column)) {
+                    validateOptionalExpression(argument.getExpression(), this);
+                }
+            }
+        }
+        if (limit != null) {
+            validateOptionalExpression(limit.getOffset(), this);
+            validateOptionalExpression(limit.getRowCount(), this);
+            validateOptionalExpressionList(limit.getByExpressions());
+        }
     }
 
     @Override
@@ -622,18 +626,7 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(CaseExpression caseExpression, S context) {
-        Expression switchExp = caseExpression.getSwitchExpression();
-        if (switchExp != null) {
-            switchExp.accept(this, context);
-        }
-
-        caseExpression.getWhenClauses().forEach(wc -> wc.accept(this, context));
-
-        Expression elseExp = caseExpression.getElseExpression();
-        if (elseExp != null) {
-            elseExp.accept(this, context);
-        }
-        return null;
+        return caseExpression.accept(children, context);
     }
 
     public void visit(LikeExpression likeExpression) {
@@ -735,15 +728,12 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(WhenClause whenClause, S context) {
-        whenClause.getWhenExpression().accept(this, context);
-        whenClause.getThenExpression().accept(this, context);
-        return null;
+        return whenClause.accept(children, context);
     }
 
     @Override
     public <S> Void visit(AnyComparisonExpression anyComparisonExpression, S context) {
-        anyComparisonExpression.getSelect().accept(this, context);
-        return null;
+        return anyComparisonExpression.accept(children, context);
     }
 
     @Override
@@ -778,8 +768,7 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(CastExpression cast, S context) {
-        cast.getLeftExpression().accept(this, context);
-        return null;
+        return cast.accept(children, context);
     }
 
     @Override
@@ -796,7 +785,15 @@ public class ExpressionValidator extends AbstractValidator<Expression>
         validateOptionalExpression(aexpr.getKeep(), this);
         validateOptionalExpressionList(aexpr.getPartitionExpressionList());
         validateOptionalOrderByElements(aexpr.getOrderByElements());
-        WindowElement windowElement = aexpr.getWindowElement();
+        validateOptionalOrderByElements(aexpr.getFuncOrderBy());
+        validateAggregateModifiers(aexpr.getHavingClause(), aexpr.getKeywordArguments(),
+                aexpr.getLimit());
+        validateOptionalWindowElement(aexpr.getWindowElement());
+        validateOptionalExpression(aexpr.getFilterExpression());
+        return null;
+    }
+
+    private void validateOptionalWindowElement(WindowElement windowElement) {
         if (windowElement != null) {
             validateOptionalWindowOffset(windowElement.getOffset());
             WindowRange range = windowElement.getRange();
@@ -805,8 +802,6 @@ public class ExpressionValidator extends AbstractValidator<Expression>
                 validateOptionalWindowOffset(range.getEnd());
             }
         }
-        validateOptionalExpression(aexpr.getFilterExpression());
-        return null;
     }
 
     private void validateOptionalWindowOffset(WindowOffset offset) {
@@ -817,14 +812,12 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(ExtractExpression eexpr, S context) {
-        eexpr.getExpression().accept(this, context);
-        return null;
+        return eexpr.accept(children, context);
     }
 
     @Override
     public <S> Void visit(IntervalExpression iexpr, S context) {
-        validateOptionalExpression(iexpr.getExpression());
-        return null;
+        return iexpr.accept(children, context);
     }
 
     @Override
@@ -836,7 +829,7 @@ public class ExpressionValidator extends AbstractValidator<Expression>
     @Override
     public <S> Void visit(OracleHierarchicalExpression oexpr, S context) {
         validateFeature(Feature.oracleHierarchicalExpression);
-        return null;
+        return oexpr.accept(children, context);
     }
 
     @Override
@@ -847,7 +840,14 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(JsonExpression jsonExpr, S context) {
-        validateOptionalExpression(jsonExpr.getExpression());
+        validateOptionalExpression(jsonExpr.getExpression(), this);
+        for (Map.Entry<Expression, String> ident : jsonExpr.getIdentList()) {
+            // the names in Snowflake's v:key.name path are keys of the document, not columns
+            boolean outer = inDocumentPath;
+            inDocumentPath = outer || ":".equals(ident.getValue());
+            validateOptionalExpression(ident.getKey(), this);
+            inDocumentPath = outer;
+        }
         return null;
     }
 
@@ -986,20 +986,17 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(ExpressionList<?> expressionList, S context) {
-        validateOptionalExpressionList(expressionList);
-        return null;
+        return expressionList.accept(children, context);
     }
 
     @Override
     public <S> Void visit(RowConstructor<?> rowConstructor, S context) {
-        validateOptionalExpressionList(rowConstructor);
-        return null;
+        return rowConstructor.accept(children, context);
     }
 
     @Override
     public <S> Void visit(RowGetExpression rowGetExpression, S context) {
-        rowGetExpression.getExpression().accept(this, context);
-        return null;
+        return rowGetExpression.accept(children, context);
     }
 
     @Override
@@ -1028,8 +1025,7 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(CollateExpression col, S context) {
-        validateOptionalExpression(col.getLeftExpression());
-        return null;
+        return col.accept(children, context);
     }
 
     @Override
@@ -1041,37 +1037,17 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(ArrayExpression array, S context) {
-        array.getObjExpression().accept(this, context);
-        if (array.getIndexExpression() != null) {
-            array.getIndexExpression().accept(this, context);
-        }
-        if (array.getStartIndexExpression() != null) {
-            array.getStartIndexExpression().accept(this, context);
-        }
-        if (array.getStopIndexExpression() != null) {
-            array.getStopIndexExpression().accept(this, context);
-        }
-        if (array.getStepExpression() != null) {
-            array.getStepExpression().accept(this, context);
-        }
-        return null;
+        return array.accept(children, context);
     }
 
     @Override
     public <S> Void visit(ArrayConstructor aThis, S context) {
-        for (Expression expression : aThis.getExpressions()) {
-            expression.accept(this, context);
-        }
-        return null;
+        return aThis.accept(children, context);
     }
 
     @Override
     public <S> Void visit(MapExpression mapExpression, S context) {
-        for (Map.Entry<Expression, Expression> entry : mapExpression.getEntries()) {
-            entry.getKey().accept(this, context);
-            entry.getValue().accept(this, context);
-        }
-        return null;
+        return mapExpression.accept(children, context);
     }
 
     @Override
@@ -1081,26 +1057,18 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(VariableAssignment a, S context) {
-        validateOptionalExpression(a.getExpression());
-        if (a.getVariable() != null) {
-            a.getVariable().accept(this, context);
-        }
-        return null;
+        return a.accept(children, context);
     }
 
     @Override
     public <S> Void visit(TimezoneExpression a, S context) {
-        validateOptionalExpression(a.getLeftExpression());
-        return null;
+        return a.accept(children, context);
     }
 
     @Override
     public <S> Void visit(XMLSerializeExpr xml, S context) {
         xml.validateOptions();
-        for (Expression expression : xml.getExpressions()) {
-            expression.accept(this, context);
-        }
-        return null;
+        return xml.accept(children, context);
     }
 
     @Override
@@ -1116,83 +1084,49 @@ public class ExpressionValidator extends AbstractValidator<Expression>
         validateOptionalExpression(expression.getFilterExpression(), this);
         validateOptionalExpressionList(expression.getPartitionExpressionList());
         validateOptionalOrderByElements(expression.getOrderByElements());
+        validateOptionalWindowElement(expression.getWindowElement());
         return null;
     }
 
     @Override
     public <S> Void visit(JsonFunction expression, S context) {
-        for (JsonKeyValuePair keyValuePair : expression.getKeyValuePairs()) {
-            if (keyValuePair.getKey() instanceof Expression) {
-                validateOptionalExpression((Expression) keyValuePair.getKey(), this);
-            }
-            if (keyValuePair.getValue() instanceof Expression) {
-                validateOptionalExpression((Expression) keyValuePair.getValue(), this);
-            }
-        }
-        for (JsonFunctionExpression jsonExpression : expression.getExpressions()) {
-            validateOptionalExpression(jsonExpression.getExpression(), this);
-        }
-        if (expression.getInputExpression() != null) {
-            validateOptionalExpression(expression.getInputExpression().getExpression(), this);
-        }
-        validateOptionalExpression(expression.getJsonPathExpression(), this);
-        for (Expression passingExpression : expression.getPassingExpressions()) {
-            validateOptionalExpression(passingExpression, this);
-        }
-        if (expression.getOnEmptyBehavior() != null) {
-            validateOptionalExpression(expression.getOnEmptyBehavior().getExpression(), this);
-        }
-        if (expression.getOnErrorBehavior() != null) {
-            validateOptionalExpression(expression.getOnErrorBehavior().getExpression(), this);
-        }
-        return null;
+        return expression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(JsonTableFunction expression, S context) {
-        for (Expression jsonExpression : expression.getAllExpressions()) {
-            validateOptionalExpression(jsonExpression, this);
-        }
-        return null;
+        return expression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(XmlTableFunction expression, S context) {
-        for (Expression xmlExpression : expression.getAllExpressions()) {
-            validateOptionalExpression(xmlExpression, this);
-        }
-        return null;
+        return expression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(ConnectByRootOperator connectByRootOperator, S context) {
-        connectByRootOperator.getColumn().accept(this, context);
-        return null;
+        return connectByRootOperator.accept(children, context);
     }
 
     @Override
     public <S> Void visit(ConnectByPriorOperator connectByPriorOperator, S context) {
-        connectByPriorOperator.getColumn().accept(this, context);
-        return null;
+        return connectByPriorOperator.accept(children, context);
     }
 
     @Override
     public <S> Void visit(KeyExpression keyExpression, S context) {
-        keyExpression.getExpression().accept(this, context);
-        return null;
+        return keyExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(OracleNamedFunctionParameter oracleNamedFunctionParameter, S context) {
-        oracleNamedFunctionParameter.getExpression().accept(this, context);
-        return null;
+        return oracleNamedFunctionParameter.accept(children, context);
     }
 
     @Override
     public <S> Void visit(PostgresNamedFunctionParameter postgresNamedFunctionParameter,
             S context) {
-        postgresNamedFunctionParameter.getExpression().accept(this, context);
-        return null;
+        return postgresNamedFunctionParameter.accept(children, context);
     }
 
     @Override
@@ -1217,9 +1151,7 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(IsDistinctExpression isDistinctExpression, S context) {
-        isDistinctExpression.getLeftExpression().accept(this, context);
-        isDistinctExpression.getRightExpression().accept(this, context);
-        return null;
+        return isDistinctExpression.accept(children, context);
     }
 
     @Override
@@ -1236,100 +1168,62 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(TranscodingFunction transcodingFunction, S context) {
-        transcodingFunction.getExpression().accept(this, context);
-        return null;
+        return transcodingFunction.accept(children, context);
     }
 
     @Override
     public <S> Void visit(TrimFunction trimFunction, S context) {
-        if (trimFunction.getExpression() != null) {
-            trimFunction.getExpression().accept(this, context);
-        }
-        if (trimFunction.getFromExpression() != null) {
-            trimFunction.getFromExpression().accept(this, context);
-        }
-        return null;
+        return trimFunction.accept(children, context);
     }
 
     @Override
     public <S> Void visit(RangeExpression rangeExpression, S context) {
-        for (Expression bound : new Expression[] {rangeExpression.getStartExpression(),
-                rangeExpression.getEndExpression(), rangeExpression.getStepExpression()}) {
-            if (bound != null) {
-                bound.accept(this, context);
-            }
-        }
-        return null;
+        return rangeExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(TernaryExpression ternaryExpression, S context) {
-        ternaryExpression.getCondition().accept(this, context);
-        ternaryExpression.getThenExpression().accept(this, context);
-        ternaryExpression.getElseExpression().accept(this, context);
-        return null;
+        return ternaryExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(TSQLLeftJoin tsqlLeftJoin, S context) {
-        tsqlLeftJoin.getLeftExpression().accept(this, context);
-        tsqlLeftJoin.getRightExpression().accept(this, context);
-        return null;
+        return tsqlLeftJoin.accept(children, context);
     }
 
     @Override
     public <S> Void visit(TSQLRightJoin tsqlRightJoin, S context) {
-        tsqlRightJoin.getLeftExpression().accept(this, context);
-        tsqlRightJoin.getRightExpression().accept(this, context);
-        return null;
+        return tsqlRightJoin.accept(children, context);
     }
 
     @Override
     public <S> Void visit(StructType structType, S context) {
-        if (structType.getArguments() != null) {
-            for (SelectItem<?> selectItem : structType.getArguments()) {
-                selectItem.getExpression().accept(this, context);
-            }
-        }
-        return null;
+        return structType.accept(children, context);
     }
 
     @Override
     public <S> Void visit(LambdaExpression lambdaExpression, S context) {
-        lambdaExpression.getExpression().accept(this, context);
-        return null;
+        return lambdaExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(ListComprehension listComprehension, S context) {
-        listComprehension.getExpression().accept(this, context);
-        listComprehension.getList().accept(this, context);
-        if (listComprehension.getCondition() != null) {
-            listComprehension.getCondition().accept(this, context);
-        }
-        return null;
+        return listComprehension.accept(children, context);
     }
 
     @Override
     public <S> Void visit(ColumnsExpression columnsExpression, S context) {
-        for (Expression expression : columnsExpression.getAllExpressions()) {
-            if (expression != null) {
-                expression.accept(this, context);
-            }
-        }
-        return null;
+        return columnsExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(HighExpression highExpression, S context) {
-        highExpression.getExpression().accept(this, context);
-        return null;
+        return highExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(LowExpression lowExpression, S context) {
-        lowExpression.getExpression().accept(this, context);
-        return null;
+        return lowExpression.accept(children, context);
     }
 
     @Override
@@ -1346,8 +1240,7 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(Inverse inverse, S context) {
-        inverse.getExpression().accept(this, context);
-        return null;
+        return inverse.accept(children, context);
     }
 
     public void visit(TimeKeyExpression timeKeyExpression) {
@@ -1493,9 +1386,7 @@ public class ExpressionValidator extends AbstractValidator<Expression>
 
     @Override
     public <S> Void visit(CosineSimilarity cosineSimilarity, S context) {
-        cosineSimilarity.getLeftExpression().accept(this, context);
-        cosineSimilarity.getRightExpression().accept(this, context);
-        return null;
+        return cosineSimilarity.accept(children, context);
     }
 
     @Override
