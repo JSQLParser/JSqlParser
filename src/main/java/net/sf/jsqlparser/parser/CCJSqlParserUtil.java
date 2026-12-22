@@ -517,12 +517,14 @@ public final class CCJSqlParserUtil {
         for (int i = 0; i < text.length(); i++) {
             char c = text.charAt(i);
             if (c == '"' || c == '\'') {
+                // a quote of the other kind is ignored while inside a string
                 if (!insideQuote) {
                     stack.push(c); // Add quote to stack
+                    insideQuote = true;
                 } else if (stack.peek() == c) {
                     stack.pop(); // Matching quote found, remove from stack
+                    insideQuote = false;
                 }
-                insideQuote = !insideQuote; // Toggle insideQuote flag
             } else if (!insideQuote && (c == '(' || c == '[' || c == '{')) {
                 stack.push(c); // Add opening bracket to stack
             } else if (!insideQuote && (c == ')' || c == ']' || c == '}')) {
