@@ -19952,7 +19952,7 @@ WindowOffset WindowOffset():
 		|
 		LOOKAHEAD(2) ( <K_CURRENT> <K_ROW> { offset.setType(WindowOffset.Type.CURRENT); } )
 		|
-		( expr = SimpleExpression() {
+		( expr = Expression() {
 			offset.setType(WindowOffset.Type.EXPR);
 			offset.setExpression(expr);
 			}
