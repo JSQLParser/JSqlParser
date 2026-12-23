@@ -6222,6 +6222,31 @@ public class SelectTest {
         assertFalse(join.withInner(true).isRight());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM a NATURAL INNER JOIN b",
+            "UPDATE a NATURAL INNER JOIN b SET a.x = 1",
+            "DELETE a FROM a NATURAL INNER JOIN b"
+    })
+    void testNaturalInnerJoin(String sqlStr) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sqlStr);
+    }
+
+    @Test
+    void testNaturalInnerJoinQualifiers() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil
+                .parse("SELECT * FROM a NATURAL INNER JOIN b INNER JOIN c ON a.id = c.id");
+
+        Join natural = select.getJoins().get(0);
+        assertTrue(natural.isNatural());
+        assertTrue(natural.isInner());
+        assertTrue(natural.isInnerJoin());
+        assertFalse(select.getJoins().get(1).isNatural());
+
+        assertTrue(new Join().withNatural(true).withInner(true).isNatural());
+        assertTrue(new Join().withInner(true).withNatural(true).isInner());
+    }
+
     @Test
     void testArrayColumnsIssue1757() throws JSQLParserException {
         String sqlStr = "SELECT my_map['my_key'] FROM my_table WHERE id = 123";

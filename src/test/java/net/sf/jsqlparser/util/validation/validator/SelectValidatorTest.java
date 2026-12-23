@@ -155,6 +155,17 @@ public class SelectValidatorTest extends ValidationTestAsserts {
     }
 
     @Test
+    public void testValidationNaturalJoin() throws JSQLParserException {
+        for (String sql : Arrays.asList(
+                "SELECT * FROM tab1 NATURAL JOIN tab2",
+                "SELECT * FROM tab1 NATURAL INNER JOIN tab2")) {
+            validateNoErrors(sql, 1, DatabaseType.H2, DatabaseType.MARIADB, DatabaseType.MYSQL,
+                    DatabaseType.ORACLE, DatabaseType.POSTGRESQL);
+            validateNotSupported(sql, 1, 1, DatabaseType.SQLSERVER, Feature.joinNatural);
+        }
+    }
+
+    @Test
     public void testOracleHierarchicalQuery() throws JSQLParserException {
         String sql =
                 "SELECT last_name, employee_id, manager_id, LEVEL FROM employees START WITH employee_id = 100 CONNECT BY PRIOR employee_id = manager_id ORDER SIBLINGS BY last_name";
