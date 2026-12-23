@@ -16,6 +16,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.Arrays;
 import java.util.Collections;
@@ -24,6 +25,7 @@ import java.util.stream.Stream;
 
 import static net.sf.jsqlparser.test.TestUtils.assertOracleHintExists;
 import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
+import static net.sf.jsqlparser.test.TestUtils.assertStatementCanBeDeparsedAs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.mock;
@@ -384,6 +386,31 @@ public class MergeTest {
         // WHEN NOT MATCHED BY SOURCE rows exist in the target: INSERT is not legal
         assertInvalidMergePairing(
                 "MERGE INTO t USING s ON t.id = s.id WHEN NOT MATCHED BY SOURCE THEN INSERT (a) VALUES (1)");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "TargetProducts AS Target USING SourceProducts AS Source "
+                    + "ON Source.ProductID = Target.ProductID "
+                    + "WHEN NOT MATCHED BY Target THEN INSERT (ProductID, ProductName, Price) "
+                    + "VALUES (Source.ProductID, Source.ProductName, Source.Price) "
+                    + "WHEN MATCHED THEN UPDATE SET Target.ProductName = Source.ProductName, "
+                    + "Target.Price = Source.Price WHEN NOT MATCHED BY Source THEN DELETE",
+            "dbo.t AS x USING (VALUES (@a, @b)) AS s (id, name) ON x.id = s.id "
+                    + "WHEN MATCHED THEN UPDATE SET x.name = s.name "
+                    + "WHEN NOT MATCHED BY TARGET THEN INSERT (id, name) VALUES (s.id, s.name) "
+                    + "WHEN NOT MATCHED BY SOURCE THEN DELETE OUTPUT $action",
+            "t WITH (HOLDLOCK) USING s ON t.id = s.id WHEN MATCHED THEN DELETE",
+            "d.t t USING d.s s ON t.id = s.id WHEN NOT MATCHED AND s.a > 1 "
+                    + "THEN INSERT (id) VALUES (id)"
+    })
+    void testMergeWithoutIntoIssue1831(String clauses) throws JSQLParserException {
+        // INTO is optional in T-SQL and BigQuery and is always printed, like INSERT [INTO]
+        Statement expected = assertSqlCanBeParsedAndDeparsed("MERGE INTO " + clauses);
+        Statement merge = CCJSqlParserUtil.parse("MERGE " + clauses);
+
+        assertThat(merge).isInstanceOf(Merge.class).hasToString(expected.toString());
+        assertStatementCanBeDeparsedAs(merge, expected.toString());
     }
 
     private static void assertInvalidMergePairing(String sql) {

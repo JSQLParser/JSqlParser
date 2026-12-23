@@ -12803,7 +12803,10 @@ Statement Merge( List<WithItem<?>> with ) : {
     OptionClause optionClause = null;
 }
 {
-    <K_MERGE> { merge.setOracleHint(getOracleHint()); } <K_INTO> target=DmlTarget() { merge.setTableReference(target); }
+    <K_MERGE> { merge.setOracleHint(getOracleHint()); }
+    // T-SQL and BigQuery: MERGE [ INTO ] target
+    [ LOOKAHEAD(2) <K_INTO> ]
+    target=DmlTarget() { merge.setTableReference(target); }
     <K_USING> fromItem = FromItem() { merge.setFromItem(fromItem); }
     <K_ON> condition = Expression() { merge.setOnCondition(condition); }
 
