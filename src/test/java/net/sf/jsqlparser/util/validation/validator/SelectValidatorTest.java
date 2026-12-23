@@ -109,6 +109,12 @@ public class SelectValidatorTest extends ValidationTestAsserts {
     }
 
     @Test
+    public void testValidationLockInShareMode() throws JSQLParserException {
+        String sql = "SELECT * FROM mytable LOCK IN SHARE MODE";
+        validateNoErrors(sql, 1, DatabaseType.MYSQL, DatabaseType.MARIADB);
+    }
+
+    @Test
     public void testValidationForPostgresShare() throws JSQLParserException {
         String sql = "SELECT * FROM mytable FOR KEY SHARE";
         validateNoErrors(sql, 1, DatabaseType.POSTGRESQL);

@@ -2715,6 +2715,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return false;
         }
 
+        // MySQL's LOCK IN SHARE MODE locking clause, not an alias
+        if (kind == K_LOCK && getToken(2).kind == K_IN && getToken(3).kind == K_SHARE) {
+            return false;
+        }
+
         // GRANT after a CREATE SCHEMA element starts the next element
         if (kind == K_GRANT && schemaElementDepth > 0) {
             return false;
@@ -14400,6 +14405,13 @@ PlainSelect PlainSelect() #PlainSelect:
             { plainSelect.setOrderByElements(orderByElements); plainSelect.setForUpdateBeforeOrderBy(true); }
         ]
         [ LOOKAHEAD(2) interpolateElements = InterpolateClause() { plainSelect.setInterpolate(interpolateElements); } ]
+    ]
+    // MySQL's older spelling of FOR SHARE; MariaDB also takes WAIT, NOWAIT and SKIP LOCKED after it
+    [ LOOKAHEAD(<K_LOCK> <K_IN>, { plainSelect.getForMode() == null })
+        <K_LOCK> <K_IN> <K_SHARE> <K_MODE> { plainSelect.setForMode(ForMode.LOCK_IN_SHARE_MODE); }
+        [ LOOKAHEAD(1, <K_WAIT>) wait = Wait() { plainSelect.setWait(wait); } ]
+        [ LOOKAHEAD(2) (<K_NOWAIT> { plainSelect.setNoWait(true); }
+               | <K_SKIP> <K_LOCKED> { plainSelect.setSkipLocked(true); }) ]
     ]
     [ LOOKAHEAD({ isMySqlSelectIntoAhead() })
         {
