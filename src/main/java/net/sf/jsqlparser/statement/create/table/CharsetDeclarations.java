@@ -57,6 +57,16 @@ public final class CharsetDeclarations {
         return new TableCharset(declarations);
     }
 
+    /**
+     * The table-level declarations of one action of an {@link Alter}; an empty result for an action
+     * that declares none. {@link #ofTable(Statement)} reads the actions of a statement together.
+     */
+    public static TableCharset ofAlterExpression(AlterExpression expression) {
+        List<TableCharset.Declaration> declarations = new ArrayList<>();
+        readAlterExpression(expression, declarations);
+        return new TableCharset(declarations);
+    }
+
     private static void readTableOptions(List<TableOption> options,
             List<TableCharset.Declaration> declarations) {
         if (options == null) {

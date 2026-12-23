@@ -17,6 +17,7 @@ import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.LongValue;
 import net.sf.jsqlparser.expression.StringValue;
+import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.alter.Alter;
 import net.sf.jsqlparser.statement.alter.AlterExpression;
@@ -98,29 +99,50 @@ public final class IndexDefinitions {
         } else if (statement instanceof Alter) {
             Alter alter = (Alter) statement;
             for (AlterExpression expression : alter.getAlterExpressions()) {
-                if (expression.getOperation() == AlterOperation.ALGORITHM
-                        && expression.getAlgorithmOption() != null) {
-                    statementOptions.add(new IndexDefinitionOption("ALGORITHM",
-                            expression.getAlgorithmOption()));
-                } else if (expression.getOperation() == AlterOperation.LOCK
-                        && expression.getLockOption() != null) {
-                    statementOptions
-                            .add(new IndexDefinitionOption("LOCK", expression.getLockOption()));
-                } else if (expression.hasAddGroupElements()) {
-                    readAddGroup(alter, expression, definitions, uses);
-                } else if (definesColumns(expression.getOperation())) {
-                    readColumnDefinitionKeys(alter, expression, definitions);
-                    if (expression.getOperation() == AlterOperation.ADD) {
-                        readAdd(alter, expression, definitions, uses);
-                    }
-                }
+                readAlterExpression(alter.getTable(), expression, definitions, uses,
+                        statementOptions);
             }
         }
         return new IndexStatement(definitions, uses, statementOptions, orReplace, ifNotExists,
                 concurrently);
     }
 
-    private static void readAdd(Alter alter, AlterExpression expression,
+    /**
+     * What one action of an {@link Alter} says about indexes. {@link #of(Statement)} reads the
+     * actions of a statement together.
+     *
+     * @param table the table of the statement, reported by the definitions; may be null
+     */
+    public static IndexStatement of(Table table, AlterExpression expression) {
+        List<IndexDefinition> definitions = new ArrayList<>();
+        List<IndexStatement.ExistingIndexUse> uses = new ArrayList<>();
+        List<IndexDefinitionOption> statementOptions = new ArrayList<>();
+        readAlterExpression(table, expression, definitions, uses, statementOptions);
+        return new IndexStatement(definitions, uses, statementOptions, false, false, false);
+    }
+
+    private static void readAlterExpression(Table table, AlterExpression expression,
+            List<IndexDefinition> definitions, List<IndexStatement.ExistingIndexUse> uses,
+            List<IndexDefinitionOption> statementOptions) {
+        if (expression.getOperation() == AlterOperation.ALGORITHM
+                && expression.getAlgorithmOption() != null) {
+            statementOptions.add(new IndexDefinitionOption("ALGORITHM",
+                    expression.getAlgorithmOption()));
+        } else if (expression.getOperation() == AlterOperation.LOCK
+                && expression.getLockOption() != null) {
+            statementOptions
+                    .add(new IndexDefinitionOption("LOCK", expression.getLockOption()));
+        } else if (expression.hasAddGroupElements()) {
+            readAddGroup(table, expression, definitions, uses);
+        } else if (definesColumns(expression.getOperation())) {
+            readColumnDefinitionKeys(table, expression, definitions);
+            if (expression.getOperation() == AlterOperation.ADD) {
+                readAdd(table, expression, definitions, uses);
+            }
+        }
+    }
+
+    private static void readAdd(Table table, AlterExpression expression,
             List<IndexDefinition> definitions, List<IndexStatement.ExistingIndexUse> uses) {
         NamedConstraint constraint = expression.getConstraint();
         if (constraint instanceof ConstraintUsingIndex) {
@@ -134,7 +156,7 @@ public final class IndexDefinitions {
         b.origin = new IndexOrigin(IndexOrigin.StatementKind.ALTER_TABLE,
                 IndexOrigin.DeclarationSite.TABLE);
         readActionTail(b, expression);
-        b.table = alter.getTable();
+        b.table = table;
         definitions.add(b.build());
     }
 
@@ -143,13 +165,13 @@ public final class IndexDefinitions {
      * clause after the group; clauses set on the action of a built AST stay with the element a
      * single ADD would have read, so that its definition does not change.
      */
-    private static void readAddGroup(Alter alter, AlterExpression expression,
+    private static void readAddGroup(Table table, AlterExpression expression,
             List<IndexDefinition> definitions, List<IndexStatement.ExistingIndexUse> uses) {
         TableElement tailOwner = singleAddChoice(expression);
         boolean tailRead = false;
         for (TableElement element : expression.getAddGroupElements()) {
             if (element instanceof ColumnDefinition) {
-                readColumnKeys(alter, (ColumnDefinition) element, definitions);
+                readColumnKeys(table, (ColumnDefinition) element, definitions);
                 continue;
             }
             if (element instanceof ConstraintUsingIndex) {
@@ -164,7 +186,7 @@ public final class IndexDefinitions {
                 readActionTail(b, expression);
                 tailRead = true;
             }
-            b.table = alter.getTable();
+            b.table = table;
             definitions.add(b.build());
         }
     }
@@ -175,24 +197,24 @@ public final class IndexDefinitions {
     }
 
     /** Keys written on the columns an ADD, MODIFY or CHANGE action defines, in source order. */
-    private static void readColumnDefinitionKeys(Alter alter, AlterExpression expression,
+    private static void readColumnDefinitionKeys(Table table, AlterExpression expression,
             List<IndexDefinition> definitions) {
         if (!expression.hasActiveColumnDefinitions()) {
             return;
         }
         for (ColumnDefinition column : expression.getColDataTypeList()) {
-            readColumnKeys(alter, column, definitions);
+            readColumnKeys(table, column, definitions);
         }
     }
 
     /** A PRIMARY KEY or UNIQUE written on a column has that column as its key. */
-    private static void readColumnKeys(Alter alter, ColumnDefinition column,
+    private static void readColumnKeys(Table table, ColumnDefinition column,
             List<IndexDefinition> definitions) {
         for (ConstraintDeclaration declaration : ConstraintDeclaration.fromElement(column)) {
             IndexDefinition.Builder b =
                     fromDeclaration(declaration, IndexOrigin.StatementKind.ALTER_TABLE);
             if (b != null) {
-                b.table = alter.getTable();
+                b.table = table;
                 definitions.add(b.build());
             }
         }

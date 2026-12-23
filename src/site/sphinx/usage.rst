@@ -3973,6 +3973,8 @@ that have no field, so an empty list of that kind means nothing was left out. ``
 marks a key written ``name(10)``, which is a prefix length in MySQL and a function call in
 PostgreSQL; the definition holds the reading the parser chose.
 
+``IndexDefinitions.of(table, alterExpression)`` reads one action of an ``ALTER TABLE``.
+
 Options of the whole statement, such as MySQL's ``ALGORITHM`` and ``LOCK``, are on
 ``IndexStatement`` and are not copied to each index. ``ADD CONSTRAINT ... USING INDEX name``
 defines no index and is reported by ``getExistingIndexUses()``.
@@ -4025,7 +4027,8 @@ Character set and collation declarations
 
 ``CharsetDeclarations`` reads character sets and collations in ``CREATE TABLE`` and
 ``ALTER TABLE``. Use ``ofTable`` for table defaults and conversions, and ``ofColumn`` for one
-column. Both return read-only snapshots.
+column. ``ofAlterExpression`` reads one action of an ``ALTER TABLE`` as ``ofTable`` reads the
+statement. All return read-only snapshots.
 
 The parser stores table defaults as options in ``CREATE TABLE`` and as expressions in
 ``ALTER TABLE``. A column's type holds its character set, and its options hold its collation.
