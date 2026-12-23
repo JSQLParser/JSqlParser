@@ -2485,6 +2485,82 @@ for both trigger and rewrite-rule actions:
 The action's ``Kind`` still distinguishes ``TRIGGER_STATE`` from ``RULE_STATE``.
 Trigger targets also retain their ``NAME``, ``ALL`` and ``USER`` distinctions.
 
+Deprecated accessors and their replacements
+===========================================
+
+These accessors describe a part of a statement with strings, or return only one of
+several items. They keep working and return the same values, but are deprecated. Unless
+the table says otherwise, the ``set``, ``with`` and ``add`` methods of the same name are
+deprecated too.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 50 50
+
+    * - Deprecated
+      - Use instead
+    * - ``AlterExpression.getPkColumns()``
+      - ``getKeyConstraint()``, or ``getDropColumns()`` for a DROP action
+    * - ``AlterExpression.getUkColumns()``, ``getUkName()``
+      - ``getKeyConstraint()``
+    * - ``AlterExpression.getConstraintSymbol()``, ``getConstraintType()``
+      - ``getConstraint()`` for an added constraint; ``getAlteredConstraintName()`` and
+        ``getConstraintKind()`` for ``ALTER CHECK`` and ``ALTER CONSTRAINT``
+    * - ``AlterExpression.getEngineOption()``, ``getKeyBlockSize()``, ``getTableOption()``
+      - ``getStructuredTableOption()``
+    * - ``AlterExpression.getPartitionType()``, ``getPartitionExpression()``,
+        ``getPartitionColumns()``
+      - ``getPartitioning()``
+    * - ``AlterExpression.getCoalescePartitionNumber()``
+      - ``getPartitionCount()``
+    * - ``AlterExpression.getExchangePartitionTableName()``,
+        ``isExchangePartitionWithValidation()``, ``isExchangePartitionWithoutValidation()``
+      - ``getExchangeTable()``, ``getExchangeValidationMode()``
+    * - ``ColumnDefinition.getColumnSpecs()``
+      - ``getColumnOptions()``, and ``ColumnDataType.getPosition()`` for FIRST and AFTER
+    * - ``CreateTable.getTableOptionsStrings()``
+      - ``getTableOptions()``
+    * - ``getIndexSpec()`` of index and key definitions
+      - ``getSpecOptions()``
+    * - ``CreateIndex.getTailParameters()``
+      - ``getIndex().getSpecOptions()``, ``getAlgorithmOrLockOptions()``
+    * - ``KeyElement.getExclusionOperator()``
+      - ``getExclusionOperatorReference()``
+    * - ``Drop.getTypeToParameters()``, ``getParamsByType()``
+      - ``getRoutines()``
+    * - ``Drop.getParameters()``; ``addParameters()`` is not deprecated
+      - ``getTable()``, ``getAlgorithmOrLockOptions()``, ``getBehavior()``, and
+        ``getRawParameters()`` for the other tokens
+    * - ``Truncate.getTable()``, ``isOnly()``, ``LockStatement.getTable()``
+      - ``getTargets()``
+    * - ``Select.getForUpdateTable()``
+      - ``getForUpdateTables()``
+    * - ``Table.getIndexHint()``, ``setHint()``, ``withHint()``
+      - ``getIndexHints()``, ``setIndexHints()``, ``withIndexHints()``
+    * - ``CreateDatabase.getDatabaseOptions()``
+      - ``getOptions()``, ``isUseWith()``
+    * - ``CreatePolicy.getCommand()``
+      - ``getPolicyCommand()``
+    * - ``Grant.getPrivileges()``, ``getObjectName()``, ``getObjectNameParts()``
+      - ``getPrivilegeItems()``, ``getTarget()``
+    * - ``Grant.getRoles()``, ``getRole()``, ``getUsers()``, ``PrivilegeClause.getRoles()``,
+        ``getGrantees()``
+      - ``PrivilegeClause.getRoleItems()``, ``getGranteeItems()``; ``Grant.getClause()``
+        returns the clause
+
+A list of opaque tokens becomes one raw option, for example
+``column.addColumnOptions(ColumnOption.raw("NOT", "NULL"))``.
+
+``AlterExpression`` returns the table option and the partition parts without a cast. They
+are null when the action has none:
+
+.. code-block:: java
+
+    AlterExpression action = ((Alter) CCJSqlParserUtil.parse(
+            "ALTER TABLE t PARTITION BY HASH (id) PARTITIONS 4")).getAlterExpressions().get(0);
+    action.getPartitioning().getType();    // HASH
+    action.getStructuredTableOption();     // null
+
 Oracle anonymous blocks
 -----------------------
 

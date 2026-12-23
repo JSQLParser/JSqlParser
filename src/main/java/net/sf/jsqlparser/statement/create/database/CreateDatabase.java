@@ -80,7 +80,9 @@ public class CreateDatabase extends ASTNodeAccessImpl implements Statement {
      * {@link #setDatabaseOptions(List)} instead.
      *
      * @return the option tokens, {@code null} when no options were given
+     * @deprecated Use {@link #getOptions()} and {@link #isUseWith()}.
      */
+    @Deprecated
     public List<String> getDatabaseOptions() {
         if (options.isEmpty() && !useWith) {
             return null;
@@ -99,7 +101,10 @@ public class CreateDatabase extends ASTNodeAccessImpl implements Statement {
      *
      * @param databaseOptions the option tokens, or {@code null} to remove all options
      * @return this statement
+     * @deprecated Use {@link #setOptions(List)}, with {@link DatabaseOption#raw(List)} for opaque
+     *             tokens.
      */
+    @Deprecated
     public CreateDatabase setDatabaseOptions(List<String> databaseOptions) {
         options.clear();
         useWith = false;
@@ -148,6 +153,11 @@ public class CreateDatabase extends ASTNodeAccessImpl implements Statement {
         return this.setUseWith(useWith);
     }
 
+    /**
+     * @deprecated Use {@link #setOptions(List)}, with {@link DatabaseOption#raw(List)} for opaque
+     *             tokens.
+     */
+    @Deprecated
     public CreateDatabase withDatabaseOptions(List<String> databaseOptions) {
         return this.setDatabaseOptions(databaseOptions);
     }
@@ -166,7 +176,10 @@ public class CreateDatabase extends ASTNodeAccessImpl implements Statement {
      *
      * @param databaseOptions the option tokens
      * @return this statement
+     * @deprecated Use {@link #addOptions(DatabaseOption...)}, with {@link DatabaseOption#raw(List)}
+     *             for opaque tokens.
      */
+    @Deprecated
     public CreateDatabase addDatabaseOptions(String... databaseOptions) {
         return addDatabaseOptions(Arrays.asList(databaseOptions));
     }
@@ -176,7 +189,10 @@ public class CreateDatabase extends ASTNodeAccessImpl implements Statement {
      *
      * @param databaseOptions the option tokens
      * @return this statement
+     * @deprecated Use {@link #addOptions(DatabaseOption...)}, with {@link DatabaseOption#raw(List)}
+     *             for opaque tokens.
      */
+    @Deprecated
     public CreateDatabase addDatabaseOptions(Collection<String> databaseOptions) {
         if (!databaseOptions.isEmpty()) {
             options.add(DatabaseOption.raw(new ArrayList<>(databaseOptions)));

@@ -102,7 +102,9 @@ public class AlterExpressionTableOption extends AlterExpression {
         return super.getOperation();
     }
 
+    /** @deprecated Use {@link #getStructuredTableOption()}. */
     @Override
+    @Deprecated
     public String getEngineOption() {
         return structuredTableOption != null
                 && structuredTableOption.getKind() == TableOption.Kind.ENGINE
@@ -110,7 +112,9 @@ public class AlterExpressionTableOption extends AlterExpression {
                         : super.getEngineOption();
     }
 
+    /** @deprecated Use {@link #setStructuredTableOption(TableOption)}. */
     @Override
+    @Deprecated
     public void setEngineOption(String value) {
         if (structuredTableOption != null
                 && structuredTableOption.getKind() == TableOption.Kind.ENGINE) {
@@ -119,7 +123,9 @@ public class AlterExpressionTableOption extends AlterExpression {
         super.setEngineOption(value);
     }
 
+    /** @deprecated Use {@link #getStructuredTableOption()}. */
     @Override
+    @Deprecated
     public int getKeyBlockSize() {
         return structuredTableOption != null
                 && structuredTableOption.getKind() == TableOption.Kind.KEY_BLOCK_SIZE
@@ -127,7 +133,9 @@ public class AlterExpressionTableOption extends AlterExpression {
                         : super.getKeyBlockSize();
     }
 
+    /** @deprecated Use {@link #setStructuredTableOption(TableOption)}. */
     @Override
+    @Deprecated
     public void setKeyBlockSize(int value) {
         if (structuredTableOption != null
                 && structuredTableOption.getKind() == TableOption.Kind.KEY_BLOCK_SIZE) {
@@ -153,13 +161,17 @@ public class AlterExpressionTableOption extends AlterExpression {
         super.setCommentText(value);
     }
 
+    /** @deprecated Use {@link #getStructuredTableOption()}. */
     @Override
+    @Deprecated
     public String getTableOption() {
         return structuredTableOption == null ? super.getTableOption()
                 : structuredTableOption.toString();
     }
 
+    /** @deprecated Use {@link #setStructuredTableOption(TableOption)}. */
     @Override
+    @Deprecated
     public void setTableOption(String option) {
         structuredTableOption = null;
         super.setTableOption(option);

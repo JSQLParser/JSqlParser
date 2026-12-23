@@ -325,7 +325,12 @@ public class Drop extends ASTNodeAccessImpl implements Statement {
      * Returns the legacy tokens after the targets. With a structured ON table, ALGORITHM or LOCK
      * clauses or CASCADE/RESTRICT behavior, this is a snapshot that includes them in source order;
      * edit {@link #setTable}, {@link #getAlgorithmOrLockOptions()} or {@link #setBehavior} instead.
+     *
+     * @deprecated Use {@link #getRawParameters()} for the tokens without a structured accessor, and
+     *             {@link #getTable()}, {@link #getAlgorithmOrLockOptions()} and
+     *             {@link #getBehavior()} for the others.
      */
+    @Deprecated
     public List<String> getParameters() {
         if (table == null && algorithmOrLockOptions.isEmpty() && behavior == null) {
             return parameters;
@@ -397,7 +402,10 @@ public class Drop extends ASTNodeAccessImpl implements Statement {
     /**
      * Replaces all legacy parameters and clears the structured ON table, the ALGORITHM and LOCK
      * clauses and the CASCADE/RESTRICT behavior.
+     *
+     * @deprecated Use {@link #setRawParameters(List)}, which keeps the structured clauses.
      */
+    @Deprecated
     public void setParameters(List<String> list) {
         parameters = list;
         table = null;
@@ -582,7 +590,10 @@ public class Drop extends ASTNodeAccessImpl implements Statement {
      * Returns the legacy routine parameters by object type. For routine targets, this is a
      * read-only snapshot of the last routine's argument declarations, where the legacy
      * single-signature form kept them; edit {@link #getRoutines()} instead.
+     *
+     * @deprecated Use {@link #getRoutines()}, which keeps the arguments of every routine.
      */
+    @Deprecated
     public Map<String, List<String>> getTypeToParameters() {
         if (routines.isEmpty()) {
             return typeToParameters;
@@ -599,6 +610,8 @@ public class Drop extends ASTNodeAccessImpl implements Statement {
                 objectType.hasRoutineTargets() ? objectType.name() : type, arguments);
     }
 
+    /** @deprecated Use {@link #setRoutines(Collection)}. */
+    @Deprecated
     public void setTypeToParameters(Map<String, List<String>> typeToParameters) {
         useNameTargets();
         this.typeToParameters = typeToParameters;
@@ -715,6 +728,8 @@ public class Drop extends ASTNodeAccessImpl implements Statement {
         }
     }
 
+    /** @deprecated Use {@link #getRoutines()}, which keeps the arguments of every routine. */
+    @Deprecated
     public List<String> getParamsByType(String type) {
         return getTypeToParameters().get(type);
     }
@@ -755,6 +770,8 @@ public class Drop extends ASTNodeAccessImpl implements Statement {
         return this;
     }
 
+    /** @deprecated Use {@link #setRawParameters(List)}, which keeps the structured clauses. */
+    @Deprecated
     public Drop withParameters(List<String> parameters) {
         this.setParameters(parameters);
         return this;

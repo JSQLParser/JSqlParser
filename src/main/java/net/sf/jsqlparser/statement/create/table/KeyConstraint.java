@@ -108,6 +108,11 @@ public class KeyConstraint extends NamedConstraint implements KeyColumnSource, I
         return this;
     }
 
+    /**
+     * @deprecated Use {@link #setSpecOptions(List)}, with {@link IndexSpecOption#raw(List)} for
+     *             opaque tokens.
+     */
+    @Deprecated
     public KeyConstraint withIndexSpec(List<String> value) {
         setIndexSpec(value);
         return this;

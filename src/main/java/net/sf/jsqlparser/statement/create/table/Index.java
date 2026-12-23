@@ -155,6 +155,11 @@ public class Index extends NamedTableElement implements KeyColumnSource, IndexOp
         return this;
     }
 
+    /**
+     * @deprecated Use {@link #setSpecOptions(List)}, with {@link IndexSpecOption#raw(List)} for
+     *             opaque tokens.
+     */
+    @Deprecated
     public Index withIndexSpec(List<String> value) {
         setIndexSpec(value);
         return this;

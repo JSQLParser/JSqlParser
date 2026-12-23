@@ -56,7 +56,10 @@ public class ColumnDefinition implements ImportColumn, TableElement, Serializabl
      * options are unset. Use {@link #getColumnOptions()} to edit the nodes, or
      * {@link #addColumnSpecs(Collection)} to append without discarding structured expressions,
      * references and constraints. DEFAULT values use the expression's SQL rendering.
+     *
+     * @deprecated Use {@link #getColumnOptions()} and {@link ColumnOption#getTokens()}.
      */
+    @Deprecated
     public List<String> getColumnSpecs() {
         if (columnOptions != null) {
             List<String> tokens = new ArrayList<>();
@@ -71,7 +74,11 @@ public class ColumnDefinition implements ImportColumn, TableElement, Serializabl
     /**
      * Replaces every option with opaque tokens, without parsing them. The supplied list is copied;
      * null clears the options, while an empty list stores an explicitly empty option list.
+     *
+     * @deprecated Use {@link #setColumnOptions(List)}, with {@link ColumnOption#raw(List)} for
+     *             opaque tokens.
      */
+    @Deprecated
     public void setColumnSpecs(List<String> list) {
         columnOptions = rawOptions(list);
     }
@@ -192,16 +199,32 @@ public class ColumnDefinition implements ImportColumn, TableElement, Serializabl
         return this;
     }
 
+    /**
+     * @deprecated Use {@link #setColumnOptions(List)}, with {@link ColumnOption#raw(List)} for
+     *             opaque tokens.
+     */
+    @Deprecated
     public ColumnDefinition withColumnSpecs(List<String> columnSpecs) {
         this.setColumnSpecs(columnSpecs);
         return this;
     }
 
+    /**
+     * @deprecated Use {@link #addColumnOptions(ColumnOption...)}, with
+     *             {@link ColumnOption#raw(List)} for opaque tokens.
+     */
+    @Deprecated
     public ColumnDefinition addColumnSpecs(String... columnSpecs) {
         return addColumnSpecs(Arrays.asList(columnSpecs));
     }
 
-    /** Appends copied opaque tokens after the existing nodes, preserving their structure. */
+    /**
+     * Appends copied opaque tokens after the existing nodes, preserving their structure.
+     *
+     * @deprecated Use {@link #addColumnOptions(ColumnOption...)}, with
+     *             {@link ColumnOption#raw(List)} for opaque tokens.
+     */
+    @Deprecated
     public ColumnDefinition addColumnSpecs(Collection<String> columnSpecs) {
         Objects.requireNonNull(columnSpecs, "columnSpecs");
         if (columnOptions == null) {

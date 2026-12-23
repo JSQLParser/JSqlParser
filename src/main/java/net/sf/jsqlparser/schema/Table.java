@@ -438,12 +438,17 @@ public class Table extends ASTNodeAccessImpl
     /**
      * Returns the first MySQL index hint, or {@code null}. Use {@link #getIndexHints()} for a table
      * with several hints.
+     *
+     * @deprecated Use {@link #getIndexHints()}, which has every hint.
      */
+    @Deprecated
     public MySQLIndexHint getIndexHint() {
         return mysqlIndexHints == null || mysqlIndexHints.isEmpty() ? null
                 : mysqlIndexHints.get(0);
     }
 
+    /** @deprecated Use {@link #setIndexHints(List)}. */
+    @Deprecated
     public Table withHint(MySQLIndexHint hint) {
         setHint(hint);
         return this;
@@ -451,7 +456,10 @@ public class Table extends ASTNodeAccessImpl
 
     /**
      * Replaces the MySQL index hints with the given hint, or removes them for {@code null}.
+     *
+     * @deprecated Use {@link #setIndexHints(List)}.
      */
+    @Deprecated
     public void setHint(MySQLIndexHint hint) {
         this.mysqlIndexHints = hint == null ? null : new ArrayList<>(Collections.singleton(hint));
     }
