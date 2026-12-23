@@ -6070,22 +6070,31 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 || value.getEscaping() == StringValue.Escaping.POSTGRESQL_UNICODE_ESCAPE) {
             return value;
         }
-        String dialect = getAsString(Feature.dialect);
-        boolean backslashes = getAsBoolean(Feature.allowBackslashEscapeCharacter);
-        if (Dialect.POSTGRESQL.name().equals(dialect)) {
-            if (backslashes || "E".equalsIgnoreCase(value.getPrefix())) {
-                value.setEscaping(StringValue.Escaping.POSTGRESQL_ESCAPE_STRING);
-                try {
-                    value.getNotExcapedValue();
-                } catch (IllegalArgumentException e) {
-                    throw new ParseException("Invalid escape string " + token.image + ": "
-                            + e.getMessage());
-                }
+        value.setEscaping(isPostgreSqlDialect() && "E".equalsIgnoreCase(value.getPrefix())
+                ? StringValue.Escaping.POSTGRESQL_ESCAPE_STRING
+                : plainStringEscaping());
+        if (value.getEscaping() == StringValue.Escaping.POSTGRESQL_ESCAPE_STRING) {
+            try {
+                value.getNotExcapedValue();
+            } catch (IllegalArgumentException e) {
+                throw new ParseException("Invalid escape string " + token.image + ": "
+                        + e.getMessage());
             }
-        } else if (backslashes && (dialect == null || isMySqlDialect())) {
-            value.setEscaping(StringValue.Escaping.MYSQL_BACKSLASH);
         }
         return value;
+    }
+
+    /** How the dialect and the features read a backslash in a string without a prefix. */
+    private StringValue.Escaping plainStringEscaping() {
+        if (getAsBoolean(Feature.allowBackslashEscapeCharacter)) {
+            if (isPostgreSqlDialect()) {
+                return StringValue.Escaping.POSTGRESQL_ESCAPE_STRING;
+            }
+            if (getAsString(Feature.dialect) == null || isMySqlDialect()) {
+                return StringValue.Escaping.MYSQL_BACKSLASH;
+            }
+        }
+        return StringValue.Escaping.STANDARD;
     }
 
     /**
@@ -24319,7 +24328,13 @@ String TypeArgument(ColDataType type, boolean first):
         ( argument=SignedIntegerTypeArgument() | tk=<K_MAX> { argument = tk.image; } )
         [ LOOKAHEAD(2) ( unit=<K_BYTE> | unit=<K_CHAR> ) { argument += " " + unit.image; } ]
         |
-        ( tk=<S_CHAR_LITERAL> | tk=<S_IDENTIFIER> | tk=<DATA_TYPE> | tk=<K_CHAR> )
+        tk=<S_CHAR_LITERAL>
+        {
+            argument = tk.image;
+            type.setStringArgumentEscaping(plainStringEscaping());
+        }
+        |
+        ( tk=<S_IDENTIFIER> | tk=<DATA_TYPE> | tk=<K_CHAR> )
         { argument = tk.image; }
         |
         tk="*"

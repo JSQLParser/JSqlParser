@@ -976,6 +976,10 @@ type; the other parts have one accessor each.
       - The arguments in parentheses: ``[10, 2]`` for ``DECIMAL(10, 2)``, ``[3]`` for
         ``TIMESTAMP(3) WITH TIME ZONE``, ``[10 CHAR]`` for ``VARCHAR2(10 CHAR)`` or
         ``['a', 'b']`` for an ``ENUM``. ``null`` when the type has no parentheses.
+    * - ``getStringArguments()``
+      - The string literals among the arguments as ``StringValue`` objects.
+        ``getNotExcapedValue()`` returns the value: ``it's`` for ``ENUM('it''s')``. Backslashes
+        are read as the dialect of the parser reads them.
     * - ``getPrecision()``, ``getScale()``
       - The length or precision and the scale, read as numbers the way earlier releases read
         them; ``getTypeArguments()`` keeps each argument as written.
