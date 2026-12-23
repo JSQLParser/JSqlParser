@@ -3262,7 +3262,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return image;
         }
         if (image.startsWith("`")) {
-            return image.substring(1, image.length() - 1).replace("``", "`");
+            return MultiPartName.decodeIdentifier(image);
         }
         if (text && isMySqlTextString(token)) {
             return new StringValue(image).getValue();
@@ -5352,18 +5352,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 && (getToken(3).kind == K_PARSER || isAnyWordAt(3, "DICTIONARY", "TEMPLATE"));
     }
 
-    /** Quoted definition keys retain case in PostgreSQL; unquoted keys are folded to lower case. */
-    private static String textSearchDefinitionKey(DefinitionElement element) {
-        String name = element.getName();
-        return name.startsWith("\"") ? name.substring(1, name.length() - 1).replace("\"\"", "\"")
-                : name.toLowerCase(Locale.ROOT);
-    }
-
     private void requireTextSearchDictionary(List<DefinitionElement> options) throws ParseException {
         int templates = 0;
         for (DefinitionElement option : options) {
             requireDdlSyntax(option.getArgument() != null, "CREATE dictionary options require a value");
-            if ("template".equals(textSearchDefinitionKey(option))) {
+            if ("template".equals(option.getFoldedName())) {
                 templates++;
             }
         }
@@ -5376,7 +5369,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 ? Arrays.asList("start", "gettoken", "end", "lextypes") : Arrays.asList("lexize"));
         Set<String> seen = new HashSet<String>();
         for (DefinitionElement function : functions) {
-            String name = textSearchDefinitionKey(function);
+            String name = function.getFoldedName();
             requireDdlSyntax(required.contains(name) || (parser ? "headline" : "init").equals(name),
                     "Unknown text-search function: " + function.getName());
             requireDdlSyntax(function.getArgument() != null, "Text-search functions require a value");
@@ -6077,22 +6070,31 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 || value.getEscaping() == StringValue.Escaping.POSTGRESQL_UNICODE_ESCAPE) {
             return value;
         }
-        String dialect = getAsString(Feature.dialect);
-        boolean backslashes = getAsBoolean(Feature.allowBackslashEscapeCharacter);
-        if (Dialect.POSTGRESQL.name().equals(dialect)) {
-            if (backslashes || "E".equalsIgnoreCase(value.getPrefix())) {
-                value.setEscaping(StringValue.Escaping.POSTGRESQL_ESCAPE_STRING);
-                try {
-                    value.getNotExcapedValue();
-                } catch (IllegalArgumentException e) {
-                    throw new ParseException("Invalid escape string " + token.image + ": "
-                            + e.getMessage());
-                }
+        value.setEscaping(isPostgreSqlDialect() && "E".equalsIgnoreCase(value.getPrefix())
+                ? StringValue.Escaping.POSTGRESQL_ESCAPE_STRING
+                : plainStringEscaping());
+        if (value.getEscaping() == StringValue.Escaping.POSTGRESQL_ESCAPE_STRING) {
+            try {
+                value.getNotExcapedValue();
+            } catch (IllegalArgumentException e) {
+                throw new ParseException("Invalid escape string " + token.image + ": "
+                        + e.getMessage());
             }
-        } else if (backslashes && (dialect == null || isMySqlDialect())) {
-            value.setEscaping(StringValue.Escaping.MYSQL_BACKSLASH);
         }
         return value;
+    }
+
+    /** How the dialect and the features read a backslash in a string without a prefix. */
+    private StringValue.Escaping plainStringEscaping() {
+        if (getAsBoolean(Feature.allowBackslashEscapeCharacter)) {
+            if (isPostgreSqlDialect()) {
+                return StringValue.Escaping.POSTGRESQL_ESCAPE_STRING;
+            }
+            if (getAsString(Feature.dialect) == null || isMySqlDialect()) {
+                return StringValue.Escaping.MYSQL_BACKSLASH;
+            }
+        }
+        return StringValue.Escaping.STANDARD;
     }
 
     /**
@@ -7241,7 +7243,7 @@ TOKEN : /* Operators */
 
 TOKEN : /* Date/Time with time zones */
 {
-    <DT_ZONE: <K_DATETIMELITERAL> (<WHITESPACE>)* ("(" <S_LONG> ")")? (<WHITESPACE>)* (<K_WITH> | <K_WITHOUT>) ((<WHITESPACE>)+ <K_LOCAL>)? (<WHITESPACE>)+ "TIME" (<WHITESPACE>)+ <K_ZONE>>
+    <DT_ZONE: <K_DATETIMELITERAL> (<WHITESPACE>)* ("(" (<WHITESPACE>)* <S_LONG> (<WHITESPACE>)* ")")? (<WHITESPACE>)* (<K_WITH> | <K_WITHOUT>) ((<WHITESPACE>)+ <K_LOCAL>)? (<WHITESPACE>)+ "TIME" (<WHITESPACE>)+ <K_ZONE>>
 }
 
 TOKEN : /* Data Types */
@@ -24326,7 +24328,13 @@ String TypeArgument(ColDataType type, boolean first):
         ( argument=SignedIntegerTypeArgument() | tk=<K_MAX> { argument = tk.image; } )
         [ LOOKAHEAD(2) ( unit=<K_BYTE> | unit=<K_CHAR> ) { argument += " " + unit.image; } ]
         |
-        ( tk=<S_CHAR_LITERAL> | tk=<S_IDENTIFIER> | tk=<DATA_TYPE> | tk=<K_CHAR> )
+        tk=<S_CHAR_LITERAL>
+        {
+            argument = tk.image;
+            type.setStringArgumentEscaping(plainStringEscaping());
+        }
+        |
+        ( tk=<S_IDENTIFIER> | tk=<DATA_TYPE> | tk=<K_CHAR> )
         { argument = tk.image; }
         |
         tk="*"

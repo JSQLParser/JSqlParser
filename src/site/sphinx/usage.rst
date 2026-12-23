@@ -976,6 +976,10 @@ type; the other parts have one accessor each.
       - The arguments in parentheses: ``[10, 2]`` for ``DECIMAL(10, 2)``, ``[3]`` for
         ``TIMESTAMP(3) WITH TIME ZONE``, ``[10 CHAR]`` for ``VARCHAR2(10 CHAR)`` or
         ``['a', 'b']`` for an ``ENUM``. ``null`` when the type has no parentheses.
+    * - ``getStringArguments()``
+      - The string literals among the arguments as ``StringValue`` objects.
+        ``getNotExcapedValue()`` returns the value: ``it's`` for ``ENUM('it''s')``. Backslashes
+        are read as the dialect of the parser reads them.
     * - ``getPrecision()``, ``getScale()``
       - The length or precision and the scale, read as numbers the way earlier releases read
         them; ``getTypeArguments()`` keeps each argument as written.
@@ -3969,6 +3973,8 @@ that have no field, so an empty list of that kind means nothing was left out. ``
 marks a key written ``name(10)``, which is a prefix length in MySQL and a function call in
 PostgreSQL; the definition holds the reading the parser chose.
 
+``IndexDefinitions.of(table, alterExpression)`` reads one action of an ``ALTER TABLE``.
+
 Options of the whole statement, such as MySQL's ``ALGORITHM`` and ``LOCK``, are on
 ``IndexStatement`` and are not copied to each index. ``ADD CONSTRAINT ... USING INDEX name``
 defines no index and is reported by ``getExistingIndexUses()``.
@@ -3996,12 +4002,33 @@ Snowflake ``ADD`` list without parentheses is read the same way:
 ``ADD a INT PRIMARY KEY, CONSTRAINT u UNIQUE (a) USING HASH, CONSTRAINT v UNIQUE (a)`` declares the
 primary key on ``a``, ``u`` with ``USING HASH`` and ``v``.
 
+Quoted names
+============
+
+Names keep the quotes they were written with. ``getDecodedName()`` on ``Table``, ``Column`` and
+``Alias`` returns the name the database sees: without the enclosing quotes, and with a doubled
+quote inside read as one. ``Table`` also has ``getDecodedSchemaName()`` and
+``getDecodedCatalogName()``. For a name held as a string, such as an index or column definition
+name, use ``MultiPartName.decodeIdentifier(name)`` on one part of the name.
+
+.. code-block:: java
+
+    PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse("SELECT * FROM \"a\"\"b\"");
+    Table table = (Table) select.getFromItem();
+
+    table.getName();            // "a""b"
+    table.getDecodedName();     // a"b
+    table.getUnquotedName();    // a""b, as before
+
+Letter case is kept: folding unquoted names is up to the database.
+
 Character set and collation declarations
 ========================================
 
 ``CharsetDeclarations`` reads character sets and collations in ``CREATE TABLE`` and
 ``ALTER TABLE``. Use ``ofTable`` for table defaults and conversions, and ``ofColumn`` for one
-column. Both return read-only snapshots.
+column. ``ofAlterExpression`` reads one action of an ``ALTER TABLE`` as ``ofTable`` reads the
+statement. All return read-only snapshots.
 
 The parser stores table defaults as options in ``CREATE TABLE`` and as expressions in
 ``ALTER TABLE``. A column's type holds its character set, and its options hold its collation.

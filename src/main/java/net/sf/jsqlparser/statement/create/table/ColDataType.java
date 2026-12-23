@@ -10,6 +10,7 @@
 package net.sf.jsqlparser.statement.create.table;
 
 import net.sf.jsqlparser.expression.IntervalQualifier;
+import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 
@@ -101,6 +102,8 @@ public class ColDataType extends ASTNodeAccessImpl {
      * arguments the parser kept in the name, or null when it returns the name.
      */
     private String legacyDataType;
+    /** How the parser read the strings among the arguments, or null when it read none. */
+    private StringValue.Escaping stringArgumentEscaping;
     private String characterSet;
     private CharacterSetSyntax characterSetSyntax = CharacterSetSyntax.CHARACTER_SET;
     private BinaryAttribute binaryAttribute;
@@ -216,6 +219,7 @@ public class ColDataType extends ASTNodeAccessImpl {
      * The arguments in parentheses after the name, each as written, e.g. [255] for VARCHAR(255),
      * [10, 2] for DECIMAL(10, 2), [MAX] for VARCHAR(MAX), [10 CHAR] for VARCHAR2(10 CHAR) or ['a',
      * 'b'] for ENUM('a', 'b'). Returns null when the type has no arguments.
+     * {@link #getStringArguments()} reads the strings among them.
      */
     public List<String> getTypeArguments() {
         return argumentsStringList;
@@ -228,6 +232,58 @@ public class ColDataType extends ASTNodeAccessImpl {
     public void setTypeArguments(List<String> typeArguments) {
         legacyDataType = null;
         argumentsStringList = typeArguments;
+    }
+
+    /**
+     * The arguments that are string literals, in order, such as the values of ENUM('a', 'b') or
+     * SET('a', 'b'); empty when there are none. {@link StringValue#getNotExcapedValue()} returns
+     * the value a literal stands for: {@code it's} for {@code 'it''s'}. The literals are read from
+     * {@link #getTypeArguments()} at each call, so changing them does not change this type.
+     */
+    public List<StringValue> getStringArguments() {
+        List<StringValue> strings = new ArrayList<>();
+        if (argumentsStringList != null) {
+            for (String argument : argumentsStringList) {
+                StringValue string = stringArgument(argument);
+                if (string != null) {
+                    strings.add(string);
+                }
+            }
+        }
+        return strings;
+    }
+
+    private StringValue stringArgument(String argument) {
+        if (argument == null) {
+            return null;
+        }
+        StringValue string = new StringValue(argument);
+        // the parser keeps an argument in double quotes only where they enclose a string
+        boolean quoted = argument.endsWith("'") && !argument.equals(string.getValue())
+                || stringArgumentEscaping != null && "\"".equals(string.getQuoteStr());
+        if (!quoted) {
+            return null;
+        }
+        if ("E".equalsIgnoreCase(string.getPrefix())) {
+            string.setEscaping(StringValue.Escaping.POSTGRESQL_ESCAPE_STRING);
+        } else if (stringArgumentEscaping != null
+                && string.getEscaping() == StringValue.Escaping.STANDARD) {
+            string.setEscaping(stringArgumentEscaping);
+        }
+        return string;
+    }
+
+    /**
+     * How {@link #getStringArguments()} reads a backslash. The parser sets it from the dialect; it
+     * is null for a type without string arguments and for a type that was not parsed, whose strings
+     * are read as standard SQL. It does not take part in {@link #equals(Object)}.
+     */
+    public StringValue.Escaping getStringArgumentEscaping() {
+        return stringArgumentEscaping;
+    }
+
+    public void setStringArgumentEscaping(StringValue.Escaping stringArgumentEscaping) {
+        this.stringArgumentEscaping = stringArgumentEscaping;
     }
 
     public ColDataType withTypeArguments(List<String> typeArguments) {
