@@ -22,7 +22,7 @@ public class AlterConstraintAttributes extends AlterExpression {
 
     public AlterConstraintAttributes() {
         setOperation(AlterOperation.ALTER);
-        setConstraintType("CONSTRAINT");
+        super.setAlteredConstraint(ConstraintKind.OTHER, null);
     }
 
     public ConstraintAttributes getAttributes() {
@@ -55,12 +55,12 @@ public class AlterConstraintAttributes extends AlterExpression {
 
     @Override
     public String getConstraintName() {
-        return getConstraintSymbol();
+        return getAlteredConstraintName();
     }
 
     @Override
     public void setConstraintName(String name) {
-        setConstraintSymbol(name);
+        setAlteredConstraint(ConstraintKind.OTHER, name);
     }
 
     @Override
@@ -80,7 +80,7 @@ public class AlterConstraintAttributes extends AlterExpression {
 
     @Override
     protected void appendBody(StringBuilder builder) {
-        builder.append("ALTER CONSTRAINT ").append(getConstraintSymbol());
+        builder.append("ALTER CONSTRAINT ").append(getAlteredConstraintName());
         attributes.appendTo(builder);
     }
 }

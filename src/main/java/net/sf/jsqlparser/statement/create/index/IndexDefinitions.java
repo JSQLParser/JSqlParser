@@ -544,7 +544,8 @@ public final class IndexDefinitions {
         k.prefixLength = element.getPrefixLength();
         k.collation = element.getCollation();
         k.operatorClass = element.getOperatorClass();
-        k.exclusionOperator = element.getExclusionOperator();
+        k.exclusionOperator = element.getExclusionOperatorReference() == null ? null
+                : element.getExclusionOperatorReference().toString();
         k.withoutOverlaps = element.isWithoutOverlaps();
         readLooseAttributes(k, rest);
         return k.build();

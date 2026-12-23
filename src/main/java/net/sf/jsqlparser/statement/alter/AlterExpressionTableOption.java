@@ -33,6 +33,7 @@ public class AlterExpressionTableOption extends AlterExpression {
     }
 
     /** Uses the same option model as CREATE TABLE, with legacy getters as live projections. */
+    @SuppressWarnings("deprecation")
     public void setStructuredTableOption(TableOption option) {
         structuredTableOption = option;
         setOperation(AlterOperation.SET_TABLE_OPTION);

@@ -140,7 +140,7 @@ public class KeyConstraint extends NamedConstraint implements KeyColumnSource, I
 
     @Override
     public void appendTo(StringBuilder sql, Consumer<Expression> expressionPrinter) {
-        String spec = PlainSelect.getStringList(getIndexSpec(), false, false);
+        String spec = PlainSelect.getStringList(getSpecOptions(), false, false);
         String keyword = indexKeyword != null && (getType() == null
                 || !getType().toUpperCase(java.util.Locale.ROOT)
                         .endsWith(indexKeyword.toUpperCase(java.util.Locale.ROOT)))

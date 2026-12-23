@@ -25,6 +25,7 @@ public class CreateTableValidator extends AbstractValidator<CreateTable> {
 
 
     @Override
+    @SuppressWarnings("deprecation")
     public void validate(CreateTable createTable) {
         for (ValidationCapability c : getCapabilities()) {
             validateFeature(c, Feature.createTable);

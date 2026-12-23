@@ -97,6 +97,7 @@ public class AlterExpressionPartition extends AlterExpression {
      * Replaces the complete partitioning clause. Legacy partition-key accessors delegate to this
      * object while it is present. Passing {@code null} clears the clause and its legacy values.
      */
+    @SuppressWarnings("deprecation")
     public void setPartitioning(TablePartitioning partitioning) {
         this.partitioning = partitioning;
         super.setPartitionType(null);
@@ -326,6 +327,7 @@ public class AlterExpressionPartition extends AlterExpression {
         return exchangeTable;
     }
 
+    @SuppressWarnings("deprecation")
     public void setExchangeTable(Table exchangeTable) {
         this.exchangeTable = exchangeTable;
         super.setExchangePartitionTableName(
@@ -345,6 +347,7 @@ public class AlterExpressionPartition extends AlterExpression {
         return exchangeValidationMode;
     }
 
+    @SuppressWarnings("deprecation")
     public void setExchangeValidationMode(ExchangeValidationMode exchangeValidationMode) {
         this.exchangeValidationMode = exchangeValidationMode;
         super.setExchangePartitionWithValidation(
