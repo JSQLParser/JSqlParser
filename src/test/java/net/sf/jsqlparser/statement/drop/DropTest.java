@@ -13,17 +13,22 @@ import java.io.StringReader;
 import java.util.List;
 import java.util.stream.Collectors;
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParserManager;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.CascadeBehavior;
+import net.sf.jsqlparser.statement.PurgeStatement;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.Statements;
 import static net.sf.jsqlparser.test.TestUtils.*;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 public class DropTest {
@@ -232,5 +237,28 @@ public class DropTest {
         assertEquals(List.of("view_1", "view_2"), drop.getNames().stream()
                 .map(Table::getFullyQualifiedName).collect(Collectors.toList()));
         assertEquals(List.of("CASCADE"), drop.getParameters());
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"DROP TABLE hr.emp CASCADE CONSTRAINTS|CASCADE,CONSTRAINTS",
+            "DROP TABLE emp PURGE|PURGE",
+            "DROP TABLE emp CASCADE CONSTRAINTS PURGE|CASCADE,CONSTRAINTS,PURGE",
+            "DROP VIEW emp_view CASCADE CONSTRAINTS|CASCADE,CONSTRAINTS"}, delimiter = '|')
+    void testOracleDropOptions(String sql, String parameters) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sql, false,
+                parser -> parser.withDialect(Dialect.ORACLE));
+        Drop drop = (Drop) assertSqlCanBeParsedAndDeparsed(sql);
+
+        assertEquals(List.of(parameters.split(",")), drop.getParameters());
+        assertNull(drop.getBehavior());
+    }
+
+    @Test
+    void testOracleDropOptionsInScript() throws JSQLParserException {
+        Statements statements = CCJSqlParserUtil.parseStatements(
+                "DROP TABLE emp CASCADE CONSTRAINTS; DROP TABLE dept PURGE; PURGE TABLE dept;");
+
+        assertEquals(3, statements.size());
+        assertInstanceOf(PurgeStatement.class, statements.get(2));
     }
 }
