@@ -10,6 +10,8 @@
 package net.sf.jsqlparser.expression.operators.relational;
 
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.expression.operators.arithmetic.Addition;
+import net.sf.jsqlparser.expression.operators.arithmetic.Multiplication;
 import net.sf.jsqlparser.expression.operators.conditional.OrExpression;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.test.TestUtils;
@@ -41,4 +43,19 @@ class InExpressionTest {
         Assertions.assertInstanceOf(OrExpression.class, select.getWhere());
     }
 
+    @Test
+    void testArithmeticAfterInIssue3029() throws JSQLParserException {
+        String sql = "SELECT 1 IN (1) + 2";
+        PlainSelect select = (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed(sql, true);
+        Addition sum = assertInstanceOf(Addition.class, select.getSelectItem(0).getExpression());
+        assertInstanceOf(InExpression.class, sum.getLeftExpression());
+
+        sql = "SELECT 1 NOT IN (2, 3) + 2 * 3";
+        select = (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed(sql, true);
+        sum = assertInstanceOf(Addition.class, select.getSelectItem(0).getExpression());
+        assertTrue(assertInstanceOf(InExpression.class, sum.getLeftExpression()).isNot());
+        assertInstanceOf(Multiplication.class, sum.getRightExpression());
+
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT 1 IN (SELECT 1) + 2", true);
+    }
 }
