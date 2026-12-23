@@ -3996,6 +3996,26 @@ Snowflake ``ADD`` list without parentheses is read the same way:
 ``ADD a INT PRIMARY KEY, CONSTRAINT u UNIQUE (a) USING HASH, CONSTRAINT v UNIQUE (a)`` declares the
 primary key on ``a``, ``u`` with ``USING HASH`` and ``v``.
 
+Quoted names
+============
+
+Names keep the quotes they were written with. ``getDecodedName()`` on ``Table``, ``Column`` and
+``Alias`` returns the name the database sees: without the enclosing quotes, and with a doubled
+quote inside read as one. ``Table`` also has ``getDecodedSchemaName()`` and
+``getDecodedCatalogName()``. For a name held as a string, such as an index or column definition
+name, use ``MultiPartName.decodeIdentifier(name)`` on one part of the name.
+
+.. code-block:: java
+
+    PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse("SELECT * FROM \"a\"\"b\"");
+    Table table = (Table) select.getFromItem();
+
+    table.getName();            // "a""b"
+    table.getDecodedName();     // a"b
+    table.getUnquotedName();    // a""b, as before
+
+Letter case is kept: folding unquoted names is up to the database.
+
 Character set and collation declarations
 ========================================
 

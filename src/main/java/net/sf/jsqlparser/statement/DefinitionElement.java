@@ -13,6 +13,7 @@ import java.io.Serializable;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import net.sf.jsqlparser.schema.MultiPartName;
 
 /**
  * One element of a PostgreSQL definition list, {@code name [= value]}, as in
@@ -87,16 +88,23 @@ public class DefinitionElement implements Serializable {
     public static DefinitionElement findLast(List<DefinitionElement> elements, String name) {
         String requested = foldedName(name);
         for (int i = elements.size() - 1; i >= 0; i--) {
-            if (requested.equals(foldedName(elements.get(i).getName()))) {
+            if (requested.equals(elements.get(i).getFoldedName())) {
                 return elements.get(i);
             }
         }
         return null;
     }
 
-    private static String foldedName(String name) {
-        return name.startsWith("\"")
-                ? name.substring(1, name.length() - 1).replace("\"\"", "\"")
+    /**
+     * The name as PostgreSQL compares it: a double-quoted name without its quotes, and an unquoted
+     * one in lower case.
+     */
+    public String getFoldedName() {
+        return foldedName(name);
+    }
+
+    static String foldedName(String name) {
+        return name.startsWith("\"") ? MultiPartName.decodeIdentifier(name)
                 : name.toLowerCase(Locale.ROOT);
     }
 }

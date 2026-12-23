@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Objects;
 import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
+import net.sf.jsqlparser.schema.MultiPartName;
 
 /**
  * One element {@code name [value]} of a PostgreSQL utility option list, such as
@@ -186,7 +187,9 @@ public class UtilityOption extends ASTNodeAccessImpl {
      */
     public String getStringValue() {
         if (valueType != ValueType.STRING) {
-            return valueType == ValueType.WORD && isQuoted(value) ? unquoted(value) : value;
+            return valueType == ValueType.WORD && isQuoted(value)
+                    ? MultiPartName.decodeIdentifier(value)
+                    : value;
         }
         StringValue literal = new StringValue(value);
         if ("E".equalsIgnoreCase(literal.getPrefix())) {
@@ -292,19 +295,12 @@ public class UtilityOption extends ASTNodeAccessImpl {
      * unquoted one in lower case, with {@code analyse} spelled {@code analyze}.
      */
     private static String canonicalName(String name) {
-        if (isQuoted(name)) {
-            return unquoted(name);
-        }
-        String lower = name.toLowerCase(Locale.ROOT);
-        return "analyse".equals(lower) ? "analyze" : lower;
+        String folded = DefinitionElement.foldedName(name);
+        return !isQuoted(name) && "analyse".equals(folded) ? "analyze" : folded;
     }
 
     private static boolean isQuoted(String text) {
         return text.length() > 1 && text.charAt(0) == '"' && text.charAt(text.length() - 1) == '"';
-    }
-
-    private static String unquoted(String text) {
-        return text.substring(1, text.length() - 1).replace("\"\"", "\"");
     }
 
     private static <E extends Enum<E>> E constantNamed(Class<E> type, String name) {

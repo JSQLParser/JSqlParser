@@ -210,6 +210,15 @@ public class Column extends ASTNodeAccessImpl implements Expression, MultiPartNa
         return MultiPartName.unquote(columnName);
     }
 
+    /**
+     * The column name without its quotes and with doubled quotes inside resolved.
+     *
+     * @see MultiPartName#decodeIdentifier(String)
+     */
+    public String getDecodedName() {
+        return MultiPartName.decodeIdentifier(columnName);
+    }
+
     public String getFullyQualifiedName(boolean aliases) {
         StringBuilder fqn = new StringBuilder();
 

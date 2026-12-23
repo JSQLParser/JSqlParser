@@ -19,7 +19,8 @@ public interface MultiPartName {
     Pattern BACKTICK_PATTERN = Pattern.compile("`([^`]*)`");
 
     /**
-     * Removes leading and trailing quotes from a SQL quoted identifier
+     * Removes leading and trailing quotes from a SQL quoted identifier. Doubled quotes inside stay
+     * doubled; {@link #decodeIdentifier(String)} returns the name the identifier stands for.
      *
      * @param quotedIdentifier the quoted identifier
      * @return the pure identifier without quotes
@@ -39,6 +40,31 @@ public interface MultiPartName {
             end--;
         }
         return quotedIdentifier.substring(start, end);
+    }
+
+    /**
+     * The name that one written identifier stands for, as the database stores it apart from case
+     * folding: the text without its enclosing quotes, where a doubled closing quote stands for one,
+     * so that {@code "a""b"} is {@code a"b}. The quotes are double quotes, backticks, brackets and
+     * the single quotes of a name written as a string; backslashes are kept. Text that is not
+     * enclosed in one pair of quotes, such as {@code "a"."b"}, is returned as written.
+     *
+     * @param identifier one part of a name as written, or null
+     * @return the decoded name, or null for null
+     */
+    static String decodeIdentifier(String identifier) {
+        if (identifier == null || identifier.length() < 2) {
+            return identifier;
+        }
+        char open = identifier.charAt(0);
+        char close = open == '[' ? ']' : open;
+        if (open != '\'' && !isLeadingQuote(open)
+                || identifier.charAt(identifier.length() - 1) != close
+                || endOfQuoted(identifier, 0) != identifier.length()) {
+            return identifier;
+        }
+        String quote = String.valueOf(close);
+        return identifier.substring(1, identifier.length() - 1).replace(quote + quote, quote);
     }
 
     static boolean isQuoted(String identifier) {

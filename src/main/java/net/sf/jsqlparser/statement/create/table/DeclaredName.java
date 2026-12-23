@@ -161,9 +161,7 @@ public final class DeclaredName implements MultiPartName, Serializable {
             if (close == 0 || written.charAt(written.length() - 1) != close) {
                 return new Part(written, Quote.NONE);
             }
-            String inner = written.substring(1, written.length() - 1);
-            String doubled = String.valueOf(close) + close;
-            return new Part(inner.replace(doubled, String.valueOf(close)),
+            return new Part(MultiPartName.decodeIdentifier(written),
                     Quote.of(written.charAt(0)));
         }
 

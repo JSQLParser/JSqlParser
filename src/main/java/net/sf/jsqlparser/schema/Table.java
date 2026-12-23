@@ -162,6 +162,15 @@ public class Table extends ASTNodeAccessImpl
         return MultiPartName.unquote(getDatabaseName());
     }
 
+    /**
+     * The catalog name without its quotes and with doubled quotes inside resolved.
+     *
+     * @see MultiPartName#decodeIdentifier(String)
+     */
+    public String getDecodedCatalogName() {
+        return MultiPartName.decodeIdentifier(getCatalogName());
+    }
+
     public void setDatabase(Database database) {
         setIndex(DATABASE_IDX, database.getDatabaseName());
         if (database.getServer() != null) {
@@ -185,6 +194,15 @@ public class Table extends ASTNodeAccessImpl
 
     public String getUnquotedSchemaName() {
         return MultiPartName.unquote(getSchemaName());
+    }
+
+    /**
+     * The schema name without its quotes and with doubled quotes inside resolved.
+     *
+     * @see MultiPartName#decodeIdentifier(String)
+     */
+    public String getDecodedSchemaName() {
+        return MultiPartName.decodeIdentifier(getSchemaName());
     }
 
     public Table setSchemaName(String schemaName) {
@@ -395,6 +413,15 @@ public class Table extends ASTNodeAccessImpl
     @Override
     public String getUnquotedName() {
         return MultiPartName.unquote(getName());
+    }
+
+    /**
+     * The table name without its quotes and with doubled quotes inside resolved.
+     *
+     * @see MultiPartName#decodeIdentifier(String)
+     */
+    public String getDecodedName() {
+        return MultiPartName.decodeIdentifier(getName());
     }
 
     @Override

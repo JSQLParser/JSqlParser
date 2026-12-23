@@ -3262,7 +3262,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return image;
         }
         if (image.startsWith("`")) {
-            return image.substring(1, image.length() - 1).replace("``", "`");
+            return MultiPartName.decodeIdentifier(image);
         }
         if (text && isMySqlTextString(token)) {
             return new StringValue(image).getValue();
@@ -5352,18 +5352,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 && (getToken(3).kind == K_PARSER || isAnyWordAt(3, "DICTIONARY", "TEMPLATE"));
     }
 
-    /** Quoted definition keys retain case in PostgreSQL; unquoted keys are folded to lower case. */
-    private static String textSearchDefinitionKey(DefinitionElement element) {
-        String name = element.getName();
-        return name.startsWith("\"") ? name.substring(1, name.length() - 1).replace("\"\"", "\"")
-                : name.toLowerCase(Locale.ROOT);
-    }
-
     private void requireTextSearchDictionary(List<DefinitionElement> options) throws ParseException {
         int templates = 0;
         for (DefinitionElement option : options) {
             requireDdlSyntax(option.getArgument() != null, "CREATE dictionary options require a value");
-            if ("template".equals(textSearchDefinitionKey(option))) {
+            if ("template".equals(option.getFoldedName())) {
                 templates++;
             }
         }
@@ -5376,7 +5369,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 ? Arrays.asList("start", "gettoken", "end", "lextypes") : Arrays.asList("lexize"));
         Set<String> seen = new HashSet<String>();
         for (DefinitionElement function : functions) {
-            String name = textSearchDefinitionKey(function);
+            String name = function.getFoldedName();
             requireDdlSyntax(required.contains(name) || (parser ? "headline" : "init").equals(name),
                     "Unknown text-search function: " + function.getName());
             requireDdlSyntax(function.getArgument() != null, "Text-search functions require a value");
