@@ -28,6 +28,7 @@ import net.sf.jsqlparser.statement.select.OptionClause;
 import net.sf.jsqlparser.statement.select.OrderByElement;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.statement.select.Top;
 import net.sf.jsqlparser.statement.select.WithItem;
 
 import java.util.ArrayList;
@@ -54,6 +55,7 @@ public class Update extends ASTNodeAccessImpl implements Statement {
     private List<Join> joins;
     private List<Join> startJoins;
     private OracleHint oracleHint = null;
+    private Top top;
     private List<OrderByElement> orderByElements;
     private Limit limit;
     private OptionClause option;
@@ -191,6 +193,23 @@ public class Update extends ASTNodeAccessImpl implements Statement {
 
     public void setPreferringClause(PreferringClause preferringClause) {
         this.preferringClause = preferringClause;
+    }
+
+    /**
+     * The row limit of T-SQL's {@code UPDATE TOP (expression) [PERCENT] ...}, or {@code null}. Here
+     * the parentheses are not optional, see {@link Top#setParenthesis(boolean)}.
+     */
+    public Top getTop() {
+        return top;
+    }
+
+    public void setTop(Top top) {
+        this.top = top;
+    }
+
+    public Update withTop(Top top) {
+        this.setTop(top);
+        return this;
     }
 
     public OracleHint getOracleHint() {
@@ -428,6 +447,9 @@ public class Update extends ASTNodeAccessImpl implements Statement {
         b.append("UPDATE ");
         if (oracleHint != null) {
             b.append(oracleHint).append(" ");
+        }
+        if (top != null) {
+            b.append(top).append(" ");
         }
         if (conflictAlgorithm != null) {
             b.append("OR ").append(conflictAlgorithm.name()).append(" ");

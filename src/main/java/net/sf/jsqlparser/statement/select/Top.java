@@ -13,6 +13,7 @@ import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 
 import java.io.Serializable;
+import java.util.function.Consumer;
 
 public class Top extends ASTNodeAccessImpl implements Serializable {
 
@@ -55,27 +56,28 @@ public class Top extends ASTNodeAccessImpl implements Serializable {
 
     @Override
     public String toString() {
-        String result = "TOP ";
+        StringBuilder builder = new StringBuilder();
+        appendTo(builder, builder::append);
+        return builder.toString();
+    }
 
+    /** Shared rendering, which leaves the expression to the caller. */
+    public StringBuilder appendTo(StringBuilder builder, Consumer<Expression> expressionAppender) {
+        builder.append("TOP ");
         if (hasParenthesis) {
-            result += "(";
+            builder.append("(");
         }
-
-        result += expression.toString();
-
+        expressionAppender.accept(expression);
         if (hasParenthesis) {
-            result += ")";
+            builder.append(")");
         }
-
         if (isPercentage) {
-            result += " PERCENT";
+            builder.append(" PERCENT");
         }
-
         if (isWithTies) {
-            result += " WITH TIES";
+            builder.append(" WITH TIES");
         }
-
-        return result;
+        return builder;
     }
 
     public Top withExpression(Expression expression) {

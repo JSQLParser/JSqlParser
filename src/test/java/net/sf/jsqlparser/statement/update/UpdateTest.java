@@ -17,6 +17,7 @@ import net.sf.jsqlparser.expression.LongValue;
 import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.expression.operators.relational.GreaterThanEquals;
+import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParserManager;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
@@ -26,6 +27,9 @@ import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.test.TestUtils;
+import net.sf.jsqlparser.util.TablesNamesFinder;
+import net.sf.jsqlparser.util.deparser.ExpressionDeParser;
+import net.sf.jsqlparser.util.deparser.UpdateDeParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -39,6 +43,7 @@ import static net.sf.jsqlparser.test.TestUtils.assertUpdateMysqlHintExists;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -582,4 +587,45 @@ public class UpdateTest {
         assertInstanceOf(EqualsTo.class, update.getWhere());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "UPDATE TOP (@n) queue SET state = 1 OUTPUT INSERTED.id WHERE state = 0",
+            "UPDATE TOP (10) PERCENT queue SET state = 1",
+            "UPDATE TOP (5) q SET state = 1 FROM queue q INNER JOIN jobs j ON q.job = j.id",
+            "UPDATE TOP ((SELECT count(*) FROM batches)) queue SET state = 1"
+    })
+    public void testUpdateTop(String sqlStr) throws JSQLParserException {
+        Update update = (Update) assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+        assertTrue(update.getTop().hasParenthesis());
+        assertEquals(sqlStr.contains("PERCENT"), update.getTop().isPercentage());
+        assertEquals(sqlStr.contains("batches"),
+                TablesNamesFinder.findTables(sqlStr).contains("batches"));
+        assertEquals(update.toString(), CCJSqlParserUtil
+                .parse(sqlStr, parser -> parser.withDialect(Dialect.SQLSERVER)).toString());
+    }
+
+    @Test
+    public void testUpdateTableNamedTop() throws JSQLParserException {
+        String sqlStr = "UPDATE top SET a = 1";
+        Update update = (Update) CCJSqlParserUtil.parse(sqlStr,
+                parser -> parser.withDialect(Dialect.MYSQL));
+        assertNull(update.getTop());
+        assertEquals("top", update.getTable().getName());
+        assertEquals(sqlStr, update.toString());
+    }
+
+    @Test
+    public void testUpdateTopDeparsesItsExpression() throws JSQLParserException {
+        Update update = (Update) CCJSqlParserUtil.parse("UPDATE TOP (5) queue SET a = b");
+        StringBuilder builder = new StringBuilder();
+        ExpressionDeParser masking = new ExpressionDeParser() {
+            @Override
+            public <S> StringBuilder visit(LongValue longValue, S context) {
+                return builder.append('?');
+            }
+        };
+        masking.setBuilder(builder);
+        new UpdateDeParser(masking, builder).deParse(update);
+        assertEquals("UPDATE TOP (?) queue SET a = b", builder.toString());
+    }
 }

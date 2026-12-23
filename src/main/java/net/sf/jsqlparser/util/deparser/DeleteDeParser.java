@@ -49,6 +49,10 @@ public class DeleteDeParser extends AbstractDeParser<Delete> {
         if (delete.getOracleHint() != null) {
             builder.append(delete.getOracleHint()).append(" ");
         }
+        if (delete.getTop() != null) {
+            delete.getTop().appendTo(builder.append(" "),
+                    expression -> expression.accept(expressionVisitor, null));
+        }
         if (delete.getModifierPriority() != null) {
             builder.append(" ").append(delete.getModifierPriority());
         }
