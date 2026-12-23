@@ -88,6 +88,7 @@ public class AlterExpressionPartition extends AlterExpression {
      * Returns the full MySQL partitioning clause for a {@link AlterOperation#PARTITION_BY}
      * operation.
      */
+    @Override
     public TablePartitioning getPartitioning() {
         return partitioning;
     }
@@ -259,6 +260,7 @@ public class AlterExpressionPartition extends AlterExpression {
      * by {@code COALESCE PARTITION n}, or {@code null} when no count was supplied. An
      * {@code ADD PARTITION} with a count renders the count instead of partition definitions.
      */
+    @Override
     public Integer getPartitionCount() {
         return partitionCount;
     }
@@ -319,6 +321,7 @@ public class AlterExpressionPartition extends AlterExpression {
         setPartitionCount(coalescePartitionNumber);
     }
 
+    @Override
     public Table getExchangeTable() {
         return exchangeTable;
     }
@@ -337,6 +340,7 @@ public class AlterExpressionPartition extends AlterExpression {
                 : null;
     }
 
+    @Override
     public ExchangeValidationMode getExchangeValidationMode() {
         return exchangeValidationMode;
     }

@@ -339,6 +339,25 @@ public class Drop extends ASTNodeAccessImpl implements Statement {
     }
 
     /**
+     * The tokens after the targets that have no structured accessor, as the stored list, or null
+     * when there are none. For {@code DROP TABLE t FOO CASCADE} it is {@code [FOO]}. Unlike
+     * {@link #getParameters()}, it never includes {@link #getTable()},
+     * {@link #getAlgorithmOrLockOptions()} or {@link #getBehavior()}.
+     */
+    public List<String> getRawParameters() {
+        return parameters;
+    }
+
+    /**
+     * Replaces only the tokens of {@link #getRawParameters()}, keeping the ON table, the ALGORITHM
+     * and LOCK clauses and the CASCADE/RESTRICT behavior. Raw tokens are not parsed.
+     */
+    public void setRawParameters(List<String> rawParameters) {
+        parameters = rawParameters;
+        tablePosition = Math.min(tablePosition, rawParameters == null ? 0 : rawParameters.size());
+    }
+
+    /**
      * The table named by ON in DROP INDEX, DROP TRIGGER or DROP RULE, or null when SQL does not
      * name one.
      */

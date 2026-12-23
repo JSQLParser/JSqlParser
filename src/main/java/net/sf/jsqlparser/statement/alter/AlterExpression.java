@@ -34,6 +34,8 @@ import net.sf.jsqlparser.statement.create.table.TableElementList;
 import net.sf.jsqlparser.statement.create.table.IndexOptionSource;
 import net.sf.jsqlparser.statement.create.table.ConstraintKind;
 import net.sf.jsqlparser.statement.create.table.PartitionDefinition;
+import net.sf.jsqlparser.statement.create.table.TableOption;
+import net.sf.jsqlparser.statement.create.table.TablePartitioning;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 
 @SuppressWarnings({"PMD.CyclomaticComplexity"})
@@ -1124,6 +1126,14 @@ public class AlterExpression implements Serializable {
         this.algorithmOption = algorithmOption;
     }
 
+    /**
+     * The table option that this action sets, such as ENGINE, COMMENT or KEY_BLOCK_SIZE, or null
+     * for another action. The parser stores it in an {@link AlterExpressionTableOption}.
+     */
+    public TableOption getStructuredTableOption() {
+        return null;
+    }
+
     public String getEngineOption() {
         return engineOption;
     }
@@ -1203,6 +1213,32 @@ public class AlterExpression implements Serializable {
         return this;
     }
 
+    /**
+     * The clause of {@code PARTITION BY}, or null for another action. The parser stores it, like
+     * the other parts of a partition action, in an {@link AlterExpressionPartition}.
+     */
+    public TablePartitioning getPartitioning() {
+        return null;
+    }
+
+    /**
+     * The number of partitions that {@code ADD PARTITION PARTITIONS n} adds or
+     * {@code COALESCE PARTITION n} removes, or null.
+     */
+    public Integer getPartitionCount() {
+        return null;
+    }
+
+    /** The table of {@code EXCHANGE PARTITION name WITH TABLE table}, or null. */
+    public Table getExchangeTable() {
+        return null;
+    }
+
+    /** The {@code WITH | WITHOUT VALIDATION} mode of {@code EXCHANGE PARTITION}, or null. */
+    public AlterExpressionPartition.ExchangeValidationMode getExchangeValidationMode() {
+        return null;
+    }
+
     public void setPartitionType(String partitionType) {
         this.partitionType = partitionType;
     }
@@ -1265,6 +1301,34 @@ public class AlterExpression implements Serializable {
 
     public int getKeyBlockSize() {
         return keyBlockSize;
+    }
+
+    /**
+     * The constraint that {@code ALTER CONSTRAINT name}, MySQL's {@code ALTER CHECK name} or
+     * {@code MODIFY CONSTRAINT name} changes, with its quotes, or null for another action. For
+     * {@code ALTER CHECK}, {@link #getConstraintKind()} is {@link ConstraintKind#CHECK}. A
+     * constraint that an action adds is {@link #getConstraint()}.
+     */
+    public String getAlteredConstraintName() {
+        return operation != AlterOperation.ADD && constraint == null && constraintType != null
+                ? constraintSymbol
+                : null;
+    }
+
+    /**
+     * Names the constraint that this action changes: {@code CHECK name} for
+     * {@link ConstraintKind#CHECK}, or {@code CONSTRAINT name} for {@link ConstraintKind#OTHER}.
+     * Use it with {@link AlterOperation#ALTER} and {@link #setEnforced(boolean)}.
+     *
+     * @throws IllegalArgumentException for another kind, which SQL cannot name in this action
+     */
+    public void setAlteredConstraint(ConstraintKind kind, String name) {
+        if (kind != ConstraintKind.CHECK && kind != ConstraintKind.OTHER) {
+            throw new IllegalArgumentException("Cannot alter a constraint by the kind " + kind);
+        }
+        constraint = null;
+        constraintType = kind == ConstraintKind.CHECK ? "CHECK" : "CONSTRAINT";
+        constraintSymbol = name;
     }
 
     public String getConstraintSymbol() {

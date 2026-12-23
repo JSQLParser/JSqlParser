@@ -27,6 +27,7 @@ public class AlterExpressionTableOption extends AlterExpression {
     private TableOption structuredTableOption;
     private AlterExpressionPartition.ExchangeValidationMode validationMode;
 
+    @Override
     public TableOption getStructuredTableOption() {
         return structuredTableOption;
     }
