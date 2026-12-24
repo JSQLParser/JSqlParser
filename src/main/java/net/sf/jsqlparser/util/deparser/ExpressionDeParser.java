@@ -1080,7 +1080,7 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
 
     @Override
     public <S> StringBuilder visit(TimestampValue timestampValue, S context) {
-        builder.append("{ts '").append(timestampValue.getValue().toString()).append("'}");
+        builder.append(timestampValue);
         return builder;
     }
 
