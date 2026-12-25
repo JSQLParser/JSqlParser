@@ -725,6 +725,19 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         }
     }
 
+    /** Use the number's location even if the parser has already consumed a closing delimiter. */
+    private static Integer parseIntegerToken(Token token) throws ParseException {
+        if (token == null) {
+            return null;
+        }
+        try {
+            return Integer.valueOf(token.image);
+        } catch (NumberFormatException e) {
+            throw new ParseException("Integer out of range at line " + token.beginLine
+                    + ", column " + token.beginColumn + ".");
+        }
+    }
+
     private static void appendWhitespaceFromTokenGap(StringBuilder buffer, Token prev, Token curr) {
         if (prev == null) return;
 
@@ -16680,7 +16693,7 @@ JdbcParameter JdbcParameter() : {
     ( tk="?" | tk=<S_PARAMETER> )
     { retval = new JdbcParameter(++jdbcParameterIndex, false, tk.image); }
 
-    [ LOOKAHEAD(2) token = <S_LONG> { retval.setUseFixedIndex(true); retval.setIndex(Integer.valueOf(token.image)); } ]
+    [ LOOKAHEAD(2) token = <S_LONG> { retval.setUseFixedIndex(true); retval.setIndex(parseIntegerToken(token)); } ]
 
     { return retval; }
 }
@@ -18527,7 +18540,7 @@ NumericBind NumericBind() : {
 {
     ":" token=<S_LONG>
     {
-        var.setBindId(Integer.valueOf(token.image));
+        var.setBindId(parseIntegerToken(token));
         return var;
     }
 }
@@ -19726,12 +19739,10 @@ IntervalQualifier IntervalQualifier() : {
         if (fractionalPrecision == null || trailingFractionalPrecision == null) {
             return new IntervalQualifier(
                     field != null ? field.image : null,
-                    leadingPrecision != null ? Integer.valueOf(leadingPrecision.image) : null,
+                    parseIntegerToken(leadingPrecision),
                     toField != null ? toField.image : null,
-                    trailingFractionalPrecision != null
-                            ? Integer.valueOf(trailingFractionalPrecision.image)
-                            : (fractionalPrecision != null
-                                    ? Integer.valueOf(fractionalPrecision.image) : null));
+                    parseIntegerToken(trailingFractionalPrecision != null
+                            ? trailingFractionalPrecision : fractionalPrecision));
         }
         throw new ParseException(
                 "Invalid interval qualifier: fractional seconds precision is specified for both"
@@ -24538,13 +24549,13 @@ ColDataType ColDataType():
     (
         LOOKAHEAD(1, <K_ARRAY_LITERAL>) <K_ARRAY_LITERAL> { tk = null; }
         [ LOOKAHEAD(2) "[" tk=<S_LONG> "]" ] {
-            array.add(tk == null ? null : Integer.valueOf(tk.image));
+            array.add(parseIntegerToken(tk));
             colDataType.setArrayData(array);
             colDataType.setUsingArrayKeyword(true);
         }
         |
         [ LOOKAHEAD(2) ( LOOKAHEAD(2) "[" {tk=null;} [ tk=<S_LONG> ]
-            { array.add(tk!=null?Integer.valueOf(tk.image):null); } "]" )+
+            { array.add(parseIntegerToken(tk)); } "]" )+
             { colDataType.setArrayData(array); } ]
     )
     // MySQL's BINARY attribute of a character type stands before or after the character set.

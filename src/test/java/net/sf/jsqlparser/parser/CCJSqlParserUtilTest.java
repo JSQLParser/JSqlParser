@@ -139,6 +139,44 @@ public class CCJSqlParserUtilTest {
                 () -> CCJSqlParserUtil.parseColDataType("varchar(255) NOT NULL"));
     }
 
+    private static void assertOverflowAt(int line, int column, Executable parse) {
+        JSQLParserException error = assertThrows(JSQLParserException.class, parse);
+        ParseException cause = assertInstanceOf(ParseException.class, error.getCause());
+        assertEquals("Integer out of range at line " + line + ", column " + column + ".",
+                cause.getMessage());
+    }
+
+    @Test
+    void testParameterIndexOverflow() {
+        assertOverflowAt(1, 6, () -> CCJSqlParserUtil.parseExpression("a = ?99999999999"));
+        assertOverflowAt(1, 6, () -> CCJSqlParserUtil.parseExpression("c = :2147483648"));
+    }
+
+    @Test
+    void testIntervalPrecisionOverflow() {
+        assertOverflowAt(1, 18,
+                () -> CCJSqlParserUtil.parseExpression("INTERVAL '1' DAY(99999999999)"));
+        assertOverflowAt(1, 24,
+                () -> CCJSqlParserUtil.parseExpression("INTERVAL '1' SECOND(2, 2147483648)"));
+        assertOverflowAt(2, 3,
+                () -> CCJSqlParserUtil.parseColDataType("INTERVAL DAY TO SECOND(\n  2147483648)"));
+    }
+
+    @Test
+    void testArrayDimensionOverflow() {
+        assertOverflowAt(1, 9, () -> CCJSqlParserUtil.parseColDataType("integer[99999999999]"));
+        assertOverflowAt(1, 15,
+                () -> CCJSqlParserUtil.parseColDataType("integer ARRAY[2147483648]"));
+    }
+
+    @Test
+    void testIntegerTokenBoundaries() throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT ?2147483647, :2147483647, INTERVAL '1' DAY(2147483647), 99999999999");
+        assertEquals(List.of(Integer.MAX_VALUE),
+                CCJSqlParserUtil.parseColDataType("integer[2147483647]").getArrayData());
+    }
+
     @Test
     public void testParseExpressionNonPartial() throws Exception {
         assertThrows(JSQLParserException.class,
