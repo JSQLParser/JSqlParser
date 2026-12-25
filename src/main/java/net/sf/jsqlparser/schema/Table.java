@@ -289,12 +289,14 @@ public class Table extends ASTNodeAccessImpl
     public void setName(String name, boolean splitNamesOnDelimiter) {
         if (MultiPartName.isQuoted(name) && name.contains(".") && splitNamesOnDelimiter) {
             partItems.clear();
+            partDelimiters.clear();
             for (String unquotedIdentifier : MultiPartName.unquote(name).split("\\.")) {
                 partItems.add("\"" + unquotedIdentifier + "\"");
             }
             Collections.reverse(partItems);
         } else if (name.contains(".") && splitNamesOnDelimiter) {
             partItems.clear();
+            partDelimiters.clear();
             partItems.addAll(Arrays.asList(MultiPartName.unquote(name).split("\\.")));
             Collections.reverse(partItems);
         } else {
@@ -362,6 +364,7 @@ public class Table extends ASTNodeAccessImpl
 
     public void setNameParts(List<String> nameParts) {
         this.partItems = nameParts;
+        synchronizePartDelimiters();
     }
 
     private void setIndex(int idx, String value) {
@@ -374,6 +377,17 @@ public class Table extends ASTNodeAccessImpl
             partItems.remove(idx);
         } else {
             partItems.set(idx, value);
+        }
+        synchronizePartDelimiters();
+    }
+
+    private void synchronizePartDelimiters() {
+        int expectedSize = Math.max(0, partItems.size() - 1);
+        while (partDelimiters.size() < expectedSize) {
+            partDelimiters.add(".");
+        }
+        while (partDelimiters.size() > expectedSize) {
+            partDelimiters.remove(partDelimiters.size() - 1);
         }
     }
 
