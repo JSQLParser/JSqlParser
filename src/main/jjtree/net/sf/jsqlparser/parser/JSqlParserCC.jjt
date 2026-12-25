@@ -12188,7 +12188,7 @@ ColumnDefinition InsertBulkColumn():
 }
 {
     name=ObjectName() type=ColDataType() { column = new ColumnDefinition(name, type); }
-    [ <K_COLLATE> collation=ObjectName() { column.setColumnSpecs(Arrays.asList("COLLATE", collation)); } ]
+    [ <K_COLLATE> collation=ObjectName() { column.addColumnOptions(ColumnOption.raw("COLLATE", collation)); } ]
     { return column; }
 }
 
@@ -23577,7 +23577,8 @@ KeyElement PostgreSqlExcludeElement():
         |
         ( operator="=" | operator=<OP_NOTEQUALSSTANDARD> | operator=<OP_NOTEQUALSBANG> | operator="<" | operator=">"
             | operator=<OP_MINORTHANEQUALS> | operator=<OP_GREATERTHANEQUALS> | operator="&&" | operator="@>" | operator="<@" )
-        { column.setExclusionOperator(operator.image); }
+        { column.setExclusionOperatorReference(
+                new ExclusionOperator().withName(operator.image)); }
     )
     { return column; }
 }
@@ -26164,7 +26165,7 @@ Drop Drop():
                     && behavior == null && !drop.isMaterialized(),
                 "Unexpected clause in DROP " + drop.getType());
         if (dropArgs.size() > 0) {
-            drop.setParameters(dropArgs);
+            drop.setRawParameters(dropArgs);
         }
         if (indexTable != null) {
             drop.setTable(indexTable, indexTablePosition);
@@ -27030,6 +27031,7 @@ AlterExpression AlterExpressionDiscardOrImport():
         partitions = PartitionNamesList()
         { alterExp.setPartitions(partitions); }
         <K_TABLESPACE>
+        // Kept for the deprecated getTableOption().
         { alterExp.setTableOption("TABLESPACE"); }
         |
         <K_TABLESPACE>
@@ -27113,12 +27115,15 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
     (
         LOOKAHEAD(2)
         (
-            <K_UNIQUE> (<K_KEY> { alterExp.setConstraintType("UNIQUE KEY"); }
-            | <K_INDEX> { alterExp.setConstraintType("UNIQUE INDEX"); }
-            | { alterExp.setConstraintType("UNIQUE"); } )
+            { String keyType = "UNIQUE"; }
+            <K_UNIQUE> (<K_KEY> { keyType = "UNIQUE KEY"; }
+            | <K_INDEX> { keyType = "UNIQUE INDEX"; }
+            | {} )
             sk3=ObjectName() {
+              // Kept for the deprecated getConstraintType() and getConstraintSymbol().
+              alterExp.setConstraintType(keyType);
               alterExp.setConstraintSymbol(sk3);
-              index = new KeyConstraint().withType(alterExp.getConstraintType())
+              index = new KeyConstraint().withType(keyType)
                       .withIndexName(sk3).withUseConstraintKeyword(true);
             }
             keyColumns=IndexKeyColumns(true) {
@@ -27157,8 +27162,7 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
                 [ tk = <K_NOT> { enforced = false; } ]
                 <K_ENFORCED> {
                     alterExp.setEnforced(enforced);
-                    alterExp.setConstraintType("CONSTRAINT");
-                    alterExp.setConstraintSymbol(sk3);
+                    alterExp.setAlteredConstraint(ConstraintKind.OTHER, sk3);
                 }
             )
             |
@@ -27565,8 +27569,7 @@ AlterExpression AlterExpressionAddAlterModify():
             [ tk = <K_NOT> { enforced = false; } ]
             <K_ENFORCED> {
                 alterExp.setEnforced(enforced);
-                alterExp.setConstraintType("CHECK");
-                alterExp.setConstraintSymbol(sk3);
+                alterExp.setAlteredConstraint(ConstraintKind.CHECK, sk3);
             }
         )
         |
@@ -27752,7 +27755,7 @@ AlterConstraintAttributes AlterConstraintAttributes():
     {
         requireDdlSyntax(attributes != null && !attributes.isNotValid(),
                 "ALTER CONSTRAINT requires attributes and does not accept NOT VALID");
-        action.setConstraintSymbol(name);
+        action.setConstraintName(name);
         action.setAttributes(attributes);
         return action;
     }

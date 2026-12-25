@@ -151,7 +151,9 @@ public class CreateTable extends ASTNodeAccessImpl implements Statement {
      *         "MYISAM"). For typed options, this is a snapshot of their current tokens; use
      *         {@link #getTableOptions()} to edit the structured options or
      *         {@link #setTableOptionsStrings(List)} to replace them with raw options.
+     * @deprecated Use {@link #getTableOptions()} and {@link TableOption#getTokens()}.
      */
+    @Deprecated
     public List<String> getTableOptionsStrings() {
         if (tableOptions == null) {
             return tableOptionsStrings;
@@ -163,6 +165,11 @@ public class CreateTable extends ASTNodeAccessImpl implements Statement {
         return tokens;
     }
 
+    /**
+     * @deprecated Use {@link #setTableOptions(List)}, with {@link TableOption#raw(List)} for opaque
+     *             tokens.
+     */
+    @Deprecated
     public void setTableOptionsStrings(List<String> tableOptionsStrings) {
         this.tableOptionsStrings = tableOptionsStrings;
         tableOptions = null;
@@ -654,6 +661,11 @@ public class CreateTable extends ASTNodeAccessImpl implements Statement {
         return this;
     }
 
+    /**
+     * @deprecated Use {@link #setTableOptions(List)}, with {@link TableOption#raw(List)} for opaque
+     *             tokens.
+     */
+    @Deprecated
     public CreateTable withTableOptionsStrings(List<String> tableOptionsStrings) {
         this.setTableOptionsStrings(tableOptionsStrings);
         return this;

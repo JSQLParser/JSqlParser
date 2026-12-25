@@ -34,6 +34,8 @@ import net.sf.jsqlparser.statement.create.table.TableElementList;
 import net.sf.jsqlparser.statement.create.table.IndexOptionSource;
 import net.sf.jsqlparser.statement.create.table.ConstraintKind;
 import net.sf.jsqlparser.statement.create.table.PartitionDefinition;
+import net.sf.jsqlparser.statement.create.table.TableOption;
+import net.sf.jsqlparser.statement.create.table.TablePartitioning;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 
 @SuppressWarnings({"PMD.CyclomaticComplexity"})
@@ -189,10 +191,19 @@ public class AlterExpression implements Serializable {
         this.commentText = commentText;
     }
 
+    /**
+     * @deprecated Use {@link #getStructuredTableOption()}. The TABLESPACE of DISCARD PARTITION and
+     *             IMPORT PARTITION is part of {@link #getOperation()}.
+     */
+    @Deprecated
     public String getTableOption() {
         return tableOption;
     }
 
+    /**
+     * @deprecated Use {@link AlterExpressionTableOption#setStructuredTableOption(TableOption)}.
+     */
+    @Deprecated
     public void setTableOption(String tableOption) {
         this.tableOption = tableOption;
     }
@@ -776,7 +787,11 @@ public class AlterExpression implements Serializable {
      * DROP, DROP UNIQUE and DROP FOREIGN KEY operations this legacy accessor instead returns a
      * snapshot of {@link #getDropColumns()}. Snapshot edits never change the AST. New code should
      * use {@link #getKeyConstraint()} or {@link #getDropColumns()} explicitly.
+     *
+     * @deprecated Use {@link #getKeyConstraint()} for a PRIMARY KEY and {@link #getDropColumns()}
+     *             for a DROP action.
      */
+    @Deprecated
     public List<String> getPkColumns() {
         if (usesLegacyDropColumns()) {
             return dropColumns == null ? null : new ArrayList<>(dropColumns);
@@ -795,7 +810,10 @@ public class AlterExpression implements Serializable {
      * the operation first for this legacy DROP alias; new builders should use setDropColumns.
      *
      * @throws IllegalStateException if a non-null list would replace another definition
+     * @deprecated Use {@link #setConstraint(NamedConstraint)} with a {@link KeyConstraint} for a
+     *             PRIMARY KEY and {@link #setDropColumns(List)} for a DROP action.
      */
+    @Deprecated
     public void setPkColumns(List<String> pkColumns) {
         if (usesLegacyDropColumns()) {
             setDropColumns(pkColumns);
@@ -811,7 +829,10 @@ public class AlterExpression implements Serializable {
      * Returns a snapshot of the stored UNIQUE's elements, or null when absent. Changing the
      * snapshot does not change the constraint; use {@link #setUkColumns(List)} to replace its keys,
      * or {@link KeyConstraint#getColumns()} for structured edits.
+     *
+     * @deprecated Use {@link #getKeyConstraint()} and {@link KeyConstraint#getColumns()}.
      */
+    @Deprecated
     public List<String> getUkColumns() {
         return hasKeyConstraint(ConstraintKind.UNIQUE)
                 ? ((KeyConstraint) storedConstraint()).getColumnsNames()
@@ -826,7 +847,9 @@ public class AlterExpression implements Serializable {
      * definition must be replaced explicitly. Null clears only an existing UNIQUE's elements.
      *
      * @throws IllegalStateException if a non-null list would replace another definition
+     * @deprecated Use {@link #setConstraint(NamedConstraint)} with a {@link KeyConstraint}.
      */
+    @Deprecated
     public void setUkColumns(List<String> ukColumns) {
         KeyConstraint key = keyForUpdate(ConstraintKind.UNIQUE, ukColumns != null);
         if (key != null) {
@@ -861,13 +884,20 @@ public class AlterExpression implements Serializable {
         return key;
     }
 
+    /** @deprecated Use {@link #getKeyConstraint()} and {@link KeyConstraint#getIndexName()}. */
+    @Deprecated
     public String getUkName() {
         return hasKeyConstraint(ConstraintKind.UNIQUE)
                 ? ((KeyConstraint) storedConstraint()).getIndexName()
                 : null;
     }
 
-    /** Uses the creation and replacement policy of {@link #setUkColumns(List)}. */
+    /**
+     * Uses the creation and replacement policy of {@link #setUkColumns(List)}.
+     *
+     * @deprecated Use {@link #setConstraint(NamedConstraint)} with a {@link KeyConstraint}.
+     */
+    @Deprecated
     public void setUkName(String ukName) {
         KeyConstraint key = keyForUpdate(ConstraintKind.UNIQUE, ukName != null);
         if (key != null) {
@@ -1124,10 +1154,24 @@ public class AlterExpression implements Serializable {
         this.algorithmOption = algorithmOption;
     }
 
+    /**
+     * The table option that this action sets, such as ENGINE, COMMENT or KEY_BLOCK_SIZE, or null
+     * for another action. The parser stores it in an {@link AlterExpressionTableOption}.
+     */
+    public TableOption getStructuredTableOption() {
+        return null;
+    }
+
+    /** @deprecated Use {@link #getStructuredTableOption()}. */
+    @Deprecated
     public String getEngineOption() {
         return engineOption;
     }
 
+    /**
+     * @deprecated Use {@link AlterExpressionTableOption#setStructuredTableOption(TableOption)}.
+     */
+    @Deprecated
     public void setEngineOption(String engineOption) {
         this.engineOption = engineOption;
     }
@@ -1203,75 +1247,178 @@ public class AlterExpression implements Serializable {
         return this;
     }
 
+    /**
+     * The clause of {@code PARTITION BY}, or null for another action. The parser stores it, like
+     * the other parts of a partition action, in an {@link AlterExpressionPartition}.
+     */
+    public TablePartitioning getPartitioning() {
+        return null;
+    }
+
+    /**
+     * The number of partitions that {@code ADD PARTITION PARTITIONS n} adds or
+     * {@code COALESCE PARTITION n} removes, or null.
+     */
+    public Integer getPartitionCount() {
+        return null;
+    }
+
+    /** The table of {@code EXCHANGE PARTITION name WITH TABLE table}, or null. */
+    public Table getExchangeTable() {
+        return null;
+    }
+
+    /** The {@code WITH | WITHOUT VALIDATION} mode of {@code EXCHANGE PARTITION}, or null. */
+    public AlterExpressionPartition.ExchangeValidationMode getExchangeValidationMode() {
+        return null;
+    }
+
+    /** @deprecated Use {@link AlterExpressionPartition#setPartitioning(TablePartitioning)}. */
+    @Deprecated
     public void setPartitionType(String partitionType) {
         this.partitionType = partitionType;
     }
 
+    /** @deprecated Use {@link #getPartitioning()} and {@link TablePartitioning#getType()}. */
+    @Deprecated
     public String getPartitionType() {
         return partitionType;
     }
 
+    /** @deprecated Use {@link AlterExpressionPartition#setPartitioning(TablePartitioning)}. */
+    @Deprecated
     public void setPartitionExpression(Expression partitionExpression) {
         this.partitionExpression = partitionExpression;
     }
 
+    /**
+     * @deprecated Use {@link #getPartitioning()} and {@link TablePartitioning#getExpression()} or
+     *             {@link TablePartitioning#getExpressionList()}.
+     */
+    @Deprecated
     public Expression getPartitionExpression() {
         return partitionExpression;
     }
 
+    /** @deprecated Use {@link AlterExpressionPartition#setPartitioning(TablePartitioning)}. */
+    @Deprecated
     public void setPartitionColumns(List<String> partitionColumns) {
         this.partitionColumns = partitionColumns;
     }
 
+    /** @deprecated Use {@link #getPartitioning()} and {@link TablePartitioning#getColumns()}. */
+    @Deprecated
     public List<String> getPartitionColumns() {
         return partitionColumns;
     }
 
+    /** @deprecated Use {@link AlterExpressionPartition#setExchangeTable(Table)}. */
+    @Deprecated
     public void setExchangePartitionTableName(String exchangePartitionTableName) {
         this.exchangePartitionTableName = exchangePartitionTableName;
     }
 
+    /** @deprecated Use {@link #getExchangeTable()}. */
+    @Deprecated
     public String getExchangePartitionTableName() {
         return exchangePartitionTableName;
     }
 
+    /** @deprecated Use {@link AlterExpressionPartition#setPartitionCount(Integer)}. */
+    @Deprecated
     public void setCoalescePartitionNumber(int coalescePartitionNumber) {
         this.coalescePartitionNumber = coalescePartitionNumber;
     }
 
+    /**
+     * @deprecated Use {@link #getPartitionCount()}, which is null when the action has no count.
+     */
+    @Deprecated
     public int getCoalescePartitionNumber() {
         return coalescePartitionNumber;
     }
 
+    /** @deprecated Use {@link AlterExpressionPartition#setExchangeValidationMode}. */
+    @Deprecated
     public void setExchangePartitionWithValidation(boolean exchangePartitionWithValidation) {
         this.exchangePartitionWithValidation = exchangePartitionWithValidation;
     }
 
+    /** @deprecated Use {@link #getExchangeValidationMode()}. */
+    @Deprecated
     public boolean isExchangePartitionWithValidation() {
         return exchangePartitionWithValidation;
     }
 
+    /** @deprecated Use {@link AlterExpressionPartition#setExchangeValidationMode}. */
+    @Deprecated
     public void setExchangePartitionWithoutValidation(boolean exchangePartitionWithoutValidation) {
         this.exchangePartitionWithoutValidation = exchangePartitionWithoutValidation;
     }
 
+    /** @deprecated Use {@link #getExchangeValidationMode()}. */
+    @Deprecated
     public boolean isExchangePartitionWithoutValidation() {
         return exchangePartitionWithoutValidation;
     }
 
+    /**
+     * @deprecated Use {@link AlterExpressionTableOption#setStructuredTableOption(TableOption)}.
+     */
+    @Deprecated
     public void setKeyBlockSize(int keyBlockSize) {
         this.keyBlockSize = keyBlockSize;
     }
 
+    /** @deprecated Use {@link #getStructuredTableOption()}. */
+    @Deprecated
     public int getKeyBlockSize() {
         return keyBlockSize;
     }
 
+    /**
+     * The constraint that {@code ALTER CONSTRAINT name}, MySQL's {@code ALTER CHECK name} or
+     * {@code MODIFY CONSTRAINT name} changes, with its quotes, or null for another action. For
+     * {@code ALTER CHECK}, {@link #getConstraintKind()} is {@link ConstraintKind#CHECK}. A
+     * constraint that an action adds is {@link #getConstraint()}.
+     */
+    public String getAlteredConstraintName() {
+        return operation != AlterOperation.ADD && constraint == null && constraintType != null
+                ? constraintSymbol
+                : null;
+    }
+
+    /**
+     * Names the constraint that this action changes: {@code CHECK name} for
+     * {@link ConstraintKind#CHECK}, or {@code CONSTRAINT name} for {@link ConstraintKind#OTHER}.
+     * Use it with {@link AlterOperation#ALTER} and {@link #setEnforced(boolean)}.
+     *
+     * @throws IllegalArgumentException for another kind, which SQL cannot name in this action
+     */
+    public void setAlteredConstraint(ConstraintKind kind, String name) {
+        if (kind != ConstraintKind.CHECK && kind != ConstraintKind.OTHER) {
+            throw new IllegalArgumentException("Cannot alter a constraint by the kind " + kind);
+        }
+        constraint = null;
+        constraintType = kind == ConstraintKind.CHECK ? "CHECK" : "CONSTRAINT";
+        constraintSymbol = name;
+    }
+
+    /**
+     * @deprecated Use {@link #getAlteredConstraintName()}, or {@link #getConstraint()} for a
+     *             constraint that the action adds.
+     */
+    @Deprecated
     public String getConstraintSymbol() {
         return hasLegacyKeyConstraint() ? ((KeyConstraint) constraint).getIndexName()
                 : constraintSymbol;
     }
 
+    /**
+     * @deprecated Use {@link #setAlteredConstraint(ConstraintKind, String)}, or
+     *             {@link #setConstraint(NamedConstraint)} for a constraint that the action adds.
+     */
+    @Deprecated
     public void setConstraintSymbol(String constraintSymbol) {
         if (hasLegacyKeyConstraint()) {
             ((KeyConstraint) constraint).setIndexName(constraintSymbol);
@@ -1287,10 +1434,20 @@ public class AlterExpression implements Serializable {
         this.enforced = enforced;
     }
 
+    /**
+     * @deprecated Use {@link #getConstraintKind()}, or {@link #getConstraint()} for a constraint
+     *             that the action adds.
+     */
+    @Deprecated
     public String getConstraintType() {
         return hasLegacyKeyConstraint() ? constraint.getType() : constraintType;
     }
 
+    /**
+     * @deprecated Use {@link #setAlteredConstraint(ConstraintKind, String)}, or
+     *             {@link #setConstraint(NamedConstraint)} for a constraint that the action adds.
+     */
+    @Deprecated
     public void setConstraintType(String constraintType) {
         if (hasLegacyKeyConstraint()) {
             constraint.setType(constraintType);
@@ -1907,16 +2064,25 @@ public class AlterExpression implements Serializable {
         return this;
     }
 
+    /**
+     * @deprecated Use {@link #setConstraint(NamedConstraint)} with a {@link KeyConstraint} for a
+     *             PRIMARY KEY and {@link #setDropColumns(List)} for a DROP action.
+     */
+    @Deprecated
     public AlterExpression withPkColumns(List<String> pkColumns) {
         this.setPkColumns(pkColumns);
         return this;
     }
 
+    /** @deprecated Use {@link #setConstraint(NamedConstraint)} with a {@link KeyConstraint}. */
+    @Deprecated
     public AlterExpression withUkColumns(List<String> ukColumns) {
         this.setUkColumns(ukColumns);
         return this;
     }
 
+    /** @deprecated Use {@link #setConstraint(NamedConstraint)} with a {@link KeyConstraint}. */
+    @Deprecated
     public AlterExpression withUkName(String ukName) {
         this.setUkName(ukName);
         return this;
@@ -2001,28 +2167,50 @@ public class AlterExpression implements Serializable {
         return this;
     }
 
-    /** Adds strings using the replacement semantics of {@link #setPkColumns(List)}. */
+    /**
+     * Adds strings using the replacement semantics of {@link #setPkColumns(List)}.
+     *
+     * @deprecated Use {@link #setConstraint(NamedConstraint)} with a {@link KeyConstraint} for a
+     *             PRIMARY KEY and {@link #setDropColumns(List)} for a DROP action.
+     */
+    @Deprecated
     public AlterExpression addPkColumns(String... pkColumns) {
         List<String> collection = Optional.ofNullable(getPkColumns()).orElseGet(ArrayList::new);
         Collections.addAll(collection, pkColumns);
         return this.withPkColumns(collection);
     }
 
-    /** Adds strings using the replacement semantics of {@link #setPkColumns(List)}. */
+    /**
+     * Adds strings using the replacement semantics of {@link #setPkColumns(List)}.
+     *
+     * @deprecated Use {@link #setConstraint(NamedConstraint)} with a {@link KeyConstraint} for a
+     *             PRIMARY KEY and {@link #setDropColumns(List)} for a DROP action.
+     */
+    @Deprecated
     public AlterExpression addPkColumns(Collection<String> pkColumns) {
         List<String> collection = Optional.ofNullable(getPkColumns()).orElseGet(ArrayList::new);
         collection.addAll(pkColumns);
         return this.withPkColumns(collection);
     }
 
-    /** Adds strings using the replacement semantics of {@link #setUkColumns(List)}. */
+    /**
+     * Adds strings using the replacement semantics of {@link #setUkColumns(List)}.
+     *
+     * @deprecated Use {@link #setConstraint(NamedConstraint)} with a {@link KeyConstraint}.
+     */
+    @Deprecated
     public AlterExpression addUkColumns(String... ukColumns) {
         List<String> collection = Optional.ofNullable(getUkColumns()).orElseGet(ArrayList::new);
         Collections.addAll(collection, ukColumns);
         return this.withUkColumns(collection);
     }
 
-    /** Adds strings using the replacement semantics of {@link #setUkColumns(List)}. */
+    /**
+     * Adds strings using the replacement semantics of {@link #setUkColumns(List)}.
+     *
+     * @deprecated Use {@link #setConstraint(NamedConstraint)} with a {@link KeyConstraint}.
+     */
+    @Deprecated
     public AlterExpression addUkColumns(Collection<String> ukColumns) {
         List<String> collection = Optional.ofNullable(getUkColumns()).orElseGet(ArrayList::new);
         collection.addAll(ukColumns);
@@ -2160,8 +2348,11 @@ public class AlterExpression implements Serializable {
         /**
          * Returns the legacy specification snapshot: the option tokens followed by the tokens of
          * {@link #getPosition()}. Returns null only when both are unset.
+         *
+         * @deprecated Use {@link #getColumnOptions()} and {@link #getPosition()}.
          */
         @Override
+        @Deprecated
         public List<String> getColumnSpecs() {
             List<String> specs = super.getColumnSpecs();
             if (position == null) {
@@ -2175,8 +2366,13 @@ public class AlterExpression implements Serializable {
         /**
          * Replaces every option and the position with opaque tokens, matching
          * {@link #getColumnSpecs()}. Tokens are never parsed.
+         *
+         * @deprecated Use {@link #setColumnOptions(List)} and {@link #setPosition(ColumnPosition)},
+         *             with {@link net.sf.jsqlparser.statement.create.table.ColumnOption#raw(List)}
+         *             for opaque tokens.
          */
         @Override
+        @Deprecated
         public void setColumnSpecs(List<String> list) {
             super.setColumnSpecs(list);
             position = null;
@@ -2231,17 +2427,35 @@ public class AlterExpression implements Serializable {
             return (ColumnDataType) super.withColumnName(columnName);
         }
 
+        /**
+         * @deprecated Use {@link #addColumnOptions(ColumnOption...)}, with
+         *             {@link net.sf.jsqlparser.statement.create.table.ColumnOption#raw(List)} for
+         *             opaque tokens.
+         */
         @Override
+        @Deprecated
         public ColumnDataType addColumnSpecs(String... columnSpecs) {
             return (ColumnDataType) super.addColumnSpecs(columnSpecs);
         }
 
+        /**
+         * @deprecated Use {@link #addColumnOptions(ColumnOption...)}, with
+         *             {@link net.sf.jsqlparser.statement.create.table.ColumnOption#raw(List)} for
+         *             opaque tokens.
+         */
         @Override
+        @Deprecated
         public ColumnDataType addColumnSpecs(Collection<String> columnSpecs) {
             return (ColumnDataType) super.addColumnSpecs(columnSpecs);
         }
 
+        /**
+         * @deprecated Use {@link #setColumnOptions(List)} and {@link #setPosition(ColumnPosition)},
+         *             with {@link net.sf.jsqlparser.statement.create.table.ColumnOption#raw(List)}
+         *             for opaque tokens.
+         */
         @Override
+        @Deprecated
         public ColumnDataType withColumnSpecs(List<String> columnSpecs) {
             return (ColumnDataType) super.withColumnSpecs(columnSpecs);
         }

@@ -88,6 +88,7 @@ public class AlterExpressionPartition extends AlterExpression {
      * Returns the full MySQL partitioning clause for a {@link AlterOperation#PARTITION_BY}
      * operation.
      */
+    @Override
     public TablePartitioning getPartitioning() {
         return partitioning;
     }
@@ -96,6 +97,7 @@ public class AlterExpressionPartition extends AlterExpression {
      * Replaces the complete partitioning clause. Legacy partition-key accessors delegate to this
      * object while it is present. Passing {@code null} clears the clause and its legacy values.
      */
+    @SuppressWarnings("deprecation")
     public void setPartitioning(TablePartitioning partitioning) {
         this.partitioning = partitioning;
         super.setPartitionType(null);
@@ -104,7 +106,9 @@ public class AlterExpressionPartition extends AlterExpression {
         super.setPartitionDefinitions(null);
     }
 
+    /** @deprecated Use {@link #getPartitioning()} and {@link TablePartitioning#getType()}. */
     @Override
+    @Deprecated
     public String getPartitionType() {
         if (partitioning == null) {
             return super.getPartitionType();
@@ -112,7 +116,9 @@ public class AlterExpressionPartition extends AlterExpression {
         return partitioning.getType() != null ? partitioning.getType().toString() : null;
     }
 
+    /** @deprecated Use {@link #setPartitioning(TablePartitioning)}. */
     @Override
+    @Deprecated
     public void setPartitionType(String partitionType) {
         if (partitioning == null) {
             super.setPartitionType(partitionType);
@@ -123,7 +129,12 @@ public class AlterExpressionPartition extends AlterExpression {
         }
     }
 
+    /**
+     * @deprecated Use {@link #getPartitioning()} and {@link TablePartitioning#getExpression()} or
+     *             {@link TablePartitioning#getExpressionList()}.
+     */
     @Override
+    @Deprecated
     public Expression getPartitionExpression() {
         if (partitioning == null) {
             return super.getPartitionExpression();
@@ -132,8 +143,10 @@ public class AlterExpressionPartition extends AlterExpression {
                 : partitioning.getExpressionList();
     }
 
+    /** @deprecated Use {@link #setPartitioning(TablePartitioning)}. */
     @Override
     @SuppressWarnings("unchecked")
+    @Deprecated
     public void setPartitionExpression(Expression partitionExpression) {
         if (partitioning == null) {
             super.setPartitionExpression(partitionExpression);
@@ -152,8 +165,11 @@ public class AlterExpressionPartition extends AlterExpression {
 
     /**
      * Returns a mutable view of the structured column names when a partitioning clause is set.
+     *
+     * @deprecated Use {@link #getPartitioning()} and {@link TablePartitioning#getColumns()}.
      */
     @Override
+    @Deprecated
     public List<String> getPartitionColumns() {
         if (partitioning == null) {
             return super.getPartitionColumns();
@@ -190,7 +206,9 @@ public class AlterExpressionPartition extends AlterExpression {
         };
     }
 
+    /** @deprecated Use {@link #setPartitioning(TablePartitioning)}. */
     @Override
+    @Deprecated
     public void setPartitionColumns(List<String> partitionColumns) {
         if (partitioning == null) {
             super.setPartitionColumns(partitionColumns);
@@ -259,6 +277,7 @@ public class AlterExpressionPartition extends AlterExpression {
      * by {@code COALESCE PARTITION n}, or {@code null} when no count was supplied. An
      * {@code ADD PARTITION} with a count renders the count instead of partition definitions.
      */
+    @Override
     public Integer getPartitionCount() {
         return partitionCount;
     }
@@ -309,27 +328,37 @@ public class AlterExpressionPartition extends AlterExpression {
         return false;
     }
 
+    /**
+     * @deprecated Use {@link #getPartitionCount()}, which is null when the action has no count.
+     */
     @Override
+    @Deprecated
     public int getCoalescePartitionNumber() {
         return partitionCount != null ? partitionCount : 0;
     }
 
+    /** @deprecated Use {@link #setPartitionCount(Integer)}. */
     @Override
+    @Deprecated
     public void setCoalescePartitionNumber(int coalescePartitionNumber) {
         setPartitionCount(coalescePartitionNumber);
     }
 
+    @Override
     public Table getExchangeTable() {
         return exchangeTable;
     }
 
+    @SuppressWarnings("deprecation")
     public void setExchangeTable(Table exchangeTable) {
         this.exchangeTable = exchangeTable;
         super.setExchangePartitionTableName(
                 exchangeTable != null ? exchangeTable.getFullyQualifiedName() : null);
     }
 
+    /** @deprecated Use {@link #setExchangeTable(Table)}. */
     @Override
+    @Deprecated
     public void setExchangePartitionTableName(String exchangePartitionTableName) {
         super.setExchangePartitionTableName(exchangePartitionTableName);
         this.exchangeTable = exchangePartitionTableName != null
@@ -337,10 +366,12 @@ public class AlterExpressionPartition extends AlterExpression {
                 : null;
     }
 
+    @Override
     public ExchangeValidationMode getExchangeValidationMode() {
         return exchangeValidationMode;
     }
 
+    @SuppressWarnings("deprecation")
     public void setExchangeValidationMode(ExchangeValidationMode exchangeValidationMode) {
         this.exchangeValidationMode = exchangeValidationMode;
         super.setExchangePartitionWithValidation(
@@ -349,7 +380,9 @@ public class AlterExpressionPartition extends AlterExpression {
                 exchangeValidationMode == ExchangeValidationMode.WITHOUT);
     }
 
+    /** @deprecated Use {@link #setExchangeValidationMode}. */
     @Override
+    @Deprecated
     public void setExchangePartitionWithValidation(boolean exchangePartitionWithValidation) {
         super.setExchangePartitionWithValidation(exchangePartitionWithValidation);
         if (exchangePartitionWithValidation) {
@@ -360,7 +393,9 @@ public class AlterExpressionPartition extends AlterExpression {
         }
     }
 
+    /** @deprecated Use {@link #setExchangeValidationMode}. */
     @Override
+    @Deprecated
     public void setExchangePartitionWithoutValidation(boolean exchangePartitionWithoutValidation) {
         super.setExchangePartitionWithoutValidation(exchangePartitionWithoutValidation);
         if (exchangePartitionWithoutValidation) {

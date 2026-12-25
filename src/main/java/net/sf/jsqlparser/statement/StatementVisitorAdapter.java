@@ -71,6 +71,7 @@ import net.sf.jsqlparser.expression.ExpressionVisitor;
 import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.schema.TableReference;
 import net.sf.jsqlparser.schema.Partition;
 import net.sf.jsqlparser.statement.alter.Alter;
 import net.sf.jsqlparser.statement.alter.AlterExpression;
@@ -505,7 +506,8 @@ public class StatementVisitorAdapter<T> implements StatementVisitor<T> {
 
     @Override
     public <S> T visit(Truncate truncate, S context) {
-        return truncate.getTable().accept(fromItemVisitor, context);
+        List<TableReference> targets = truncate.getTargets();
+        return targets.get(targets.size() - 1).getTable().accept(fromItemVisitor, context);
     }
 
     @Override

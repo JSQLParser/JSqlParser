@@ -249,7 +249,11 @@ public class CreateIndex extends ASTNodeAccessImpl implements Statement {
      * Returns an unmodifiable token snapshot of the trailing clauses: the index options after the
      * key list ({@link Index#getSpecOptions()}), followed by {@link #getAlgorithmOrLockOptions()}.
      * Edit those nodes instead of the snapshot.
+     *
+     * @deprecated Use {@link Index#getSpecOptions()} of {@link #getIndex()} and
+     *             {@link #getAlgorithmOrLockOptions()}.
      */
+    @Deprecated
     public List<String> getTailParameters() {
         List<String> tokens = new ArrayList<>();
         IndexOptions options = getOptions();
@@ -265,7 +269,11 @@ public class CreateIndex extends ASTNodeAccessImpl implements Statement {
     /**
      * Replaces the index options after the key list and the ALGORITHM and LOCK clauses with one
      * opaque option holding a copy of the tokens, without parsing them. Null clears them.
+     *
+     * @deprecated Use {@link Index#setSpecOptions(List)} of {@link #getIndex()} and
+     *             {@link #setAlgorithmOrLockOptions(List)}.
      */
+    @Deprecated
     public void setTailParameters(List<String> tailParameters) {
         algorithmOrLockOptions.clear();
         getOrCreateOptions().setIndexSpec(tailParameters);
@@ -380,6 +388,11 @@ public class CreateIndex extends ASTNodeAccessImpl implements Statement {
         return this;
     }
 
+    /**
+     * @deprecated Use {@link Index#setSpecOptions(List)} of {@link #getIndex()} and
+     *             {@link #setAlgorithmOrLockOptions(List)}.
+     */
+    @Deprecated
     public CreateIndex withTailParameters(List<String> tailParameters) {
         this.setTailParameters(tailParameters);
         return this;
