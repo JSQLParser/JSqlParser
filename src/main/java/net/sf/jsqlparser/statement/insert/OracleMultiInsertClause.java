@@ -57,7 +57,7 @@ public class OracleMultiInsertClause implements Serializable {
         builder.append("INTO ").append(table);
         if (columns != null && !columns.isEmpty()) {
             builder.append(" ");
-            Insert.appendColumnNamesTo(builder, columns);
+            Insert.appendColumnNamesTo(builder, table, columns);
         }
         if (select != null) {
             builder.append(" ");

@@ -17,6 +17,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.function.Consumer;
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.expression.Alias;
 import net.sf.jsqlparser.expression.LongValue;
 import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParser;
@@ -32,6 +33,7 @@ import net.sf.jsqlparser.util.deparser.SelectDeParser;
 import net.sf.jsqlparser.util.deparser.StatementDeParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** toString() and the deparsers share Insert.appendTo, so both render the same text. */
@@ -102,6 +104,51 @@ class InsertRenderingTest {
     })
     void insertRendersIdentically(String sql) throws JSQLParserException {
         assertExact(sql, null);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // fields of composite columns, see PostgreSQL 8.16.4
+            "INSERT INTO mytab (complex_col.r, complex_col.i) VALUES (1.1, 2.2)",
+            "INSERT INTO s.t (address.city, a) SELECT city, a FROM u",
+            "INSERT INTO t AS x (address.city) VALUES ('c')",
+            "INSERT INTO s.t (x.t.a) VALUES (1)",
+            // elements and slices of array columns, see PostgreSQL 8.15.4
+            "INSERT INTO t (a[1], a[2]) VALUES (1, 2)",
+            "INSERT INTO t (a[1:2]) VALUES ('{1,2}')",
+            "INSERT ALL INTO t1 (b.c, a[1]) VALUES (x, y) INTO t2 (b.d) VALUES (y)"
+                    + " SELECT x, y FROM s"
+    })
+    void insertKeepsFieldsAndArrayElementsOfColumns(String sql) throws JSQLParserException {
+        assertExact(sql, null);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "INSERT INTO t (t.a, T.b) VALUES (1, 2) | INSERT INTO t (a, b) VALUES (1, 2)",
+            "INSERT INTO t (\"t\".a) VALUES (1) | INSERT INTO t (a) VALUES (1)",
+            "INSERT INTO s.t (t.a, s.t.b) VALUES (1, 2) | INSERT INTO s.t (a, b) VALUES (1, 2)",
+            "INSERT INTO t (s.t.a) VALUES (1) | INSERT INTO t (a) VALUES (1)",
+            "INSERT INTO t AS x (x.a, t.b) VALUES (1, 2) | INSERT INTO t AS x (a, b) VALUES (1, 2)",
+            "INSERT INTO t (t.a[1]) VALUES (1) | INSERT INTO t (a[1]) VALUES (1)",
+            "INSERT ALL INTO t (t.a) VALUES (x) SELECT x FROM s"
+                    + " | INSERT ALL INTO t (a) VALUES (x) SELECT x FROM s"
+    })
+    void insertDropsTheTargetTableFromColumns(String sql, String expected)
+            throws JSQLParserException {
+        Statement statement = CCJSqlParserUtil.parse(sql);
+
+        assertEquals(expected, statement.toString());
+        assertEquals(expected, deparse(statement));
+    }
+
+    @Test
+    void insertDropsTheTargetTableFromColumnsSetByTheApi() {
+        Table table = new Table("s", "t").withAlias(new Alias("x"));
+        Insert insert = new Insert().withTable(table)
+                .addColumns(new Column(table, "a"), new Column(new Table("t"), "b"));
+
+        assertEquals("INSERT INTO s.t AS x (a, b)", insert.toString());
     }
 
     @ParameterizedTest
