@@ -268,4 +268,19 @@ public class FromQueryTest {
     void testParseAndDeparseOrderBy(String sqlStr) throws JSQLParserException {
         TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "FROM Produce |> AGGREGATE COUNT(*) AS n ASC, SUM(sales) AS s DESC GROUP BY item",
+            "FROM Produce |> AGGREGATE COUNT(*) AS n, SUM(sales) AS s DESC GROUP BY item",
+            "FROM Produce |> AGGREGATE COUNT(*) AS n DESC, SUM(sales) AS s GROUP BY item",
+            "FROM Produce |> AGGREGATE COUNT(*) AS n ASC NULLS LAST, MIN(sales) AS lo,"
+                    + " MAX(sales) AS hi DESC NULLS FIRST GROUP AND ORDER BY category, item"})
+    void testParseAndDeparseAggregateOrderSuffix(String sqlStr) throws JSQLParserException {
+        FromQuery fromQuery = (FromQuery) TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+
+        AggregatePipeOperator aggregate = (AggregatePipeOperator) fromQuery.get(0);
+        Assertions.assertEquals(aggregate.getSelectItems().size(),
+                aggregate.getSelectItemsOrderSuffices().size());
+    }
 }
