@@ -26,7 +26,6 @@ plugins {
 
     // download the RR tools which have no Maven Repository
     id "de.undercouch.download" version "latest.release"
-    id 'org.hidetake.ssh' version "latest.release"
 
     id "se.bjurr.gitchangelog.git-changelog-gradle-plugin" version "latest.release"
     id "me.champeau.jmh" version "latest.release"
@@ -673,39 +672,48 @@ tasks.withType(Javadoc).configureEach {
     options.setJFlags((options.getJFlags() ?: []) + ['-Xss16m'])
 }
 
-remotes {
-    webServer {
-        host = findProperty("${project.name}.host") ?: "defaultHost" // Provide default if not found
-        user = findProperty("${project.name}.username") ?: "defaultUsername" // Provide default if not found
-        identity = file("${System.getProperty('user.home')}/.ssh/id_rsa")
-    }
-}
-
-
+// Upload via the system OpenSSH `sftp` instead of the JSch-based org.hidetake.ssh plugin:
+// JSch cannot use FIDO (sk-*) keys nor rsa-sha2 signatures, and ignores ~/.ssh/config and the agent.
+// `sftp -b` runs in BatchMode and the Gradle daemon has no TTY, so load the key into ssh-agent first
+// (e.g. `ssh-add ~/.ssh/id_ed25519_sk`). One sftp session = one FIDO touch.
 tasks.register('upload') {
-    doFirst {
-        if (findProperty("${project.name}.host") == null) {
-            println(
-                    """
-                Property \"${project.name}.host\' not found.
-                Please define \"${project.name}.host\" in the Gradle configuration (e. g. \$HOME/.gradle/gradle.properties.
-                """
-            )
-        }
-    }
-    doLast {
-        ssh.run {
-            session(remotes.webServer) {
-                def versionStable = getVersion(false)
-                execute "mkdir -p download/${project.name}-${versionStable}"
-                for (File file: fileTree(include:['*.jar'], dir: layout.buildDirectory.dir("libs").get()).collect()) {
-                    put from: file, into: "download/${project.name}-${versionStable}"
-                }
-            }
-        }
-    }
+    group = "publishing"
+    description = "Uploads the jars to the download area of the web server via sftp"
 
     dependsOn(check, assemble, gitChangelogTask, renderRR, xslt, xmldoc)
+
+    def host = providers.gradleProperty("${project.name}.host")
+    def user = providers.gradleProperty("${project.name}.username")
+    def libs = layout.buildDirectory.dir("libs")
+    def name = project.name
+
+    doLast {
+        if (!host.isPresent()) {
+            throw new GradleException(
+                    "Property '${name}.host' not found. "
+                    + "Please define it in the Gradle configuration (e. g. \$HOME/.gradle/gradle.properties).")
+        }
+        def target = user.isPresent() ? "${user.get()}@${host.get()}" : host.get()
+        def dir = "download/${name}-${getVersion(false)}"
+        def jars = fileTree(dir: libs, include: '*.jar').files
+        if (jars.isEmpty()) {
+            throw new GradleException("No jars found in ${libs.get().asFile}")
+        }
+
+        // '-' prefix: ignore failure when the directory already exists
+        def batch = new StringBuilder("-mkdir download\n-mkdir ${dir}\n")
+        jars.each { batch << "put \"${it.absolutePath}\" ${dir}/\n" }
+
+        def proc = new ProcessBuilder('sftp', '-b', '-', target)
+                .redirectOutput(ProcessBuilder.Redirect.INHERIT)
+                .redirectError(ProcessBuilder.Redirect.INHERIT)
+                .start()
+        proc.outputStream.withWriter('UTF-8') { it << batch }
+        if (proc.waitFor() != 0) {
+            throw new GradleException("sftp upload to ${target}:${dir} failed")
+        }
+        logger.lifecycle("Uploaded ${jars.size()} jar(s) to ${target}:${dir}")
+    }
 }
 
 check {
