@@ -81,6 +81,15 @@ public class InsertValidatorTest extends ValidationTestAsserts {
     }
 
     @Test
+    public void testValidateQueryOfOracleMultiInsertClause() {
+        validateNotAllowed("INSERT ALL INTO t1 (SELECT pg_read_file('/etc/passwd')) "
+                + "SELECT 1 FROM dual", 1, 1,
+                FeaturesAllowed.INSERT.copy().remove(Feature.function), Feature.function);
+        validateNotAllowed("INSERT ALL INTO t1 (SELECT a FROM s FOR UPDATE) SELECT 1 FROM dual", 1,
+                1, FeaturesAllowed.INSERT, Feature.selectForUpdate);
+    }
+
+    @Test
     public void testValidateWithItemsOfInsert() {
         String sql = "WITH d AS (DELETE FROM s RETURNING a) INSERT INTO t SELECT a FROM d";
         validateNotAllowed(sql, 1, 1, FeaturesAllowed.INSERT, Feature.withItem, Feature.delete,

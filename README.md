@@ -144,6 +144,7 @@ and missing syntax gets added on demand — [open an issue](https://github.com/J
 | **ksqlDB windows** | JOIN `WITHIN`, window `GRACE PERIOD`, and `EMIT CHANGES`/`FINAL` |
 | **ClickHouse column selection** | `COLUMNS('regexp')` select items with chained `APPLY`, `EXCEPT`, and `REPLACE` transformers |
 | **DML** | `INSERT` · `UPDATE` · `UPSERT` · `MERGE` · `DELETE` · `TRUNCATE TABLE` |
+| **SQLite `IS` operator** | `a IS b` · `a IS NOT ?` between any two expressions with `Dialect.SQLITE` |
 | **SQLite index selection** | `INDEXED BY index_name` and `NOT INDEXED` in `SELECT`, `UPDATE` and `DELETE` with `Dialect.SQLITE` |
 | **Oracle RETURNING** | Named output binds (`INTO :name`), JDBC output parameters (`INTO ?`), and `BULK COLLECT INTO` |
 | **DDL** | `CREATE …` · `ALTER …` · `DROP …` |

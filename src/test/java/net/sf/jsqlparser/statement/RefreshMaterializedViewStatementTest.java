@@ -11,6 +11,7 @@ package net.sf.jsqlparser.statement;
 
 import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 import net.sf.jsqlparser.JSQLParserException;
@@ -46,6 +47,24 @@ public class RefreshMaterializedViewStatementTest {
         new RefreshMaterializedViewStatementDeParser(output).deParse(statement);
         assertEquals(sql, output.toString());
         assertEquals(2, CCJSqlParserUtil.parseStatements(sql + "; SELECT 1").size());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"REFRESH MATERIALIZED VIEW mv FORCE",
+            "REFRESH MATERIALIZED VIEW mv PARTITION START ('2020-01-01') END ('2020-02-01') FORCE",
+            "REFRESH MATERIALIZED VIEW mv WITH DATA FORCE"})
+    void keepsOptionsAfterTheViewName(String sql) throws JSQLParserException {
+        RefreshMaterializedViewStatement statement =
+                (RefreshMaterializedViewStatement) assertSqlCanBeParsedAndDeparsed(sql, true);
+        assertEquals("mv", statement.getView().getName());
+        assertEquals("FORCE", statement.getOptions().get(statement.getOptions().size() - 1));
+        assertEquals(2, CCJSqlParserUtil.parseStatements(sql + "; SELECT 1").size());
+    }
+
+    @Test
+    void hasNoOptionsWithoutTrailingTokens() throws JSQLParserException {
+        assertNull(((RefreshMaterializedViewStatement) CCJSqlParserUtil
+                .parse("REFRESH MATERIALIZED VIEW mv WITH NO DATA")).getOptions());
     }
 
     @Test

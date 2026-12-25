@@ -28,9 +28,24 @@ public class CreateIndex extends ASTNodeAccessImpl implements Statement {
     private boolean indexTypeBeforeOn = false;
     private boolean usingIfNotExists = false;
     private boolean concurrently;
+    private boolean orReplace;
     private boolean only;
     private boolean nullFiltered;
     private Expression where;
+
+    /** CREATE OR REPLACE INDEX, as MariaDB and Snowflake write it. */
+    public boolean isOrReplace() {
+        return orReplace;
+    }
+
+    public void setOrReplace(boolean orReplace) {
+        this.orReplace = orReplace;
+    }
+
+    public CreateIndex withOrReplace(boolean orReplace) {
+        setOrReplace(orReplace);
+        return this;
+    }
 
     public boolean isIndexTypeBeforeOn() {
         return indexTypeBeforeOn;
@@ -284,7 +299,7 @@ public class CreateIndex extends ASTNodeAccessImpl implements Statement {
     }
 
     private void appendIndexHeader(StringBuilder buffer) {
-        buffer.append("CREATE ");
+        buffer.append(orReplace ? "CREATE OR REPLACE " : "CREATE ");
         if (index.getType() != null) {
             buffer.append(index.getType()).append(" ");
         }

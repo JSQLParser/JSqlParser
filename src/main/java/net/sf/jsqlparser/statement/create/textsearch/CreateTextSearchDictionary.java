@@ -11,7 +11,6 @@ package net.sf.jsqlparser.statement.create.textsearch;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import net.sf.jsqlparser.statement.DefinitionArgument;
 import net.sf.jsqlparser.statement.DefinitionElement;
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
@@ -54,32 +53,13 @@ public class CreateTextSearchDictionary extends ASTNodeAccessImpl implements Sta
 
     /** Returns the last matching option, while the complete list retains source order. */
     public DefinitionElement getOption(String name) {
-        return find(options, name);
+        return DefinitionElement.findLast(options, name);
     }
 
     /** The TEMPLATE value, represented as PostgreSQL's typed definition argument. */
     public DefinitionArgument getTemplate() {
         DefinitionElement template = getOption("TEMPLATE");
         return template == null ? null : template.getArgument();
-    }
-
-    private static DefinitionElement find(List<DefinitionElement> elements, String name) {
-        String requested = name.startsWith("\"")
-                ? name.substring(1, name.length() - 1).replace("\"\"", "\"")
-                : name.toLowerCase(Locale.ROOT);
-        for (int i = elements.size() - 1; i >= 0; i--) {
-            DefinitionElement element = elements.get(i);
-            String key = element.getName();
-            if (key.startsWith("\"")) {
-                key = key.substring(1, key.length() - 1).replace("\"\"", "\"");
-            } else {
-                key = key.toLowerCase(Locale.ROOT);
-            }
-            if (requested.equals(key)) {
-                return element;
-            }
-        }
-        return null;
     }
 
     public StringBuilder appendTo(StringBuilder sql) {

@@ -169,6 +169,19 @@ class SqlRoutineBodyBoundaryTest {
                 sql);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "CREATE FUNCTION dbo.f() RETURNS TABLE (id int) AS EXTERNAL NAME asm.cls.m",
+            "CREATE PROCEDURE dbo.p AS EXTERNAL NAME asm.cls.m",
+            "CREATE FUNCTION dbo.f() RETURNS TABLE AS RETURN (SELECT 1 AS id)",
+            "CREATE FUNCTION ds.add(x INT64) RETURNS INT64 AS (x + 1)",
+            "CREATE OR REPLACE FUNCTION ds.add(x INT64) AS (x + 1) OPTIONS (description = 'd')"
+    })
+    void retainsInlineRoutineBodyBoundaries(String sql) throws Exception {
+        assertRoutineAndFollowing(CCJSqlParserUtil.parseStatements(sql + "; " + FOLLOWING + ";"),
+                sql);
+    }
+
     private static CCJSqlParser parser(String sql, Dialect dialect) {
         return CCJSqlParserUtil.newParser(sql).withDialect(dialect)
                 .withUnsupportedStatements(false);

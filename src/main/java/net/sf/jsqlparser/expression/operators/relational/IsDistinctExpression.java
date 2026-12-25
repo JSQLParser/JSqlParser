@@ -15,6 +15,7 @@ import net.sf.jsqlparser.expression.ExpressionVisitor;
 public class IsDistinctExpression extends BinaryExpression implements SupportsOldOracleJoinSyntax {
 
     private boolean not = false;
+    private boolean useIsOperator = false;
 
     public boolean isNot() {
         return not;
@@ -24,6 +25,24 @@ public class IsDistinctExpression extends BinaryExpression implements SupportsOl
         not = b;
     }
 
+    /**
+     * Whether SQLite's short form is written: {@code a IS b} for {@code a IS NOT DISTINCT FROM b}
+     * and {@code a IS NOT b} for {@code a IS DISTINCT FROM b}. {@link #isNot()} keeps the meaning
+     * of the long form.
+     */
+    public boolean isUseIsOperator() {
+        return useIsOperator;
+    }
+
+    public void setUseIsOperator(boolean useIsOperator) {
+        this.useIsOperator = useIsOperator;
+    }
+
+    public IsDistinctExpression withUseIsOperator(boolean useIsOperator) {
+        setUseIsOperator(useIsOperator);
+        return this;
+    }
+
     @Override
     public <T, S> T accept(ExpressionVisitor<T> expressionVisitor, S context) {
         return expressionVisitor.visit(this, context);
@@ -31,6 +50,9 @@ public class IsDistinctExpression extends BinaryExpression implements SupportsOl
 
     @Override
     public String getStringExpression() {
+        if (useIsOperator) {
+            return isNot() ? " IS " : " IS NOT ";
+        }
         return " IS " + (isNot() ? "NOT " : "") + "DISTINCT FROM ";
     }
 

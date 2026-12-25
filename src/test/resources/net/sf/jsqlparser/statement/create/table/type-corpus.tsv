@@ -61,7 +61,7 @@ MYSQL	column	nvarchar(10)	nvarchar (10)	-	nvarchar	[10]	10	-	-	-	false	[]	false	
 MYSQL	column	national varchar(10)	national varchar	[10]	national varchar	[10]	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	VARCHAR	-	national varchar (10)
 MYSQL	column	national character varying(10)	national character varying	[10]	national character varying	[10]	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	VARCHAR	-	national character varying (10)
 MYSQL	column	nchar varchar(10)	nchar varchar (10)	-	nchar varchar	[10]	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	VARCHAR	-	nchar varchar (10)
-MYSQL	column	char(10) binary	char (10)	-	char	[10]	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	[binary]	char (10)
+MYSQL	column	char(10) binary	char (10)	-	char	[10]	10	-	-	-	false	[]	false	-	CHARACTER_SET	-	-	-	char (10) BINARY
 MYSQL	column	varchar(10) charset latin1	varchar (10)	-	varchar	[10]	10	-	-	-	false	[]	false	latin1	CHARSET	-	-	-	varchar (10) CHARSET latin1
 MYSQL	column	varchar(10) character set utf8mb4	varchar (10)	-	varchar	[10]	10	-	-	-	false	[]	false	utf8mb4	CHARACTER_SET	-	-	-	varchar (10) CHARACTER SET utf8mb4
 MYSQL	column	char(5) ascii	char (5)	-	char	[5]	5	-	-	-	false	[]	false	latin1	ASCII	-	-	-	char (5) ASCII

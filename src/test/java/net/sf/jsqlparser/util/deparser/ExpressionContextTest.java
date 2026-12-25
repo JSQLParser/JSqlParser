@@ -17,9 +17,12 @@ import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.LongValue;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.Limit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ExpressionContextTest {
@@ -55,6 +58,42 @@ class ExpressionContextTest {
 
         assertEquals(List.of(7L, 8L, 9L, 10L), seen);
         assertEquals(sql, output.toString());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "SELECT * FROM t WHERE col1 IS DISTINCT FROM col2"
+                    + " | SELECT * FROM t WHERE x IS DISTINCT FROM x",
+            "SELECT * FROM t WHERE col1 IS NOT DISTINCT FROM col2"
+                    + " | SELECT * FROM t WHERE x IS NOT DISTINCT FROM x",
+            "SELECT col1 COLLATE \"C\" FROM t | SELECT x COLLATE \"C\" FROM t",
+            "SELECT * FROM t START WITH col1 = 1 CONNECT BY PRIOR col2 = col3"
+                    + " | SELECT * FROM t START WITH x = 1 CONNECT BY PRIOR x = x",
+            "SELECT * FROM t CONNECT BY NOCYCLE PRIOR col2 = col3 START WITH col1 = 1"
+                    + " | SELECT * FROM t CONNECT BY NOCYCLE PRIOR x = x START WITH x = 1",
+            "SELECT max(col1) KEEP (DENSE_RANK FIRST ORDER BY col2 DESC) FROM t"
+                    + " | SELECT max(x) KEEP (DENSE_RANK FIRST ORDER BY x DESC) FROM t",
+            "SELECT max(col1) KEEP (DENSE_RANK LAST ORDER BY col2) OVER (PARTITION BY col3) FROM t"
+                    + " | SELECT max(x) KEEP (DENSE_RANK LAST ORDER BY x)"
+                    + " OVER (PARTITION BY x ) FROM t",
+            "SELECT ARRAY[col1 : col2] | SELECT ARRAY[x : x]"})
+    void customExpressionPrinterReachesEveryOperand(String sql, String expected) throws Exception {
+        assertSqlCanBeParsedAndDeparsed(sql);
+
+        Statement statement = CCJSqlParserUtil.parse(sql);
+        StringBuilder output = new StringBuilder();
+        ExpressionDeParser expressions = new ExpressionDeParser() {
+            @Override
+            public <S> StringBuilder visit(Column column, S context) {
+                return getBuilder().append("x");
+            }
+        };
+        expressions.setBuilder(output);
+        SelectDeParser selects = new SelectDeParser(expressions, output);
+        expressions.setSelectVisitor(selects);
+        statement.accept(new StatementDeParser(expressions, selects, output), null);
+
+        assertEquals(expected, output.toString());
     }
 
     @Test

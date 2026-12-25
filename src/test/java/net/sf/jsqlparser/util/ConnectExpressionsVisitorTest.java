@@ -58,6 +58,40 @@ public class ConnectExpressionsVisitorTest {
     }
 
     @Test
+    public void testVisit_SetOperationList_concat() throws JSQLParserException {
+        String sql = "select a,b from test1 union select c,d from test2";
+        Select select = (Select) parserManager.parse(new StringReader(sql));
+        ConnectExpressionsVisitor<Void> instance = new ConnectExpressionsVisitor<>() {
+            @Override
+            protected BinaryExpression createBinaryExpression() {
+                return new Concat();
+            }
+        };
+        select.accept(instance, null);
+
+        assertEquals(
+                "SELECT a || b AS expr FROM test1 UNION SELECT c || d AS expr FROM test2",
+                select.toString());
+    }
+
+    @Test
+    public void testVisit_PlainSelect_visitorReused() throws JSQLParserException {
+        ConnectExpressionsVisitor<Void> instance = new ConnectExpressionsVisitor<>() {
+            @Override
+            protected BinaryExpression createBinaryExpression() {
+                return new Concat();
+            }
+        };
+        Select first = (Select) parserManager.parse(new StringReader("select a,b from test1"));
+        first.accept(instance, null);
+        Select second = (Select) parserManager.parse(new StringReader("select c,d from test2"));
+        second.accept(instance, null);
+
+        assertEquals("SELECT a || b AS expr FROM test1", first.toString());
+        assertEquals("SELECT c || d AS expr FROM test2", second.toString());
+    }
+
+    @Test
     public void testVisit_PlainSelect_manyItemsIsLinear() throws JSQLParserException {
         int itemCount = 200000;
         StringBuilder sql = new StringBuilder("select ");

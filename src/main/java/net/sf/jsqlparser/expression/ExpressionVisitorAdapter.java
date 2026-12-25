@@ -137,7 +137,7 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(SignedExpression signedExpression, S context) {
-        return signedExpression.getExpression().accept(this, context);
+        return visitChild(signedExpression.getExpression(), context);
     }
 
     @Override
@@ -277,7 +277,7 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(IsNullExpression isNullExpression, S context) {
-        return isNullExpression.getLeftExpression().accept(this, context);
+        return visitChild(isNullExpression.getLeftExpression(), context);
     }
 
     @Override
@@ -289,17 +289,17 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(IsBooleanExpression isBooleanExpression, S context) {
-        return isBooleanExpression.getLeftExpression().accept(this, context);
+        return visitChild(isBooleanExpression.getLeftExpression(), context);
     }
 
     @Override
     public <S> T visit(IsUnknownExpression isUnknownExpression, S context) {
-        return isUnknownExpression.getLeftExpression().accept(this, context);
+        return visitChild(isUnknownExpression.getLeftExpression(), context);
     }
 
     @Override
     public <S> T visit(IsNormalizedExpression isNormalizedExpression, S context) {
-        return isNormalizedExpression.getLeftExpression().accept(this, context);
+        return visitChild(isNormalizedExpression.getLeftExpression(), context);
     }
 
     @Override
@@ -342,7 +342,7 @@ public class ExpressionVisitorAdapter<T>
     public <S> T visit(Column column, S context) {
         T result = applyExpression(column, context);
         if (column.getArrayConstructor() != null) {
-            column.getArrayConstructor().accept(this, context);
+            visitChild(column.getArrayConstructor(), context);
         }
         return result;
     }
@@ -363,7 +363,9 @@ public class ExpressionVisitorAdapter<T>
         if (caseExpression.getSwitchExpression() != null) {
             subExpressions.add(caseExpression.getSwitchExpression());
         }
-        subExpressions.addAll(caseExpression.getWhenClauses());
+        if (caseExpression.getWhenClauses() != null) {
+            subExpressions.addAll(caseExpression.getWhenClauses());
+        }
         if (caseExpression.getElseExpression() != null) {
             subExpressions.add(caseExpression.getElseExpression());
         }
@@ -378,7 +380,7 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(ExistsExpression existsExpression, S context) {
-        return existsExpression.getRightExpression().accept(this, context);
+        return visitChild(existsExpression.getRightExpression(), context);
     }
 
     @Override
@@ -420,7 +422,7 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(CastExpression castExpression, S context) {
-        return castExpression.getLeftExpression().accept(this, context);
+        return visitChild(castExpression.getLeftExpression(), context);
     }
 
     @Override
@@ -483,13 +485,13 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(ExtractExpression extractExpression, S context) {
-        return extractExpression.getExpression().accept(this, context);
+        return visitChild(extractExpression.getExpression(), context);
     }
 
     @Override
     public <S> T visit(IntervalExpression intervalExpression, S context) {
         if (intervalExpression.getExpression() != null) {
-            intervalExpression.getExpression().accept(this, context);
+            visitChild(intervalExpression.getExpression(), context);
         }
         return null;
     }
@@ -518,7 +520,7 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(NotExpression notExpr, S context) {
-        return notExpr.getExpression().accept(this, context);
+        return visitChild(notExpr.getExpression(), context);
     }
 
     @Override
@@ -535,6 +537,14 @@ public class ExpressionVisitorAdapter<T>
         return null;
     }
 
+    /**
+     * Visits one child of an expression. Every visit method of this class that walks into a child
+     * expression goes through here, so a subclass can redirect the children to another visitor.
+     */
+    protected <S> T visitChild(Expression child, S context) {
+        return child.accept(this, context);
+    }
+
     protected <S> T visitExpressions(Expression expression, S context,
             ExpressionList<? extends Expression> subExpressions) {
         return visitExpressions(expression, context, (Collection<Expression>) subExpressions);
@@ -544,7 +554,7 @@ public class ExpressionVisitorAdapter<T>
             Collection<Expression> subExpressions) {
         for (Expression e : subExpressions) {
             if (e != null) {
-                e.accept(this, context);
+                visitChild(e, context);
             }
         }
         return null;
@@ -609,7 +619,7 @@ public class ExpressionVisitorAdapter<T>
             item.accept(this, context);
         }
         for (Column col : pivot.getForColumns()) {
-            col.accept(this, context);
+            visitChild(col, context);
         }
         if (pivot.getSingleInItems() != null) {
             for (SelectItem<?> item : pivot.getSingleInItems()) {
@@ -630,7 +640,7 @@ public class ExpressionVisitorAdapter<T>
             item.accept(this, context);
         }
         for (Column col : pivotXml.getForColumns()) {
-            col.accept(this, context);
+            visitChild(col, context);
         }
         if (pivotXml.getInSelect() != null && selectVisitor != null) {
             pivotXml.getInSelect().accept(selectVisitor, context);
@@ -670,12 +680,12 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(SelectItem<? extends Expression> selectItem, S context) {
-        return selectItem.getExpression().accept(this, context);
+        return visitChild(selectItem.getExpression(), context);
     }
 
     @Override
     public <S> T visit(RowGetExpression rowGetExpression, S context) {
-        return rowGetExpression.getExpression().accept(this, context);
+        return visitChild(rowGetExpression.getExpression(), context);
     }
 
     @Override
@@ -705,7 +715,7 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(CollateExpression collateExpression, S context) {
-        return collateExpression.getLeftExpression().accept(this, context);
+        return visitChild(collateExpression.getLeftExpression(), context);
     }
 
     @Override
@@ -829,27 +839,27 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(ConnectByRootOperator connectByRootOperator, S context) {
-        return connectByRootOperator.getColumn().accept(this, context);
+        return visitChild(connectByRootOperator.getColumn(), context);
     }
 
     @Override
     public <S> T visit(ConnectByPriorOperator connectByPriorOperator, S context) {
-        return connectByPriorOperator.getColumn().accept(this, context);
+        return visitChild(connectByPriorOperator.getColumn(), context);
     }
 
     @Override
     public <S> T visit(KeyExpression keyExpression, S context) {
-        return keyExpression.getExpression().accept(this, context);
+        return visitChild(keyExpression.getExpression(), context);
     }
 
     @Override
     public <S> T visit(OracleNamedFunctionParameter oracleNamedFunctionParameter, S context) {
-        return oracleNamedFunctionParameter.getExpression().accept(this, context);
+        return visitChild(oracleNamedFunctionParameter.getExpression(), context);
     }
 
     @Override
     public <S> T visit(PostgresNamedFunctionParameter postgresNamedFunctionParameter, S context) {
-        return postgresNamedFunctionParameter.getExpression().accept(this, context);
+        return visitChild(postgresNamedFunctionParameter.getExpression(), context);
     }
 
     @Override
@@ -877,7 +887,7 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(TranscodingFunction transcodingFunction, S context) {
-        return transcodingFunction.getExpression().accept(this, context);
+        return visitChild(transcodingFunction.getExpression(), context);
     }
 
     @Override
@@ -921,7 +931,7 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(LambdaExpression lambdaExpression, S context) {
-        return lambdaExpression.getExpression().accept(this, context);
+        return visitChild(lambdaExpression.getExpression(), context);
     }
 
     @Override
@@ -937,12 +947,12 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(HighExpression highExpression, S context) {
-        return highExpression.getExpression().accept(this, context);
+        return visitChild(highExpression.getExpression(), context);
     }
 
     @Override
     public <S> T visit(LowExpression lowExpression, S context) {
-        return lowExpression.getExpression().accept(this, context);
+        return visitChild(lowExpression.getExpression(), context);
     }
 
     @Override
@@ -957,13 +967,13 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(Inverse inverse, S context) {
-        return inverse.getExpression().accept(this, context);
+        return visitChild(inverse.getExpression(), context);
     }
 
     @Override
     public <S> T visit(CosineSimilarity cosineSimilarity, S context) {
-        cosineSimilarity.getLeftExpression().accept(this, context);
-        cosineSimilarity.getRightExpression().accept(this, context);
+        visitChild(cosineSimilarity.getLeftExpression(), context);
+        visitChild(cosineSimilarity.getRightExpression(), context);
         return null;
     }
 

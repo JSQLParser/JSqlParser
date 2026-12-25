@@ -61,9 +61,10 @@ public class HexValue extends ASTNodeAccessImpl implements Expression {
     }
 
     public String getDigits() {
+        // spaces are ignored and a literal may have several quoted parts: X'61 62', X'61' '62'
         return value.toUpperCase(Locale.ROOT).startsWith("0X")
                 ? value.substring(2)
-                : value.substring(2, value.length() - 1);
+                : value.substring(1).replace("'", "").replace(" ", "");
     }
 
     public Long getLong() {

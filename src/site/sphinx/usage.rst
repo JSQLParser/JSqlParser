@@ -976,6 +976,10 @@ type; the other parts have one accessor each.
       - The arguments in parentheses: ``[10, 2]`` for ``DECIMAL(10, 2)``, ``[3]`` for
         ``TIMESTAMP(3) WITH TIME ZONE``, ``[10 CHAR]`` for ``VARCHAR2(10 CHAR)`` or
         ``['a', 'b']`` for an ``ENUM``. ``null`` when the type has no parentheses.
+    * - ``getStringArguments()``
+      - The string literals among the arguments as ``StringValue`` objects.
+        ``getNotExcapedValue()`` returns the value: ``it's`` for ``ENUM('it''s')``. Backslashes
+        are read as the dialect of the parser reads them.
     * - ``getPrecision()``, ``getScale()``
       - The length or precision and the scale, read as numbers the way earlier releases read
         them; ``getTypeArguments()`` keeps each argument as written.
@@ -3398,6 +3402,23 @@ returns each explicit direction, or null when omitted. Directions follow list po
 replacing the expression list clears them. Validators report the separate
 ``selectGroupByOrdering`` feature, which is not enabled in the MySQL 8.0 capability.
 
+PostgreSQL GROUP BY quantifiers
+================================
+
+To parse ``GROUP BY ALL`` or ``GROUP BY DISTINCT`` followed by grouping elements,
+select ``Dialect.POSTGRESQL``. The default parser rejects both forms.
+
+.. code-block:: java
+
+    PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse(
+        "SELECT a, b, count(*) FROM t GROUP BY DISTINCT ROLLUP(a, b), ROLLUP(a)",
+        parser -> parser.withDialect(Dialect.POSTGRESQL));
+    select.getGroupBy().isDistinct();  // true
+    select.getGroupBy().isAll();       // false
+
+``GroupByElement.isAll()`` reports an explicit ``ALL``. If the query omits the
+quantifier, both flags are false.
+
 PostgreSQL COMMENT targets
 =========================
 
@@ -3915,3 +3936,193 @@ of the statement text are unknown. Validators report ``explain``, ``prepare``,
 include ``prepare``, ``executeExecute``, ``executeUsing`` and ``doStatement``. Feature analysis
 reports ``MODIFIES_SESSION`` instead of ``RETURNS_RESULT_SET`` for ``EXPLAIN ... INTO``, and reads
 the expressions of MySQL's ``DO`` instead of reporting ``OPAQUE``.
+
+Index definitions
+==============================
+
+``IndexDefinitions.of(statement)`` reports what a statement says about indexes. The result is the
+same for ``CREATE INDEX``, an index declared in ``CREATE TABLE`` or ``ALTER TABLE``, and a
+``PRIMARY KEY``, ``UNIQUE`` or ``EXCLUDE`` constraint, and it does not depend on where the parser
+stores a clause for a particular statement form or dialect.
+
+.. code-block:: java
+
+    Statement statement = CCJSqlParserUtil.parse(
+            "ALTER TABLE t ADD UNIQUE INDEX uk (name(20) DESC) USING BTREE COMMENT 'lookup', "
+                    + "ALGORITHM=INPLACE");
+    IndexStatement indexes = IndexDefinitions.of(statement);
+
+    IndexDefinition index = indexes.getDefinitions().get(0);
+    index.getIndexName();                        // uk
+    index.isUnique();                            // true
+    index.getConstraint().getKind();             // UNIQUE
+    index.getUsingMethod();                      // BTREE
+    index.getComment();                          // lookup
+    index.getKeys().get(0).getColumnName();      // name
+    index.getKeys().get(0).getPrefixLength();    // 20
+    index.getKeys().get(0).getSortOrder();       // DESC
+    indexes.getStatementOptions();               // [ALGORITHM=INPLACE]
+
+An ``IndexDefinition`` is a snapshot for reading. It holds the meaning of each clause, not its
+spelling: ``INCLUDE`` columns are ``getIncludedColumns()``, ``NOT VISIBLE`` and ``INVISIBLE`` are
+both ``Visibility.INVISIBLE``. It reports only what the SQL says and never a name or default that a
+database would derive. To change a statement, edit its AST as before.
+
+``getDiagnostics()`` lists what the definition could not state. ``UNRECOGNIZED`` carries tokens
+that have no field, so an empty list of that kind means nothing was left out. ``AMBIGUOUS_KEY``
+marks a key written ``name(10)``, which is a prefix length in MySQL and a function call in
+PostgreSQL; the definition holds the reading the parser chose.
+
+``IndexDefinitions.of(table, alterExpression)`` reads one action of an ``ALTER TABLE``.
+
+Options of the whole statement, such as MySQL's ``ALGORITHM`` and ``LOCK``, are on
+``IndexStatement`` and are not copied to each index. ``ADD CONSTRAINT ... USING INDEX name``
+defines no index and is reported by ``getExistingIndexUses()``.
+
+An ``ALTER TABLE`` action can declare several indexes, and a key can be written on a column.
+Each one is a definition of its own, in source order:
+
+.. code-block:: java
+
+    Statement statement = CCJSqlParserUtil.parse(
+            "ALTER TABLE t ADD (id INT PRIMARY KEY, code INT, UNIQUE KEY uk (code), INDEX ix (id))",
+            parser -> parser.withDialect(Dialect.MYSQL));
+    List<IndexDefinition> indexes = IndexDefinitions.of(statement).getDefinitions();
+
+    indexes.size();                                      // 3
+    indexes.get(0).getConstraint().getKind();            // PRIMARY_KEY
+    indexes.get(0).getKeys().get(0).getColumnName();     // id
+    indexes.get(0).getOrigin().getDeclarationSite();     // COLUMN
+    indexes.get(1).getIndexName();                       // uk
+    indexes.get(2).getIndexName();                       // ix
+
+A key written on a column of ``ADD``, ``MODIFY`` or ``CHANGE`` has that column as its key, as in
+``CREATE TABLE``: in ``CHANGE a b INT UNIQUE KEY`` the key column is ``b``. A SQL Server or
+Snowflake ``ADD`` list without parentheses is read the same way:
+``ADD a INT PRIMARY KEY, CONSTRAINT u UNIQUE (a) USING HASH, CONSTRAINT v UNIQUE (a)`` declares the
+primary key on ``a``, ``u`` with ``USING HASH`` and ``v``.
+
+Quoted names
+============
+
+Names keep the quotes they were written with. ``getDecodedName()`` on ``Table``, ``Column`` and
+``Alias`` returns the name the database sees: without the enclosing quotes, and with a doubled
+quote inside read as one. ``Table`` also has ``getDecodedSchemaName()`` and
+``getDecodedCatalogName()``. For a name held as a string, such as an index or column definition
+name, use ``MultiPartName.decodeIdentifier(name)`` on one part of the name.
+
+.. code-block:: java
+
+    PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse("SELECT * FROM \"a\"\"b\"");
+    Table table = (Table) select.getFromItem();
+
+    table.getName();            // "a""b"
+    table.getDecodedName();     // a"b
+    table.getUnquotedName();    // a""b, as before
+
+Letter case is kept: folding unquoted names is up to the database.
+
+Character set and collation declarations
+========================================
+
+``CharsetDeclarations`` reads character sets and collations in ``CREATE TABLE`` and
+``ALTER TABLE``. Use ``ofTable`` for table defaults and conversions, and ``ofColumn`` for one
+column. ``ofAlterExpression`` reads one action of an ``ALTER TABLE`` as ``ofTable`` reads the
+statement. All return read-only snapshots.
+
+The parser stores table defaults as options in ``CREATE TABLE`` and as expressions in
+``ALTER TABLE``. A column's type holds its character set, and its options hold its collation.
+This example reads the defaults for table ``t`` and the attributes of column ``c``.
+
+.. code-block:: java
+
+    Statement statement = CCJSqlParserUtil.parse(
+            "ALTER TABLE t COLLATE utf8mb4_bin, CHARACTER SET 'utf8mb4', "
+                    + "MODIFY c VARCHAR(3) CHARACTER SET latin1 BINARY");
+    TableCharset table = CharsetDeclarations.ofTable(statement);
+
+    table.getDeclarations();                     // [DEFAULT_COLLATION COLLATE utf8mb4_bin,
+                                                 //  DEFAULT_CHARACTER_SET 'utf8mb4']
+    table.getDefaultCharacterSet().getUnquotedName();    // utf8mb4
+    table.getDefaultCollation().getUnquotedName();       // utf8mb4_bin
+    table.getConversion();                       // null, there is no CONVERT TO
+
+    ColumnDefinition column = ((Alter) statement).getAlterExpressions().get(2)
+            .getColDataTypeList().get(0);
+    ColumnCharset charset = CharsetDeclarations.ofColumn(column);
+    charset.getCharacterSet().getUnquotedName();         // latin1
+    charset.getCollation();                      // null, the column has no COLLATE
+    charset.hasBinaryAttribute();                // true
+
+Table defaults and conversions
+------------------------------
+
+``TableCharset`` keeps all declarations in source order, including repeats. In both
+``CREATE TABLE`` and ``ALTER TABLE``, ``DEFAULT CHARACTER SET x COLLATE y`` produces two
+declarations. Oracle's ``DEFAULT COLLATION BINARY_CI`` produces one ``DEFAULT_COLLATION``
+declaration.
+
+A ``COLLATE`` inside ``CONVERT TO`` stays on the ``CONVERT_TO`` declaration. Read it with
+``getCollation()`` on that declaration.
+
+``getDefaultCharacterSet()``, ``getDefaultCollation()`` and ``getConversion()`` return a value
+when exactly one declaration of that kind appears. Otherwise they return ``null``.
+Use ``getDeclarations(kind)`` to list all matches.
+
+Column collations
+-----------------
+
+``ColumnCharset.getCollation()`` returns a value when the column has exactly one ``COLLATE``
+clause. It returns ``null`` if the clause is missing or repeated. ``getCollations()`` lists all
+collations in source order.
+
+.. list-table::
+    :header-rows: 1
+    :widths: 20 50 30
+
+    * - Database
+      - Type and collation
+      - Unquoted collation
+    * - PostgreSQL
+      - ``text COLLATE "C"``
+      - ``C``
+    * - SQL Server
+      - ``VARCHAR(10) COLLATE [Latin1_General_CI_AS]``
+      - ``Latin1_General_CI_AS``
+    * - Oracle
+      - ``VARCHAR2(10) COLLATE BINARY_CI``
+      - ``BINARY_CI``
+    * - SQLite
+      - ``TEXT COLLATE NOCASE``
+      - ``NOCASE``
+
+None of these columns declares a character set, so ``getCharacterSet()`` returns ``null``.
+
+Names and the DEFAULT keyword
+-----------------------------
+
+``DeclaredName`` keeps the text and quote style of each part of a name. For example,
+``pg_catalog."en_US"`` has two parts, ``pg_catalog`` and ``en_US``. ``getFullyQualifiedName()``
+preserves the quotes and ``getUnquotedName()`` returns ``pg_catalog.en_US``.
+
+Use ``isDefault()`` to identify the ``DEFAULT`` keyword in ``CONVERT TO CHARACTER SET DEFAULT``.
+For this keyword, ``getUnquotedName()`` returns ``null``.
+
+Type attributes and server defaults
+-----------------------------------
+
+``ColumnCharset.isNational()`` recognizes the spellings ``NATIONAL CHAR``, ``NCHAR``, ``NVARCHAR``,
+``NVARCHAR2``, ``NCLOB`` and ``NTEXT`` in every dialect. The database determines their meaning.
+For example, PostgreSQL treats ``NCHAR`` as ``CHAR``.
+
+In MySQL, the ``binary`` character set changes the column type. For example,
+``VARCHAR(3) CHARACTER SET binary`` creates a ``VARBINARY(3)`` column.
+
+The ``BINARY`` attribute selects a collation. ``VARCHAR(3) CHARACTER SET latin1 BINARY`` keeps
+the ``latin1`` character set and selects ``latin1_bin``. ``ColDataType.getBinaryAttribute()``
+reports where the attribute appears relative to the character set.
+
+In the Java example, ``charset.hasBinaryAttribute()`` returns ``true`` and
+``charset.getCollation()`` returns ``null``. The reader does not infer the collation selected
+by ``BINARY``, the default collation of a character set or the character set of a
+``NATIONAL`` type.

@@ -62,6 +62,9 @@ public class InsertValidator extends AbstractValidator<Insert> {
                         clause.getSelect().accept(getValidator(StatementValidator.class), null);
                         validateOptionalExpressions(
                                 clause.getSelect().as(Values.class).getExpressions());
+                    } else if (clause.getSelect() != null) {
+                        clause.getSelect().accept(
+                                (SelectVisitor<Void>) getValidator(SelectValidator.class), null);
                     }
                 }
             }

@@ -1049,7 +1049,8 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
             builder.append(".").append(function.getAttribute());
         }
         if (function.getKeep() != null) {
-            builder.append(" ").append(function.getKeep());
+            builder.append(" ");
+            function.getKeep().accept(this, context);
         }
 
         if (function.isEscaped()) {
@@ -1482,8 +1483,33 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
 
     @Override
     public <S> StringBuilder visit(OracleHierarchicalExpression hierarchicalExpression, S context) {
-        builder.append(hierarchicalExpression.toString());
+        if (hierarchicalExpression.isConnectFirst()) {
+            deParseConnectBy(hierarchicalExpression, context);
+            if (hierarchicalExpression.getStartExpression() != null) {
+                deParseStartWith(hierarchicalExpression, context);
+            }
+        } else {
+            if (hierarchicalExpression.getStartExpression() != null) {
+                deParseStartWith(hierarchicalExpression, context);
+            }
+            deParseConnectBy(hierarchicalExpression, context);
+        }
         return builder;
+    }
+
+    private <S> void deParseStartWith(OracleHierarchicalExpression hierarchicalExpression,
+            S context) {
+        builder.append(" START WITH ");
+        hierarchicalExpression.getStartExpression().accept(this, context);
+    }
+
+    private <S> void deParseConnectBy(OracleHierarchicalExpression hierarchicalExpression,
+            S context) {
+        builder.append(" CONNECT BY ");
+        if (hierarchicalExpression.isNoCycle()) {
+            builder.append("NOCYCLE ");
+        }
+        hierarchicalExpression.getConnectExpression().accept(this, context);
     }
 
     @Override
@@ -1496,7 +1522,11 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
 
     @Override
     public <S> StringBuilder visit(JsonExpression jsonExpr, S context) {
-        builder.append(jsonExpr.toString());
+        jsonExpr.getExpression().accept(this, context);
+        for (Map.Entry<Expression, String> ident : jsonExpr.getIdentList()) {
+            builder.append(' ').append(ident.getValue()).append(' ');
+            ident.getKey().accept(this, context);
+        }
         return builder;
     }
 
@@ -1526,7 +1556,21 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
 
     @Override
     public <S> StringBuilder visit(KeepExpression keepExpression, S context) {
-        builder.append(keepExpression.toString());
+        builder.append("KEEP (").append(keepExpression.getName()).append(" ")
+                .append(keepExpression.isFirst() ? "FIRST" : "LAST").append(" ");
+        List<OrderByElement> orderByElements = keepExpression.getOrderByElements();
+        if (orderByElements != null && !orderByElements.isEmpty()) {
+            builder.append("ORDER BY ");
+            orderByDeParser.setExpressionVisitor(this);
+            orderByDeParser.setBuilder(builder);
+            for (int i = 0; i < orderByElements.size(); i++) {
+                if (i > 0) {
+                    builder.append(", ");
+                }
+                deParseOrderByElement(orderByDeParser, orderByElements.get(i), context);
+            }
+        }
+        builder.append(")");
         return builder;
     }
 
@@ -1594,8 +1638,8 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
 
     @Override
     public <S> StringBuilder visit(CollateExpression col, S context) {
-        builder.append(col.getLeftExpression().toString()).append(" COLLATE ")
-                .append(col.getCollate());
+        col.getLeftExpression().accept(this, context);
+        builder.append(" COLLATE ").append(col.getCollate());
         return builder;
     }
 
@@ -1848,9 +1892,7 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
                 .getOraclePriorPosition() == SupportsOldOracleJoinSyntax.ORACLE_PRIOR_START) {
             builder.append("PRIOR ");
         }
-        builder.append(isDistinctExpression.getLeftExpression())
-                .append(isDistinctExpression.getStringExpression())
-                .append(isDistinctExpression.getRightExpression());
+        deparse(isDistinctExpression, isDistinctExpression.getStringExpression(), context);
         return builder;
     }
 

@@ -340,6 +340,7 @@ public class TablesNamesFinder<Void>
         SelectItemVisitor<Void>, StatementVisitor<Void>, MergeOperationVisitor<Void>,
         PipeOperatorVisitor<Void, Void>, PivotVisitor<Void> {
 
+    private final ExpressionChildVisitor<Void> children = new ExpressionChildVisitor<>(this);
     private Set<String> tables;
     private boolean allowColumnProcessing = false;
     private Set<String> rowPatternVariables = java.util.Collections.emptySet();
@@ -406,38 +407,22 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(TranscodingFunction transcodingFunction, S context) {
-        transcodingFunction.getExpression().accept(this, context);
-        return null;
+        return transcodingFunction.accept(children, context);
     }
 
     @Override
     public <S> Void visit(TrimFunction trimFunction, S context) {
-        if (trimFunction.getExpression() != null) {
-            trimFunction.getExpression().accept(this, context);
-        }
-        if (trimFunction.getFromExpression() != null) {
-            trimFunction.getFromExpression().accept(this, context);
-        }
-        return null;
+        return trimFunction.accept(children, context);
     }
 
     @Override
     public <S> Void visit(RangeExpression rangeExpression, S context) {
-        for (Expression bound : new Expression[] {rangeExpression.getStartExpression(),
-                rangeExpression.getEndExpression(), rangeExpression.getStepExpression()}) {
-            if (bound != null) {
-                bound.accept(this, context);
-            }
-        }
-        return null;
+        return rangeExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(TernaryExpression ternaryExpression, S context) {
-        ternaryExpression.getCondition().accept(this, context);
-        ternaryExpression.getThenExpression().accept(this, context);
-        ternaryExpression.getElseExpression().accept(this, context);
-        return null;
+        return ternaryExpression.accept(children, context);
     }
 
     /**
@@ -794,17 +779,12 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(Between between, S context) {
-        between.getLeftExpression().accept(this, context);
-        between.getBetweenExpressionStart().accept(this, context);
-        between.getBetweenExpressionEnd().accept(this, context);
-        return null;
+        return between.accept(children, context);
     }
 
     @Override
     public <S> Void visit(OverlapsCondition overlapsCondition, S context) {
-        overlapsCondition.getLeft().accept(this, context);
-        overlapsCondition.getRight().accept(this, context);
-        return null;
+        return overlapsCondition.accept(children, context);
     }
 
     @Override
@@ -902,48 +882,37 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(InExpression inExpression, S context) {
-        inExpression.getLeftExpression().accept(this, context);
-        inExpression.getRightExpression().accept(this, context);
-        return null;
+        return inExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(IncludesExpression includesExpression, S context) {
-        includesExpression.getLeftExpression().accept(this, context);
-        includesExpression.getRightExpression().accept(this, context);
-        return null;
+        return includesExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(ExcludesExpression excludesExpression, S context) {
-        excludesExpression.getLeftExpression().accept(this, context);
-        excludesExpression.getRightExpression().accept(this, context);
-        return null;
+        return excludesExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(FullTextSearch fullTextSearch, S context) {
-        visitExpressions(fullTextSearch.getMatchColumns(), context);
-        visitExpression(fullTextSearch.getAgainstValue(), context);
-        return null;
+        return fullTextSearch.accept(children, context);
     }
 
     @Override
     public <S> Void visit(SignedExpression signedExpression, S context) {
-        signedExpression.getExpression().accept(this, context);
-        return null;
+        return signedExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(IsNullExpression isNullExpression, S context) {
-        isNullExpression.getLeftExpression().accept(this, context);
-        return null;
+        return isNullExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(IsBooleanExpression isBooleanExpression, S context) {
-        isBooleanExpression.getLeftExpression().accept(this, context);
-        return null;
+        return isBooleanExpression.accept(children, context);
     }
 
     @Override
@@ -954,14 +923,12 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(IsUnknownExpression isUnknownExpression, S context) {
-        isUnknownExpression.getLeftExpression().accept(this, context);
-        return null;
+        return isUnknownExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(IsNormalizedExpression isNormalizedExpression, S context) {
-        isNormalizedExpression.getLeftExpression().accept(this, context);
-        return null;
+        return isNormalizedExpression.accept(children, context);
     }
 
     @Override
@@ -979,15 +946,12 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(ExistsExpression existsExpression, S context) {
-        existsExpression.getRightExpression().accept(this, context);
-        return null;
+        return existsExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(MemberOfExpression memberOfExpression, S context) {
-        memberOfExpression.getLeftExpression().accept(this, context);
-        memberOfExpression.getRightExpression().accept(this, context);
-        return null;
+        return memberOfExpression.accept(children, context);
     }
 
     @Override
@@ -1076,8 +1040,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(NotExpression notExpr, S context) {
-        notExpr.getExpression().accept(this, context);
-        return null;
+        return notExpr.accept(children, context);
     }
 
     @Override
@@ -1099,10 +1062,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(ExpressionList<?> expressionList, S context) {
-        for (Expression expression : expressionList) {
-            expression.accept(this, context);
-        }
-        return null;
+        return expressionList.accept(children, context);
     }
 
     @Override
@@ -1131,18 +1091,7 @@ public class TablesNamesFinder<Void>
      */
     @Override
     public <S> Void visit(CaseExpression caseExpression, S context) {
-        if (caseExpression.getSwitchExpression() != null) {
-            caseExpression.getSwitchExpression().accept(this, context);
-        }
-        if (caseExpression.getWhenClauses() != null) {
-            for (WhenClause when : caseExpression.getWhenClauses()) {
-                when.accept(this, context);
-            }
-        }
-        if (caseExpression.getElseExpression() != null) {
-            caseExpression.getElseExpression().accept(this, context);
-        }
-        return null;
+        return caseExpression.accept(children, context);
     }
 
     /*
@@ -1153,13 +1102,7 @@ public class TablesNamesFinder<Void>
      */
     @Override
     public <S> Void visit(WhenClause whenClause, S context) {
-        if (whenClause.getWhenExpression() != null) {
-            whenClause.getWhenExpression().accept(this, context);
-        }
-        if (whenClause.getThenExpression() != null) {
-            whenClause.getThenExpression().accept(this, context);
-        }
-        return null;
+        return whenClause.accept(children, context);
     }
 
     @Override
@@ -1200,8 +1143,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(CastExpression cast, S context) {
-        cast.getLeftExpression().accept(this, context);
-        return null;
+        return cast.accept(children, context);
     }
 
     @Override
@@ -1284,10 +1226,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(ExtractExpression eexpr, S context) {
-        if (eexpr.getExpression() != null) {
-            eexpr.getExpression().accept(this, context);
-        }
-        return null;
+        return eexpr.accept(children, context);
     }
 
     @Override
@@ -1511,10 +1450,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(IntervalExpression intervalExpression, S context) {
-        if (intervalExpression.getExpression() != null) {
-            intervalExpression.getExpression().accept(this, context);
-        }
-        return null;
+        return intervalExpression.accept(children, context);
     }
 
     @Override
@@ -1543,13 +1479,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(JsonExpression jsonExpr, S context) {
-        if (jsonExpr.getExpression() != null) {
-            jsonExpr.getExpression().accept(this, context);
-        }
-        for (Expression ident : jsonExpr.getIdents()) {
-            visitExpression(ident, context);
-        }
-        return null;
+        return jsonExpr.accept(children, context);
     }
 
     @Override
@@ -2226,16 +2156,12 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(RowConstructor<?> rowConstructor, S context) {
-        for (Expression expr : rowConstructor) {
-            expr.accept(this, context);
-        }
-        return null;
+        return rowConstructor.accept(children, context);
     }
 
     @Override
     public <S> Void visit(RowGetExpression rowGetExpression, S context) {
-        rowGetExpression.getExpression().accept(this, context);
-        return null;
+        return rowGetExpression.accept(children, context);
     }
 
     @Override
@@ -2592,8 +2518,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(CollateExpression collateExpression, S context) {
-        collateExpression.getLeftExpression().accept(this, context);
-        return null;
+        return collateExpression.accept(children, context);
     }
 
     @Override
@@ -2638,37 +2563,17 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(ArrayExpression array, S context) {
-        array.getObjExpression().accept(this, context);
-        if (array.getIndexExpression() != null) {
-            array.getIndexExpression().accept(this, context);
-        }
-        if (array.getStartIndexExpression() != null) {
-            array.getStartIndexExpression().accept(this, context);
-        }
-        if (array.getStopIndexExpression() != null) {
-            array.getStopIndexExpression().accept(this, context);
-        }
-        if (array.getStepExpression() != null) {
-            array.getStepExpression().accept(this, context);
-        }
-        return null;
+        return array.accept(children, context);
     }
 
     @Override
     public <S> Void visit(ArrayConstructor array, S context) {
-        for (Expression expression : array.getExpressions()) {
-            expression.accept(this, context);
-        }
-        return null;
+        return array.accept(children, context);
     }
 
     @Override
     public <S> Void visit(MapExpression mapExpression, S context) {
-        for (Map.Entry<Expression, Expression> entry : mapExpression.getEntries()) {
-            entry.getKey().accept(this, context);
-            entry.getValue().accept(this, context);
-        }
-        return null;
+        return mapExpression.accept(children, context);
     }
 
     @Override
@@ -2776,50 +2681,32 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(StructType structType, S context) {
-        if (structType.getArguments() != null) {
-            for (SelectItem<?> selectItem : structType.getArguments()) {
-                selectItem.getExpression().accept(this, context);
-            }
-        }
-        return null;
+        return structType.accept(children, context);
     }
 
     @Override
     public <S> Void visit(LambdaExpression lambdaExpression, S context) {
-        lambdaExpression.getExpression().accept(this, context);
-        return null;
+        return lambdaExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(ListComprehension listComprehension, S context) {
-        listComprehension.getExpression().accept(this, context);
-        listComprehension.getList().accept(this, context);
-        if (listComprehension.getCondition() != null) {
-            listComprehension.getCondition().accept(this, context);
-        }
-        return null;
+        return listComprehension.accept(children, context);
     }
 
     @Override
     public <S> Void visit(ColumnsExpression columnsExpression, S context) {
-        for (Expression expression : columnsExpression.getAllExpressions()) {
-            if (expression != null) {
-                expression.accept(this, context);
-            }
-        }
-        return null;
+        return columnsExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(HighExpression highExpression, S context) {
-        highExpression.getExpression().accept(this, context);
-        return null;
+        return highExpression.accept(children, context);
     }
 
     @Override
     public <S> Void visit(LowExpression lowExpression, S context) {
-        lowExpression.getExpression().accept(this, context);
-        return null;
+        return lowExpression.accept(children, context);
     }
 
     @Override
@@ -2836,30 +2723,22 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(Inverse inverse, S context) {
-        inverse.getExpression().accept(this, context);
-        return null;
+        return inverse.accept(children, context);
     }
 
     @Override
     public <S> Void visit(CosineSimilarity cosineSimilarity, S context) {
-        cosineSimilarity.getLeftExpression().accept(this, context);
-        cosineSimilarity.getRightExpression().accept(this, context);
-        return null;
+        return cosineSimilarity.accept(children, context);
     }
 
     @Override
     public <S> Void visit(VariableAssignment variableAssignment, S context) {
-        variableAssignment.getVariable().accept(this, context);
-        variableAssignment.getExpression().accept(this, context);
-        return null;
+        return variableAssignment.accept(children, context);
     }
 
     @Override
     public <S> Void visit(XMLSerializeExpr xmlSerializeExpr, S context) {
-        for (Expression expression : xmlSerializeExpr.getExpressions()) {
-            expression.accept(this, context);
-        }
-        return null;
+        return xmlSerializeExpr.accept(children, context);
     }
 
     @Override
@@ -2875,11 +2754,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(TimezoneExpression timezoneExpression, S context) {
-        timezoneExpression.getLeftExpression().accept(this, context);
-        for (Expression timezone : timezoneExpression.getTimezoneExpressions()) {
-            visitExpression(timezone, context);
-        }
-        return null;
+        return timezoneExpression.accept(children, context);
     }
 
     @Override
@@ -2940,43 +2815,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(JsonFunction expression, S context) {
-        for (JsonKeyValuePair keyValuePair : expression.getKeyValuePairs()) {
-            Object key = keyValuePair.getKey();
-            Object value = keyValuePair.getValue();
-            if (key instanceof Expression) {
-                ((Expression) key).accept(this, context);
-            }
-            if (value instanceof Expression) {
-                ((Expression) value).accept(this, context);
-            }
-        }
-
-        for (JsonFunctionExpression expr : expression.getExpressions()) {
-            expr.getExpression().accept(this, context);
-        }
-
-        if (expression.getInputExpression() != null) {
-            expression.getInputExpression().getExpression().accept(this, context);
-        }
-
-        if (expression.getJsonPathExpression() != null) {
-            expression.getJsonPathExpression().accept(this, context);
-        }
-
-        for (Expression passingExpression : expression.getPassingExpressions()) {
-            passingExpression.accept(this, context);
-        }
-
-        if (expression.getOnEmptyBehavior() != null
-                && expression.getOnEmptyBehavior().getExpression() != null) {
-            expression.getOnEmptyBehavior().getExpression().accept(this, context);
-        }
-
-        if (expression.getOnErrorBehavior() != null
-                && expression.getOnErrorBehavior().getExpression() != null) {
-            expression.getOnErrorBehavior().getExpression().accept(this, context);
-        }
-        return null;
+        return expression.accept(children, context);
     }
 
     @Override
@@ -3013,8 +2852,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(KeyExpression keyExpression, S context) {
-        keyExpression.getExpression().accept(this, context);
-        return null;
+        return keyExpression.accept(children, context);
     }
 
     @Override
@@ -3039,15 +2877,13 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(OracleNamedFunctionParameter oracleNamedFunctionParameter, S context) {
-        oracleNamedFunctionParameter.getExpression().accept(this, context);
-        return null;
+        return oracleNamedFunctionParameter.accept(children, context);
     }
 
     @Override
     public <S> Void visit(PostgresNamedFunctionParameter postgresNamedFunctionParameter,
             S context) {
-        postgresNamedFunctionParameter.getExpression().accept(this, context);
-        return null;
+        return postgresNamedFunctionParameter.accept(children, context);
     }
 
     @Override

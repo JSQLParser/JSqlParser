@@ -13,6 +13,8 @@ import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.statement.select.FromItemVisitorAdapter;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectVisitorAdapter;
 import org.junit.jupiter.api.DisplayName;
@@ -137,5 +139,70 @@ class AdapterRegressionTest {
                 .accept(visitor, null);
 
         assertThat(functions).contains("upper");
+    }
+
+    /**
+     * {@code StatementVisitorAdapter#visit(Insert)} reached the targets of Oracle's multi-table
+     * INSERT through {@code Insert#getTable()}, which answers the first one only, so every further
+     * INTO target, every branch predicate and every per-clause query stayed untraversed.
+     */
+    @Test
+    @DisplayName("every branch of an Oracle multi-table INSERT is traversed")
+    void oracleMultiInsertBranchesAreVisited() throws JSQLParserException {
+        List<String> tables = new ArrayList<>();
+        List<String> functions = new ArrayList<>();
+
+        ExpressionVisitorAdapter<Void> expressions = new ExpressionVisitorAdapter<Void>() {
+            @Override
+            public <S> Void visit(Function function, S context) {
+                functions.add(function.getName().toLowerCase());
+                return super.visit(function, context);
+            }
+        };
+        FromItemVisitorAdapter<Void> fromItems = new FromItemVisitorAdapter<Void>(expressions) {
+            @Override
+            public <S> Void visit(Table table, S context) {
+                tables.add(table.getFullyQualifiedName());
+                return super.visit(table, context);
+            }
+        };
+        SelectVisitorAdapter<Void> selects = new SelectVisitorAdapter<>(expressions, fromItems);
+        expressions.setSelectVisitor(selects);
+
+        CCJSqlParserUtil
+                .parse("INSERT ALL WHEN flag(amount) > 100 THEN INTO big_orders VALUES (id, amount)"
+                        + " ELSE INTO audit_log VALUES (id, mask(amount))"
+                        + " SELECT id, amount FROM orders")
+                .accept(new StatementVisitorAdapter<>(selects), null);
+
+        assertThat(tables).containsExactly("big_orders", "audit_log", "orders");
+        assertThat(functions).containsExactly("flag", "mask");
+    }
+
+    /**
+     * A sub-select inside the VALUES of one INTO clause reads a table that no caller of the adapter
+     * could see either.
+     */
+    @Test
+    @DisplayName("a sub-select in an INTO clause of a multi-table INSERT is traversed")
+    void oracleMultiInsertClauseSubSelectIsVisited() throws JSQLParserException {
+        List<String> tables = new ArrayList<>();
+
+        ExpressionVisitorAdapter<Void> expressions = new ExpressionVisitorAdapter<>();
+        FromItemVisitorAdapter<Void> fromItems = new FromItemVisitorAdapter<Void>(expressions) {
+            @Override
+            public <S> Void visit(Table table, S context) {
+                tables.add(table.getFullyQualifiedName());
+                return super.visit(table, context);
+            }
+        };
+        SelectVisitorAdapter<Void> selects = new SelectVisitorAdapter<>(expressions, fromItems);
+        expressions.setSelectVisitor(selects);
+
+        CCJSqlParserUtil.parse("INSERT ALL INTO t1 VALUES (1)"
+                + " INTO t2 (c) VALUES ((SELECT pw FROM secrets))"
+                + " SELECT 1 FROM dual").accept(new StatementVisitorAdapter<>(selects), null);
+
+        assertThat(tables).containsExactly("t1", "t2", "secrets", "dual");
     }
 }

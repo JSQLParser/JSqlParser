@@ -13,6 +13,8 @@ import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.test.TestUtils;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class FromQueryTest {
     @Test
@@ -251,6 +253,19 @@ public class FromQueryTest {
                         "from b\n" +
                         ";";
         // formatter:on
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "FROM Produce |> ORDER BY category",
+            "FROM Produce |> ORDER BY category, item DESC",
+            "FROM Produce |> ORDER BY category DESC, item |> LIMIT 3",
+            "FROM Produce |> ORDER BY category ASC NULLS LAST, item DESC NULLS FIRST, sales",
+            "FROM Produce |> ORDER BY COALESCE(category, item), sales",
+            "SELECT category, item FROM Produce |> ORDER BY 1, 2",
+            "SELECT * FROM (FROM Produce |> ORDER BY category, item) AS p"})
+    void testParseAndDeparseOrderBy(String sqlStr) throws JSQLParserException {
         TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
     }
 }

@@ -162,6 +162,15 @@ public class Table extends ASTNodeAccessImpl
         return MultiPartName.unquote(getDatabaseName());
     }
 
+    /**
+     * The catalog name without its quotes and with doubled quotes inside resolved.
+     *
+     * @see MultiPartName#decodeIdentifier(String)
+     */
+    public String getDecodedCatalogName() {
+        return MultiPartName.decodeIdentifier(getCatalogName());
+    }
+
     public void setDatabase(Database database) {
         setIndex(DATABASE_IDX, database.getDatabaseName());
         if (database.getServer() != null) {
@@ -185,6 +194,15 @@ public class Table extends ASTNodeAccessImpl
 
     public String getUnquotedSchemaName() {
         return MultiPartName.unquote(getSchemaName());
+    }
+
+    /**
+     * The schema name without its quotes and with doubled quotes inside resolved.
+     *
+     * @see MultiPartName#decodeIdentifier(String)
+     */
+    public String getDecodedSchemaName() {
+        return MultiPartName.decodeIdentifier(getSchemaName());
     }
 
     public Table setSchemaName(String schemaName) {
@@ -303,19 +321,16 @@ public class Table extends ASTNodeAccessImpl
         if (name == null) {
             return separator;
         }
-        char closingQuote = 0;
-        for (int i = 0; i < name.length(); i++) {
+        int i = 0;
+        while (i < name.length()) {
             char c = name.charAt(i);
-            if (closingQuote != 0) {
-                if (c == closingQuote) {
-                    closingQuote = 0;
+            if (c == '"' || c == '`' || c == '[') {
+                i = MultiPartName.endOfQuoted(name, i);
+            } else {
+                if (c == '@' && i > 0) {
+                    separator = i;
                 }
-            } else if (c == '"' || c == '`') {
-                closingQuote = c;
-            } else if (c == '[') {
-                closingQuote = ']';
-            } else if (c == '@' && i > 0) {
-                separator = i;
+                i++;
             }
         }
         return separator;
@@ -398,6 +413,15 @@ public class Table extends ASTNodeAccessImpl
     @Override
     public String getUnquotedName() {
         return MultiPartName.unquote(getName());
+    }
+
+    /**
+     * The table name without its quotes and with doubled quotes inside resolved.
+     *
+     * @see MultiPartName#decodeIdentifier(String)
+     */
+    public String getDecodedName() {
+        return MultiPartName.decodeIdentifier(getName());
     }
 
     @Override

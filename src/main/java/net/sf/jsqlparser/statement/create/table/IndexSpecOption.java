@@ -34,6 +34,7 @@ public class IndexSpecOption implements Serializable {
     private StringValue comment;
     private boolean useEquals;
     private boolean visible;
+    private boolean notVisibleSpelling;
     private List<String> tokens;
 
     private IndexSpecOption(Kind kind) {
@@ -70,6 +71,13 @@ public class IndexSpecOption implements Serializable {
     public static IndexSpecOption visibility(boolean visible) {
         IndexSpecOption option = new IndexSpecOption(Kind.VISIBILITY);
         option.visible = visible;
+        return option;
+    }
+
+    /** An invisible index spelled NOT VISIBLE, as CockroachDB writes it. */
+    public static IndexSpecOption notVisible() {
+        IndexSpecOption option = visibility(false);
+        option.notVisibleSpelling = true;
         return option;
     }
 
@@ -151,6 +159,9 @@ public class IndexSpecOption implements Serializable {
             throw new IllegalStateException(kind + " options have no visibility");
         }
         this.visible = visible;
+        if (visible) {
+            notVisibleSpelling = false;
+        }
     }
 
     /**
@@ -187,7 +198,7 @@ public class IndexSpecOption implements Serializable {
             case PARSER:
                 return "WITH PARSER";
             case VISIBILITY:
-                return visible ? "VISIBLE" : "INVISIBLE";
+                return visible ? "VISIBLE" : notVisibleSpelling ? "NOT VISIBLE" : "INVISIBLE";
             default:
                 return kind.name();
         }

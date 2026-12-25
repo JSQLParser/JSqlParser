@@ -3262,7 +3262,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return image;
         }
         if (image.startsWith("`")) {
-            return image.substring(1, image.length() - 1).replace("``", "`");
+            return MultiPartName.decodeIdentifier(image);
         }
         if (text && isMySqlTextString(token)) {
             return new StringValue(image).getValue();
@@ -3294,8 +3294,37 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     }
 
     private boolean isMySqlCharacterSetClauseAhead() {
-        return getToken(1).kind == K_CHARACTER && getToken(2).kind == K_SET
-                || isWordAt(1, "CHARSET");
+        return isCharacterSetKeywordAt(1);
+    }
+
+    /** Whether Oracle's table option DEFAULT COLLATION comes next. */
+    private boolean isDefaultCollationOptionAhead() {
+        return getToken(1).kind == K_DEFAULT && isWordAt(2, "COLLATION");
+    }
+
+    /** Whether CHARACTER SET, CHAR SET or CHARSET starts at the offset. */
+    private boolean isCharacterSetKeywordAt(int offset) {
+        int kind = getToken(offset).kind;
+        return (kind == K_CHARACTER || kind == K_CHAR) && getToken(offset + 1).kind == K_SET
+                || isWordAt(offset, "CHARSET");
+    }
+
+    /**
+     * Whether BINARY follows a type name it does not belong to. It is a word of the name after
+     * LONG, as in LONG BINARY, and MySQL's attribute after any other type.
+     */
+    private boolean isTypeBinaryAttributeAhead() {
+        return getToken(1).kind == K_BINARY && !"LONG".equalsIgnoreCase(getToken(0).image);
+    }
+
+    /** How a column type spells the keyword CharacterSetKeyword() returned. */
+    private static ColDataType.CharacterSetSyntax characterSetSyntax(String keyword) {
+        if ("CHARSET".equalsIgnoreCase(keyword)) {
+            return ColDataType.CharacterSetSyntax.CHARSET;
+        }
+        return keyword.regionMatches(true, 0, "CHAR ", 0, 5)
+                ? ColDataType.CharacterSetSyntax.CHAR_SET
+                : ColDataType.CharacterSetSyntax.CHARACTER_SET;
     }
 
     /**
@@ -4179,6 +4208,21 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 return false;
             default:
                 return true;        }
+    }
+
+    private boolean canStartJoinCondition(Join join) {
+        if (join.isSimple() && getToken(1).kind == K_USING) {
+            return getToken(2).kind == OPENING_BRACKET;
+        }
+        if (join.isSimple() || join.isNatural()) {
+            return !isOnDuplicateKeyUpdateAhead();
+        }
+        return true;
+    }
+
+    private boolean isOnDuplicateKeyUpdateAhead() {
+        return getToken(1).kind == K_ON && getToken(2).kind == K_DUPLICATE
+                && getToken(3).kind == K_KEY && getToken(4).kind == K_UPDATE;
     }
 
     /**
@@ -5308,18 +5352,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 && (getToken(3).kind == K_PARSER || isAnyWordAt(3, "DICTIONARY", "TEMPLATE"));
     }
 
-    /** Quoted definition keys retain case in PostgreSQL; unquoted keys are folded to lower case. */
-    private static String textSearchDefinitionKey(DefinitionElement element) {
-        String name = element.getName();
-        return name.startsWith("\"") ? name.substring(1, name.length() - 1).replace("\"\"", "\"")
-                : name.toLowerCase(Locale.ROOT);
-    }
-
     private void requireTextSearchDictionary(List<DefinitionElement> options) throws ParseException {
         int templates = 0;
         for (DefinitionElement option : options) {
             requireDdlSyntax(option.getArgument() != null, "CREATE dictionary options require a value");
-            if ("template".equals(textSearchDefinitionKey(option))) {
+            if ("template".equals(option.getFoldedName())) {
                 templates++;
             }
         }
@@ -5332,13 +5369,45 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 ? Arrays.asList("start", "gettoken", "end", "lextypes") : Arrays.asList("lexize"));
         Set<String> seen = new HashSet<String>();
         for (DefinitionElement function : functions) {
-            String name = textSearchDefinitionKey(function);
+            String name = function.getFoldedName();
             requireDdlSyntax(required.contains(name) || (parser ? "headline" : "init").equals(name),
                     "Unknown text-search function: " + function.getName());
             requireDdlSyntax(function.getArgument() != null, "Text-search functions require a value");
             seen.add(name);
         }
         requireDdlSyntax(seen.containsAll(required), "Missing required text-search functions");
+    }
+
+    /**
+     * Whether PostgreSQL's GROUP BY set quantifier (ALL or DISTINCT) starts here. It is read with
+     * that dialect and without one, never with another dialect. Without a dialect, a bare
+     * GROUP BY ALL and ALL (...) keep their old meaning (a column and a function), so ALL is a
+     * quantifier only before a name, a number, ROLLUP or GROUPING SETS.
+     */
+    private boolean isGroupBySetQuantifierAhead() {
+        String dialect = getAsString(Feature.dialect);
+        if (Dialect.POSTGRESQL.name().equals(dialect)) {
+            return getToken(1).kind == K_ALL || getToken(1).kind == K_DISTINCT;
+        }
+        if (dialect != null) {
+            return false;
+        }
+        if (getToken(1).kind == K_DISTINCT) {
+            return true;
+        }
+        if (getToken(1).kind != K_ALL) {
+            return false;
+        }
+        switch (getToken(2).kind) {
+            case S_IDENTIFIER:
+            case S_QUOTED_IDENTIFIER:
+            case S_LONG:
+            case K_ROLLUP:
+            case K_GROUPING:
+                return true;
+            default:
+                return false;
+        }
     }
 
     /** Whether the dialect is PostgreSQL: forms the server rejects are then not read. */
@@ -5470,6 +5539,57 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
      */
     private boolean isPostgreSqlIndexFunctionDialect() {
         return getAsString(Feature.dialect) == null || isPostgreSqlDialect();
+    }
+
+    /**
+     * Builds a key element from its parsed attributes. The attributes are always typed. Outside the
+     * PostgreSQL dialect they are also written to the element's token list, in source order, which
+     * is where callers found them before the typed fields existed.
+     */
+    private KeyElement keyElement(String columnName, Expression expression,
+            boolean expressionParenthesized, Integer prefixLength, String collation,
+            String operatorClass, List<IndexOption> operatorClassParameters, Token sortOrder,
+            Token nullOrdering, List<String> leadingParams, List<String> trailingParams) {
+        List<String> params = new ArrayList<String>(leadingParams);
+        if (!isPostgreSqlDialect()) {
+            if (collation != null) {
+                params.add("COLLATE");
+                params.add(collation);
+            }
+            if (operatorClass != null) {
+                params.add(operatorClass);
+                if (operatorClassParameters != null) {
+                    params.add(PlainSelect.getStringList(operatorClassParameters, true, true));
+                }
+            }
+            if (sortOrder != null) {
+                params.add(sortOrder.image);
+            }
+            if (nullOrdering != null) {
+                params.add("NULLS");
+                params.add(nullOrdering.image);
+            }
+        }
+        params.addAll(trailingParams);
+        KeyElement element = expression != null
+                ? new KeyElement(expression, params.isEmpty() ? null : params)
+                : new KeyElement(columnName, params.isEmpty() ? null : params);
+        element.setCollation(collation);
+        element.setPrefixLength(prefixLength);
+        element.setExpressionParenthesized(expressionParenthesized);
+        if (operatorClass != null) {
+            element.setOperatorClass(operatorClass);
+            element.setOperatorClassParameters(operatorClassParameters);
+        }
+        if (sortOrder != null) {
+            element.setSortOrder(KeyElement.SortOrder.valueOf(
+                    sortOrder.image.toUpperCase(Locale.ROOT)));
+        }
+        if (nullOrdering != null) {
+            element.setNullOrdering(KeyElement.NullOrdering.valueOf(
+                    nullOrdering.image.toUpperCase(Locale.ROOT)));
+        }
+        return element;
     }
 
     /**
@@ -5950,22 +6070,31 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 || value.getEscaping() == StringValue.Escaping.POSTGRESQL_UNICODE_ESCAPE) {
             return value;
         }
-        String dialect = getAsString(Feature.dialect);
-        boolean backslashes = getAsBoolean(Feature.allowBackslashEscapeCharacter);
-        if (Dialect.POSTGRESQL.name().equals(dialect)) {
-            if (backslashes || "E".equalsIgnoreCase(value.getPrefix())) {
-                value.setEscaping(StringValue.Escaping.POSTGRESQL_ESCAPE_STRING);
-                try {
-                    value.getNotExcapedValue();
-                } catch (IllegalArgumentException e) {
-                    throw new ParseException("Invalid escape string " + token.image + ": "
-                            + e.getMessage());
-                }
+        value.setEscaping(isPostgreSqlDialect() && "E".equalsIgnoreCase(value.getPrefix())
+                ? StringValue.Escaping.POSTGRESQL_ESCAPE_STRING
+                : plainStringEscaping());
+        if (value.getEscaping() == StringValue.Escaping.POSTGRESQL_ESCAPE_STRING) {
+            try {
+                value.getNotExcapedValue();
+            } catch (IllegalArgumentException e) {
+                throw new ParseException("Invalid escape string " + token.image + ": "
+                        + e.getMessage());
             }
-        } else if (backslashes && (dialect == null || isMySqlDialect())) {
-            value.setEscaping(StringValue.Escaping.MYSQL_BACKSLASH);
         }
         return value;
+    }
+
+    /** How the dialect and the features read a backslash in a string without a prefix. */
+    private StringValue.Escaping plainStringEscaping() {
+        if (getAsBoolean(Feature.allowBackslashEscapeCharacter)) {
+            if (isPostgreSqlDialect()) {
+                return StringValue.Escaping.POSTGRESQL_ESCAPE_STRING;
+            }
+            if (getAsString(Feature.dialect) == null || isMySqlDialect()) {
+                return StringValue.Escaping.MYSQL_BACKSLASH;
+            }
+        }
+        return StringValue.Escaping.STANDARD;
     }
 
     /**
@@ -7114,7 +7243,7 @@ TOKEN : /* Operators */
 
 TOKEN : /* Date/Time with time zones */
 {
-    <DT_ZONE: <K_DATETIMELITERAL> (<WHITESPACE>)* ("(" <S_LONG> ")")? (<WHITESPACE>)* (<K_WITH> | <K_WITHOUT>) ((<WHITESPACE>)+ <K_LOCAL>)? (<WHITESPACE>)+ "TIME" (<WHITESPACE>)+ <K_ZONE>>
+    <DT_ZONE: <K_DATETIMELITERAL> (<WHITESPACE>)* ("(" (<WHITESPACE>)* <S_LONG> (<WHITESPACE>)* ")")? (<WHITESPACE>)* (<K_WITH> | <K_WITHOUT>) ((<WHITESPACE>)+ <K_LOCAL>)? (<WHITESPACE>)+ "TIME" (<WHITESPACE>)+ <K_ZONE>>
 }
 
 TOKEN : /* Data Types */
@@ -9469,7 +9598,8 @@ void SetAssignment(SetStatement set):
 }
 {
     (
-    LOOKAHEAD({ (getToken(1).kind == K_CHARACTER && getToken(2).kind == K_SET)
+    LOOKAHEAD({ ((getToken(1).kind == K_CHARACTER || getToken(1).kind == K_CHAR)
+                && getToken(2).kind == K_SET)
             || (isKeywordAhead("CHARSET") && !"=".equals(getToken(2).image)
                 && !":=".equals(getToken(2).image)) }) SetCharacterSet(set)
     |
@@ -9521,8 +9651,7 @@ void SetCharacterSet(SetStatement set):
     Expression expression;
 }
 {
-    ( <K_CHARACTER> <K_SET> { name = "CHARACTER SET"; }
-      | <S_IDENTIFIER> { name = "CHARSET"; } )
+    name=CharacterSetKeyword() { name = name.toUpperCase(Locale.ROOT); }
     ( value=<S_CHAR_LITERAL> { expression = stringValue(value); }
       | (value=<S_IDENTIFIER> | value=<S_QUOTED_IDENTIFIER> | value=<K_DEFAULT>)
         { expression = linkToLastToken(new Column(value.image)); } )
@@ -10335,12 +10464,24 @@ List<UpdateSet> MySqlLoadDataSets():
     { return updateSets; }
 }
 
-/** MySQL's CHARACTER SET or CHARSET before a character set name: true for CHARSET. */
-boolean MySqlCharacterSetKeyword():
-{ boolean charsetKeyword = false; }
+/**
+ * MySQL's keyword before a character set name, as written: CHARACTER SET, CHAR SET or CHARSET.
+ * What may follow the keyword is left to each caller.
+ */
+String CharacterSetKeyword():
+{ Token first; Token second = null; }
 {
-    ( <K_CHARACTER> <K_SET> | ContextualKeyword("CHARSET") { charsetKeyword = true; } )
-    { return charsetKeyword; }
+    ( first=<K_CHARACTER> second=<K_SET>
+      | first=<K_CHAR> second=<K_SET>
+      | LOOKAHEAD({ isWordAt(1, "CHARSET") }) first=<S_IDENTIFIER> )
+    { return second == null ? first.image : first.image + " " + second.image; }
+}
+
+/** CharacterSetKeyword() for the callers that record only the CHARSET abbreviation. */
+boolean MySqlCharacterSetKeyword():
+{ String keyword; }
+{
+    keyword=CharacterSetKeyword() { return "CHARSET".equalsIgnoreCase(keyword); }
 }
 
 /**
@@ -11643,6 +11784,7 @@ Statement RefreshMaterializedView(): {
     boolean concurrently = false;
     RefreshMode refreshMode = null;
     List<String> captureRest;
+    Token statementStart = getToken(0);
 }
 {
     <K_REFRESH> <K_MATERIALIZED> <K_VIEW>
@@ -11658,9 +11800,10 @@ Statement RefreshMaterializedView(): {
     captureRest = captureRest()
     {
         if (concurrently && refreshMode == RefreshMode.WITH_NO_DATA) {
-            return new UnsupportedStatement("REFRESH", captureRest);
+            return captureStatementTokens(statementStart);
         } else {
-           return new RefreshMaterializedViewStatement(view, concurrently, refreshMode);
+           return new RefreshMaterializedViewStatement(view, concurrently, refreshMode)
+                .withOptions(captureRest.isEmpty() ? null : captureRest);
         }
     }
 }
@@ -15945,11 +16088,12 @@ Join JoinerExpression() #JoinerExpression:
         <K_BY> <K_SIMILARITY> onExpression=Expression() { join.setSimilarity(onExpression); }
     ]
     [
-        LOOKAHEAD(2, { !join.isSimple() || getToken(1).kind != K_USING
-                || getToken(2).kind == OPENING_BRACKET }) (
+        LOOKAHEAD(2, { canStartJoinCondition(join) }) (
                         [ <K_WITHIN> joinWindow = KSQLJoinWindowClause() {join.setJoinWindow(joinWindow);} ]
                         ( <K_ON> onExpression=Expression()  { join.addOnExpression(onExpression); }
-                          ( LOOKAHEAD({ getToken(1).kind == K_ON && !isInsertOnConflictAhead() })  <K_ON> onExpression=Expression()  { join.addOnExpression(onExpression); } )*
+                          ( LOOKAHEAD({ getToken(1).kind == K_ON && !isInsertOnConflictAhead()
+                                  && !isOnDuplicateKeyUpdateAhead() })
+                            <K_ON> onExpression=Expression() { join.addOnExpression(onExpression); } )*
                         )
                         |
                         <K_USING> (
@@ -16274,8 +16418,7 @@ GroupByElement GroupByColumnReferences():
 {
     <K_GROUP> <K_BY>
     // PostgreSQL: GROUP BY [ ALL | DISTINCT ] grouping_element [, ...]
-    [ LOOKAHEAD({ Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
-            && (getToken(1).kind == K_ALL || getToken(1).kind == K_DISTINCT) })
+    [ LOOKAHEAD({ isGroupBySetQuantifierAhead() })
         ( <K_ALL> { groupBy.setAll(true); } | <K_DISTINCT> { groupBy.setDistinct(true); } )
     ]
     (
@@ -17329,8 +17472,15 @@ Expression IsDistinctExpression(Expression leftExpression) #IsDistinctExpression
     Expression rightExpression = null;
 }
 {
-    <K_IS> [<K_NOT> { result.setNot(true); } ] <K_DISTINCT> <K_FROM>
-    rightExpression=SimpleExpression()
+    <K_IS> [ LOOKAHEAD(1) <K_NOT> { result.setNot(true); } ]
+    (
+        LOOKAHEAD(2) <K_DISTINCT> <K_FROM> rightExpression=SimpleExpression()
+        |
+        // SQLite: a IS b means a IS NOT DISTINCT FROM b, a IS NOT b means a IS DISTINCT FROM b
+        LOOKAHEAD({ Dialect.SQLITE.name().equals(getAsString(Feature.dialect)) })
+        rightExpression=ComparisonItem()
+        { result.setUseIsOperator(true); result.setNot(!result.isNot()); }
+    )
     {
         result.setLeftExpression(leftExpression);
         result.setRightExpression(rightExpression);
@@ -21181,7 +21331,8 @@ List<KeyElement> ColumnNamesWithParamsList() : {
 
 KeyElement IndexColumnWithParams(): {
     String columnName = null;
-    List<String> columnParams = new ArrayList<String>();
+    List<String> leadingParams = new ArrayList<String>();
+    List<String> trailingParams = new ArrayList<String>();
     List<String> parameter = null;
     Expression expression = null;
     String collation = null;
@@ -21189,8 +21340,6 @@ KeyElement IndexColumnWithParams(): {
     List<IndexOption> operatorClassParameters = null;
     Token sortOrder = null;
     Token nullOrdering = null;
-    KeyElement column = null;
-    boolean postgres = Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect));
     boolean expressionParenthesized = true;
     Token prefix = null;
     Integer prefixLength = null;
@@ -21219,58 +21368,28 @@ KeyElement IndexColumnWithParams(): {
             if (columnName != null && prefix.image.length() <= 9) {
                 prefixLength = Integer.valueOf(prefix.image);
             } else {
-                columnParams.add("(" + prefix.image + ")");
+                leadingParams.add("(" + prefix.image + ")");
             }
         }
     ]
-    [ LOOKAHEAD("(", { !Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect)) }) parameter=CreateParameter() { columnParams.addAll(parameter); } ]
-    [ LOOKAHEAD(2) <K_COLLATE> collation=IndexKeyAttributeName()
-        { if (!postgres) { columnParams.add("COLLATE"); columnParams.add(collation); } } ]
+    [ LOOKAHEAD("(", { !isPostgreSqlDialect() }) parameter=CreateParameter() { leadingParams.addAll(parameter); } ]
+    [ LOOKAHEAD(2) <K_COLLATE> collation=IndexKeyAttributeName() ]
     [ LOOKAHEAD(2, IndexKeyAttributeName(), {
             getToken(1).kind == S_IDENTIFIER || getToken(1).kind == S_QUOTED_IDENTIFIER
-            || (Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
+            || (isPostgreSqlDialect()
                 && getToken(1).kind != K_ASC && getToken(1).kind != K_DESC
                 && getToken(1).kind != K_NULLS && getToken(1).kind != K_COLLATE
                 && getToken(1).kind != K_WITH && getToken(1).kind != K_WITHOUT) })
         operatorClass=IndexKeyAttributeName()
         [ LOOKAHEAD(2) operatorClassParameters=PostgreSqlOptions(false) ]
-        {
-            if (!postgres) {
-                columnParams.add(operatorClass);
-                if (operatorClassParameters != null) {
-                    columnParams.add(PlainSelect.getStringList(
-                            operatorClassParameters, true, true));
-                }
-            }
-        }
     ]
-    [ LOOKAHEAD(2) (sortOrder=<K_ASC> | sortOrder=<K_DESC>)
-        { if (!postgres) { columnParams.add(sortOrder.image); } } ]
-    [ LOOKAHEAD(2) <K_NULLS> (nullOrdering=<K_FIRST> | nullOrdering=<K_LAST>)
-        { if (!postgres) { columnParams.add("NULLS"); columnParams.add(nullOrdering.image); } } ]
-    ( LOOKAHEAD(2, { !Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect)) && getToken(1).kind != K_WITH && getToken(1).kind != K_WITHOUT }) parameter=CreateParameter() { columnParams.addAll(parameter); } )*
+    [ LOOKAHEAD(2) (sortOrder=<K_ASC> | sortOrder=<K_DESC>) ]
+    [ LOOKAHEAD(2) <K_NULLS> (nullOrdering=<K_FIRST> | nullOrdering=<K_LAST>) ]
+    ( LOOKAHEAD(2, { !isPostgreSqlDialect() && getToken(1).kind != K_WITH && getToken(1).kind != K_WITHOUT }) parameter=CreateParameter() { trailingParams.addAll(parameter); } )*
     {
-        column = expression != null
-                ? new KeyElement(expression,
-                        columnParams.isEmpty() ? null : columnParams)
-                : new KeyElement(columnName,
-                        columnParams.isEmpty() ? null : columnParams);
-        column.setCollation(collation);
-        column.setPrefixLength(prefixLength);
-        column.setExpressionParenthesized(expressionParenthesized);
-        if (operatorClass != null) {
-            column.setOperatorClass(operatorClass);
-            column.setOperatorClassParameters(operatorClassParameters);
-        }
-        if (sortOrder != null) {
-            column.setSortOrder(KeyElement.SortOrder.valueOf(
-                    sortOrder.image.toUpperCase(Locale.ROOT)));
-        }
-        if (nullOrdering != null) {
-            column.setNullOrdering(KeyElement.NullOrdering.valueOf(
-                    nullOrdering.image.toUpperCase(Locale.ROOT)));
-        }
-        return column;
+        return keyElement(columnName, expression, expressionParenthesized, prefixLength,
+                collation, operatorClass, operatorClassParameters, sortOrder, nullOrdering,
+                leadingParams, trailingParams);
     }
 }
 
@@ -21479,11 +21598,7 @@ void CreateIndexTailOption(CreateIndex statement, Index index):
         algorithmOrLock=IndexAlgorithmOrLockOption()
         { statement.addAlgorithmOrLockOptions(algorithmOrLock); }
         |
-        LOOKAHEAD(IndexSpecOption(), { !(getToken(1).kind == K_USING && getToken(2).kind == K_INDEX) })
-        option=IndexSpecOption() { index.getIndexOptions().addSpecOptions(option); }
-        |
-        parameter=CreateParameter()
-        { index.getIndexOptions().addSpecOptions(IndexSpecOption.raw(parameter)); }
+        option=IndexSpecOptionOrTokens() { index.getIndexOptions().addSpecOptions(option); }
     )
 }
 
@@ -22881,19 +22996,9 @@ DatabaseOption MySqlDatabaseOption():
 {
     [ <K_DEFAULT> { useDefault = true; } ]
     (
-        <K_CHARACTER> <K_SET> {
+        LOOKAHEAD({ isCharacterSetKeywordAt(1) }) name=CharacterSetKeyword() {
             kind = DatabaseOption.Kind.CHARACTER_SET;
-            name = "CHARACTER SET";
-        }
-        |
-        <K_CHAR> <K_SET> {
-            kind = DatabaseOption.Kind.CHARACTER_SET;
-            name = "CHAR SET";
-        }
-        |
-        LOOKAHEAD({ isKeywordAhead("CHARSET") }) ContextualKeyword("CHARSET") {
-            kind = DatabaseOption.Kind.CHARACTER_SET;
-            name = "CHARSET";
+            name = name.toUpperCase(Locale.ROOT);
         }
         |
         <K_COLLATE> {
@@ -23170,22 +23275,10 @@ TableElement TableIndexSpec(boolean createContext):
             }
         }
         |
-        typeToken=<K_INDEX>
+        ( typeToken=<K_INDEX> | typeToken=<K_KEY> )
         [ LOOKAHEAD({ getToken(1).kind != OPENING_BRACKET
                 && getToken(1).kind != K_USING }) indexName=ObjectName() ]
-        [ using=UsingIndexType() ]
-        columns=IndexColumnsWithParamsList()
-        TableIndexOptions(createContext, indexOptions)
-        {
-            index = new Index().withType(createContext ? typeToken.image : null)
-                    .withIndexKeyword(typeToken.image).withKind(Index.Kind.INDEX)
-                    .withName(indexName).withUsing(using).withColumns(columns)
-                    .withSpecOptions(indexOptions);
-        }
-        |
-        typeToken=<K_KEY>
-        [ LOOKAHEAD({ getToken(1).kind != OPENING_BRACKET
-                && getToken(1).kind != K_USING }) indexName=ObjectName() ]
+        clustering=SqlServerIndexClustering()
         [ using=UsingIndexType() ]
         columns=IndexColumnsWithParamsList()
         TableIndexOptions(createContext, indexOptions)
@@ -23233,11 +23326,7 @@ void TableIndexOptions(boolean createContext, List<IndexSpecOption> options):
                 && getToken(1).kind != K_DEFERRABLE && !isKeywordAhead("INITIALLY")
                 && !(getToken(1).kind == K_NOT && (getToken(2).kind == K_DEFERRABLE
                     || "VALID".equalsIgnoreCase(getToken(2).image))) })
-            (
-                LOOKAHEAD(IndexSpecOption()) option=IndexSpecOption() { options.add(option); }
-                |
-                parameter=CreateParameter() { options.add(IndexSpecOption.raw(parameter)); }
-            )
+            option=IndexSpecOptionOrTokens() { options.add(option); }
         )*
         |
         LOOKAHEAD({ !createContext })
@@ -23799,6 +23888,8 @@ TableOption CreateTableOption():
       |
       LOOKAHEAD({ isMySqlTableOptionAhead() }) option=MySqlTableOption()
       |
+      LOOKAHEAD({ isDefaultCollationOptionAhead() }) option=DefaultCollationTableOption()
+      |
       // Snowflake: COPY is reserved because it starts the COPY statement
       LOOKAHEAD({ getToken(1).kind == K_COPY && "GRANTS".equalsIgnoreCase(getToken(2).image) })
       <K_COPY> ContextualKeyword("GRANTS") { option = TableOption.raw("COPY", "GRANTS"); }
@@ -23886,15 +23977,7 @@ TableOption MySqlTableOption(): {
         |
         [ tk=<K_DEFAULT> { name = tk.image + " "; } ]
         (
-            tk=<K_CHARACTER> tk2=<K_SET> {
-                name += tk.image + " " + tk2.image;
-            }
-            |
-            tk=<K_CHAR> tk2=<K_SET> {
-                name += tk.image + " " + tk2.image;
-            }
-            |
-            tk=<S_IDENTIFIER> { name += tk.image; }
+            value=CharacterSetKeyword() { name += value; }
             |
             tk=<K_COLLATE> {
                 name += tk.image;
@@ -24026,6 +24109,30 @@ String MySqlSizeNumber():
 }
 
 /** Adapts CREATE's option nodes to the existing ALTER option APIs. */
+/**
+ * Oracle's DEFAULT COLLATION name of CREATE TABLE and ALTER TABLE: the collation of the columns
+ * declared without one. It is a COLLATE table option that keeps its spelling.
+ */
+TableOption DefaultCollationTableOption():
+{ Token keyword; Token collation; Token name; }
+{
+    keyword=<K_DEFAULT> collation=<S_IDENTIFIER> name=CharacterSetName()
+    {
+        return new TableOption(TableOption.Kind.COLLATE, keyword.image + " " + collation.image,
+                name.image, false);
+    }
+}
+
+AlterExpression AlterDefaultCollation():
+{ TableOption option; AlterExpressionTableOption action = new AlterExpressionTableOption(); }
+{
+    option=DefaultCollationTableOption()
+    {
+        action.setStructuredTableOption(option);
+        return action;
+    }
+}
+
 AlterExpression AlterSharedTableOption():
 {
     TableOption option;
@@ -24151,8 +24258,9 @@ ColDataType DataType():
             }
             (
                 // Signedness is parsed by ColDataType after the arguments. Do not consume
-                // CHARACTER when it starts the trailing CHARACTER SET clause.
-                LOOKAHEAD(2, { getToken(1).kind != K_CHARACTER || getToken(2).kind != K_SET })
+                // CHARACTER or CHAR when it starts the trailing character set clause, nor the
+                // BINARY attribute of a character type: CHAR BINARY is the type CHAR.
+                LOOKAHEAD(2, { !isCharacterSetKeywordAt(1) && !isTypeBinaryAttributeAhead() })
                 ( tk = <DATA_TYPE>
                     | tk=<K_CHARACTER>  | tk=<K_BIT> | tk=<K_BYTES> | tk=<K_BINARY> | tk=<K_BOOLEAN>
                     | tk=<K_CHAR> | tk=<K_JSON>  | tk=<K_STRING> ) { type += " " + tk.image; }
@@ -24220,7 +24328,13 @@ String TypeArgument(ColDataType type, boolean first):
         ( argument=SignedIntegerTypeArgument() | tk=<K_MAX> { argument = tk.image; } )
         [ LOOKAHEAD(2) ( unit=<K_BYTE> | unit=<K_CHAR> ) { argument += " " + unit.image; } ]
         |
-        ( tk=<S_CHAR_LITERAL> | tk=<S_IDENTIFIER> | tk=<DATA_TYPE> | tk=<K_CHAR> )
+        tk=<S_CHAR_LITERAL>
+        {
+            argument = tk.image;
+            type.setStringArgumentEscaping(plainStringEscaping());
+        }
+        |
+        ( tk=<S_IDENTIFIER> | tk=<DATA_TYPE> | tk=<K_CHAR> )
         { argument = tk.image; }
         |
         tk="*"
@@ -24432,9 +24546,11 @@ ColDataType ColDataType():
             { array.add(tk!=null?Integer.valueOf(tk.image):null); } "]" )+
             { colDataType.setArrayData(array); } ]
     )
+    // MySQL's BINARY attribute of a character type stands before or after the character set.
+    [ LOOKAHEAD({ getToken(1).kind == K_BINARY }) <K_BINARY>
+        { colDataType.setBinaryAttribute(ColDataType.BinaryAttribute.BEFORE_CHARACTER_SET); } ]
     [
-        LOOKAHEAD({ (getToken(1).kind == K_CHARACTER && getToken(2).kind == K_SET)
-                || isKeywordAhead("CHARSET") }) TypeCharacterSet(colDataType)
+        LOOKAHEAD({ isCharacterSetKeywordAt(1) }) TypeCharacterSet(colDataType)
         |
         // MySQL's ASCII, UNICODE and BYTE stand for CHARACTER SET latin1, ucs2 and binary.
         LOOKAHEAD({ Dialect.MYSQL.name().equals(getAsString(Feature.dialect))
@@ -24444,6 +24560,15 @@ ColDataType ColDataType():
         { colDataType.setCharacterSetSyntax(
                 ColDataType.CharacterSetSyntax.valueOf(tk.image.toUpperCase(Locale.ROOT))); }
     ]
+    [ LOOKAHEAD({ getToken(1).kind == K_BINARY && colDataType.getBinaryAttribute() == null })
+        <K_BINARY>
+        { colDataType.setBinaryAttribute(ColDataType.BinaryAttribute.AFTER_CHARACTER_SET); } ]
+    {
+        // without a character set the attribute has no position to keep
+        if (colDataType.getBinaryAttribute() != null && colDataType.getCharacterSet() == null) {
+            colDataType.setBinaryAttribute(ColDataType.BinaryAttribute.AFTER_CHARACTER_SET);
+        }
+    }
 
     {
         requireDdlSyntax(colDataType.getXmlTypeModifier() == null
@@ -24464,17 +24589,14 @@ ColDataType ColDataType():
 void TypeCharacterSet(ColDataType type):
 {
     Token name;
-    boolean abbreviated = false;
+    String keyword;
 }
 {
-    ( <K_CHARACTER> <K_SET>
-      | LOOKAHEAD({ isKeywordAhead("CHARSET") }) <S_IDENTIFIER> { abbreviated = true; } )
+    keyword=CharacterSetKeyword()
     name=CharacterSetName()
     {
         type.setCharacterSet(name.image);
-        type.setCharacterSetSyntax(abbreviated
-                ? ColDataType.CharacterSetSyntax.CHARSET
-                : ColDataType.CharacterSetSyntax.CHARACTER_SET);
+        type.setCharacterSetSyntax(characterSetSyntax(keyword));
     }
 }
 
@@ -26439,6 +26561,22 @@ String UsingIndexType() :
 }
 
 /** MySQL's index_option, shared by CREATE INDEX and the key definitions of CREATE/ALTER TABLE. */
+/** A typed index option where the words form one, otherwise the next tokens kept as written. */
+IndexSpecOption IndexSpecOptionOrTokens():
+{
+    IndexSpecOption option;
+    List<String> parameter;
+}
+{
+    (
+        LOOKAHEAD(IndexSpecOption(), { !(getToken(1).kind == K_USING && getToken(2).kind == K_INDEX) })
+        option=IndexSpecOption()
+        |
+        parameter=CreateParameter() { option = IndexSpecOption.raw(parameter); }
+    )
+    { return option; }
+}
+
 IndexSpecOption IndexSpecOption():
 {
     Token token;
@@ -26463,6 +26601,9 @@ IndexSpecOption IndexSpecOption():
         <K_COMMENT> token=<S_CHAR_LITERAL> { option = IndexSpecOption.comment(stringValue(token)); }
         |
         <K_VISIBLE> { option = IndexSpecOption.visibility(true); }
+        |
+        // CockroachDB spells an invisible index NOT VISIBLE
+        LOOKAHEAD(2) <K_NOT> <K_VISIBLE> { option = IndexSpecOption.notVisible(); }
         |
         <K_INVISIBLE> { option = IndexSpecOption.visibility(false); }
     )
@@ -26965,6 +27106,7 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
     CheckConstraint checkCs = null;
     IndexOptions.Clustering clustering = null;
     String using = null;
+    List<KeyElement> keyColumns = null;
 }
 {
     <K_CONSTRAINT>
@@ -26979,8 +27121,8 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
               index = new KeyConstraint().withType(alterExp.getConstraintType())
                       .withIndexName(sk3).withUseConstraintKeyword(true);
             }
-            columnNames=ColumnsNamesList() {
-              index.setColumnsNames(columnNames);
+            keyColumns=IndexKeyColumns(true) {
+              index.setColumns(keyColumns);
               alterExp.setConstraint(index);
             }
         )
@@ -26992,17 +27134,19 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
                 constraints=AlterExpressionConstraintState() { alterExp.setConstraints(constraints); }
             )
             |
-            ( tk=<K_PRIMARY> tk2=<K_KEY>
+            (
+                ( tk=<K_PRIMARY> tk2=<K_KEY>
+                    | tk=<K_UNIQUE> { tk2 = null; } [ tk2=<K_KEY> | tk2=<K_INDEX> ] )
                 clustering=SqlServerIndexClustering()
                 [ LOOKAHEAD({ getToken(1).kind == K_USING && getToken(2).kind != K_INDEX })
                     using=UsingIndexType() ]
-                columnNames=ColumnsNamesList()
+                keyColumns=IndexKeyColumns(true)
                 {
                     index = new KeyConstraint()
                         .withName(sk3)
-                        .withType(tk.image + " " + tk2.image)
+                        .withType(tk.image + (tk2 != null ? " " + tk2.image : ""))
                         .withClustering(clustering).withUsing(using)
-                        .withColumnsNames(columnNames);
+                        .withColumns(keyColumns);
                     alterExp.setConstraint(index);
                 }
                 AlterExpressionConstraintTail(alterExp, index)
@@ -27026,23 +27170,6 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
                     checkCs.setNoInherit(true);
                 } ]
                 { alterExp.setConstraint(checkCs); }
-            )
-            |
-            (
-                tk=<K_UNIQUE> (tk2=<K_KEY> | tk2=<K_INDEX>)?
-                  clustering=SqlServerIndexClustering()
-                  [ LOOKAHEAD({ getToken(1).kind == K_USING && getToken(2).kind != K_INDEX })
-                      using=UsingIndexType() ]
-                  columnNames=ColumnsNamesList()
-                  {
-                      index = new KeyConstraint()
-                        .withName(sk3)
-                        .withType(tk.image + (tk2!=null?" " + tk2.image:""))
-                        .withClustering(clustering).withUsing(using)
-                        .withColumnsNames(columnNames);
-                      alterExp.setConstraint(index);
-                  }
-                  AlterExpressionConstraintTail(alterExp, index)
             )
             |
             (
@@ -27278,6 +27405,8 @@ AlterExpression AlterExpressionAddAlterModify():
     AlterExpression.ColumnDataType alterExpressionColumnDataType = null;
     AlterExpression.ColumnDropNotNull alterExpressionColumnDropNotNull = null;
     List<IndexSpecOption> indexSpec = new ArrayList<IndexSpecOption>();
+    List<TableElement> addListElements = new ArrayList<TableElement>();
+    boolean addListHasConstraint = false;
 }
 {
     (
@@ -27379,7 +27508,10 @@ AlterExpression AlterExpressionAddAlterModify():
                     { alterExp.addColDropNotNull( alterExpressionColumnDropNotNull);}
                 |
                 LOOKAHEAD(2) alterExpressionColumnDataType = AlterExpressionColumnDataType()
-                    { alterExp.addColDataType(alterExpressionColumnDataType); }
+                    {
+                        alterExp.addColDataType(alterExpressionColumnDataType);
+                        addListElements.add(alterExpressionColumnDataType);
+                    }
                 // T-SQL and Snowflake let one ADD list several columns and table
                 // constraints without repeating ADD.
                 (
@@ -27392,12 +27524,27 @@ AlterExpression AlterExpressionAddAlterModify():
                         LOOKAHEAD({ getToken(1).kind == K_CONSTRAINT || getToken(1).kind == K_CHECK
                                 || getToken(1).kind == K_PRIMARY || getToken(1).kind == K_UNIQUE
                                 || getToken(1).kind == K_FOREIGN })
-                        element=TableConstraint(false) { setAlterTableElement(alterExp, element); }
+                        element=TableConstraint(false)
+                            {
+                                addListElements.add(element);
+                                addListHasConstraint = true;
+                            }
                         |
                         alterExpressionColumnDataType = AlterExpressionColumnDataType()
-                            { alterExp.addColDataType(alterExpressionColumnDataType); }
+                            {
+                                alterExp.addColDataType(alterExpressionColumnDataType);
+                                addListElements.add(alterExpressionColumnDataType);
+                            }
                     )
                 )*
+                {
+                    // A list with table constraints keeps every element in source order, each
+                    // with its own clauses; a list of columns only keeps the column list.
+                    if (addListHasConstraint) {
+                        alterExp.setAddGroupElements(addListElements);
+                        alterExp.useBrackets(false);
+                    }
+                }
             )
         )
         |
@@ -27649,6 +27796,8 @@ AlterExpression AlterExpression():
         LOOKAHEAD({ isMySqlTableOptionAhead() })
         alterExp=AlterSharedTableOption()
       |
+        LOOKAHEAD({ isDefaultCollationOptionAhead() }) alterExp=AlterDefaultCollation()
+      |
         LOOKAHEAD({ getToken(1).kind == K_ALTER && getToken(2).kind == K_CONSTRAINT
                 && isPostgreSqlConstraintAttributeAhead(4) }) alterExp=AlterConstraintAttributes()
       |
@@ -27717,8 +27866,7 @@ AlterExpression AlterExpression():
           alterExp.setConvertType(AlterExpression.ConvertType.CONVERT_TO);
         }
         <K_TO>
-        ( <K_CHARACTER> <K_SET>
-          | LOOKAHEAD({ isKeywordAhead("CHARSET") }) <S_IDENTIFIER> { alterExp.setUseCharsetKeyword(true); } )
+        sk3=CharacterSetKeyword() { alterExp.setUseCharsetKeyword("CHARSET".equalsIgnoreCase(sk3)); }
         ( tk=<K_DEFAULT> | tk=CharacterSetName() ) { alterExp.setCharacterSet(tk.image); }
         [ LOOKAHEAD(2) <K_COLLATE> tk2=CharacterSetName() { alterExp.setCollation(tk2.image); }]
         )
@@ -29754,22 +29902,22 @@ List<Sequence.Parameter> SequenceParameters():
 Sequence.Parameter SequenceParameter():
 {
     Sequence.ParameterType type;
-    Long value = null;
+    java.math.BigInteger value = null;
     Token token;
     boolean withKeyword = false;
 }
 {
     (
-        <K_INCREMENT> [ <K_BY> { withKeyword = true; } ] value=SequenceParameterValue()
+        <K_INCREMENT> [ <K_BY> { withKeyword = true; } ] value=SequenceNumber()
         { type = withKeyword ? Sequence.ParameterType.INCREMENT_BY : Sequence.ParameterType.INCREMENT; }
         |
-        <K_START> [ <K_WITH> { withKeyword = true; } ] value=SequenceParameterValue()
+        <K_START> [ <K_WITH> { withKeyword = true; } ] value=SequenceNumber()
         { type = withKeyword ? Sequence.ParameterType.START_WITH : Sequence.ParameterType.START; }
         |
-        <K_RESTART> [ LOOKAHEAD(2) <K_WITH> value=SequenceParameterValue() ]
+        <K_RESTART> [ LOOKAHEAD(2) <K_WITH> value=SequenceNumber() ]
         { type = Sequence.ParameterType.RESTART_WITH; }
         |
-        ( token=<K_MINVALUE> | token=<K_MAXVALUE> | token=<K_CACHE> ) value=SequenceParameterValue()
+        ( token=<K_MINVALUE> | token=<K_MAXVALUE> | token=<K_CACHE> ) value=SequenceNumber()
         { type = Sequence.ParameterType.valueOf(token.image.toUpperCase(Locale.ROOT)); }
         |
         <K_NO> ( token=<K_MINVALUE> | token=<K_MAXVALUE> | token=<K_CYCLE> )
@@ -29780,7 +29928,7 @@ Sequence.Parameter SequenceParameter():
             | token=<K_NOKEEP> | token=<K_SESSION> | token=<K_GLOBAL> )
         { type = Sequence.ParameterType.valueOf(token.image.toUpperCase(Locale.ROOT)); }
     )
-    { return new Sequence.Parameter(type).withValue(value); }
+    { return new Sequence.Parameter(type).withBigIntegerValue(value); }
 }
 
 Long SequenceParameterValue():
@@ -29791,6 +29939,20 @@ Long SequenceParameterValue():
 {
     [ sign="-" | sign="+" ] value=<S_LONG>
     { return Long.valueOf((sign == null ? "" : sign.image) + value.image); }
+}
+
+/**
+ * A signed integer of a sequence option. Oracle allows up to 28 digits, as in its default
+ * {@code MAXVALUE 9999999999999999999999999999}, so the value is not limited to a long.
+ */
+java.math.BigInteger SequenceNumber():
+{
+    Token sign = null;
+    Token value;
+}
+{
+    [ sign="-" | sign="+" ] value=<S_LONG>
+    { return new java.math.BigInteger((sign == null ? "" : sign.image) + value.image); }
 }
 
 SequenceOwnership SequenceOwnership():
@@ -30024,7 +30186,7 @@ Statement Create():
          *  Create Index uses CreateParameter() which allows all kind of tokens
          *  it can conflict with other statements and must be at the end right now
          */
-        statement = CreateIndex()
+        statement = CreateIndex() { ((CreateIndex) statement).setOrReplace(isUsingOrReplace); }
         |
         captureRest = captureRest()
         { statement = unsupportedCreate(isUsingOrReplace, captureRest); }

@@ -10,6 +10,7 @@
 package net.sf.jsqlparser.statement.create.table;
 
 import net.sf.jsqlparser.expression.IntervalQualifier;
+import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 
@@ -75,10 +76,21 @@ public class ColDataType extends ASTNodeAccessImpl {
 
     /**
      * Spelling of a character set clause. The MySQL shorthands ASCII, UNICODE and BYTE also select
-     * a character set: latin1, ucs2 and binary.
+     * a character set: latin1, ucs2 and binary. CHAR_SET is MySQL's CHAR SET.
      */
     public enum CharacterSetSyntax {
-        CHARACTER_SET, CHARSET, ASCII, UNICODE, BYTE
+        CHARACTER_SET, CHARSET, ASCII, UNICODE, BYTE, CHAR_SET
+    }
+
+    /**
+     * MySQL's BINARY attribute of a character type, which selects the binary collation of the
+     * column's character set. It is not the character set named binary: {@code VARCHAR(3)
+     * CHARACTER SET binary} is a binary string type, {@code VARCHAR(3) CHARACTER SET latin1 BINARY}
+     * a character type. The value tells on which side of the character set the attribute is
+     * written; without a character set it is AFTER_CHARACTER_SET.
+     */
+    public enum BinaryAttribute {
+        BEFORE_CHARACTER_SET, AFTER_CHARACTER_SET
     }
 
     /** The name, without the arguments. */
@@ -90,8 +102,11 @@ public class ColDataType extends ASTNodeAccessImpl {
      * arguments the parser kept in the name, or null when it returns the name.
      */
     private String legacyDataType;
+    /** How the parser read the strings among the arguments, or null when it read none. */
+    private StringValue.Escaping stringArgumentEscaping;
     private String characterSet;
     private CharacterSetSyntax characterSetSyntax = CharacterSetSyntax.CHARACTER_SET;
+    private BinaryAttribute binaryAttribute;
     private IntervalQualifier intervalQualifier;
     private List<Integer> arrayData = new ArrayList<Integer>();
     private boolean usingArrayKeyword;
@@ -204,6 +219,7 @@ public class ColDataType extends ASTNodeAccessImpl {
      * The arguments in parentheses after the name, each as written, e.g. [255] for VARCHAR(255),
      * [10, 2] for DECIMAL(10, 2), [MAX] for VARCHAR(MAX), [10 CHAR] for VARCHAR2(10 CHAR) or ['a',
      * 'b'] for ENUM('a', 'b'). Returns null when the type has no arguments.
+     * {@link #getStringArguments()} reads the strings among them.
      */
     public List<String> getTypeArguments() {
         return argumentsStringList;
@@ -216,6 +232,58 @@ public class ColDataType extends ASTNodeAccessImpl {
     public void setTypeArguments(List<String> typeArguments) {
         legacyDataType = null;
         argumentsStringList = typeArguments;
+    }
+
+    /**
+     * The arguments that are string literals, in order, such as the values of ENUM('a', 'b') or
+     * SET('a', 'b'); empty when there are none. {@link StringValue#getNotExcapedValue()} returns
+     * the value a literal stands for: {@code it's} for {@code 'it''s'}. The literals are read from
+     * {@link #getTypeArguments()} at each call, so changing them does not change this type.
+     */
+    public List<StringValue> getStringArguments() {
+        List<StringValue> strings = new ArrayList<>();
+        if (argumentsStringList != null) {
+            for (String argument : argumentsStringList) {
+                StringValue string = stringArgument(argument);
+                if (string != null) {
+                    strings.add(string);
+                }
+            }
+        }
+        return strings;
+    }
+
+    private StringValue stringArgument(String argument) {
+        if (argument == null) {
+            return null;
+        }
+        StringValue string = new StringValue(argument);
+        // the parser keeps an argument in double quotes only where they enclose a string
+        boolean quoted = argument.endsWith("'") && !argument.equals(string.getValue())
+                || stringArgumentEscaping != null && "\"".equals(string.getQuoteStr());
+        if (!quoted) {
+            return null;
+        }
+        if ("E".equalsIgnoreCase(string.getPrefix())) {
+            string.setEscaping(StringValue.Escaping.POSTGRESQL_ESCAPE_STRING);
+        } else if (stringArgumentEscaping != null
+                && string.getEscaping() == StringValue.Escaping.STANDARD) {
+            string.setEscaping(stringArgumentEscaping);
+        }
+        return string;
+    }
+
+    /**
+     * How {@link #getStringArguments()} reads a backslash. The parser sets it from the dialect; it
+     * is null for a type without string arguments and for a type that was not parsed, whose strings
+     * are read as standard SQL. It does not take part in {@link #equals(Object)}.
+     */
+    public StringValue.Escaping getStringArgumentEscaping() {
+        return stringArgumentEscaping;
+    }
+
+    public void setStringArgumentEscaping(StringValue.Escaping stringArgumentEscaping) {
+        this.stringArgumentEscaping = stringArgumentEscaping;
     }
 
     public ColDataType withTypeArguments(List<String> typeArguments) {
@@ -446,6 +514,20 @@ public class ColDataType extends ASTNodeAccessImpl {
         } else if (characterSetSyntax == CharacterSetSyntax.BYTE) {
             characterSet = "binary";
         }
+    }
+
+    /** MySQL's BINARY attribute of a character type, or null when the type has none. */
+    public BinaryAttribute getBinaryAttribute() {
+        return binaryAttribute;
+    }
+
+    public void setBinaryAttribute(BinaryAttribute binaryAttribute) {
+        this.binaryAttribute = binaryAttribute;
+    }
+
+    public ColDataType withBinaryAttribute(BinaryAttribute binaryAttribute) {
+        setBinaryAttribute(binaryAttribute);
+        return this;
     }
 
     private static boolean isShorthand(CharacterSetSyntax syntax) {
@@ -718,6 +800,16 @@ public class ColDataType extends ASTNodeAccessImpl {
     }
 
     private String characterSetClause() {
+        String characterSetOnly = characterSetOnlyClause();
+        if (binaryAttribute == null) {
+            return characterSetOnly;
+        }
+        return binaryAttribute == BinaryAttribute.BEFORE_CHARACTER_SET
+                ? " BINARY" + characterSetOnly
+                : characterSetOnly + " BINARY";
+    }
+
+    private String characterSetOnlyClause() {
         if (characterSet == null) {
             return "";
         }
@@ -728,6 +820,8 @@ public class ColDataType extends ASTNodeAccessImpl {
                 return " " + characterSetSyntax;
             case CHARSET:
                 return " CHARSET " + characterSet;
+            case CHAR_SET:
+                return " CHAR SET " + characterSet;
             default:
                 return " CHARACTER SET " + characterSet;
         }
@@ -836,6 +930,7 @@ public class ColDataType extends ASTNodeAccessImpl {
                 && Objects.equals(getArgumentsStringList(), that.getArgumentsStringList())
                 && Objects.equals(characterSet, that.characterSet)
                 && characterSetSyntax == that.characterSetSyntax
+                && binaryAttribute == that.binaryAttribute
                 && Objects.equals(intervalQualifier, that.intervalQualifier)
                 && Objects.equals(arrayData, that.arrayData)
                 && usingArrayKeyword == that.usingArrayKeyword
@@ -855,6 +950,7 @@ public class ColDataType extends ASTNodeAccessImpl {
         result = 31 * result + Objects.hashCode(getArgumentsStringList());
         result = 31 * result + Objects.hashCode(characterSet);
         result = 31 * result + Objects.hashCode(characterSetSyntax);
+        result = 31 * result + Objects.hashCode(binaryAttribute);
         result = 31 * result + Objects.hashCode(intervalQualifier);
         result = 31 * result + Objects.hashCode(arrayData);
         result = 31 * result + Boolean.hashCode(usingArrayKeyword);

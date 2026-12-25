@@ -104,12 +104,12 @@ final class RoutineBodyBoundary {
         if (previousKind == K_END && isEndQualifier(token)) {
             return;
         }
-        if (!acceptRoutineHeader(token)) {
+        if (!acceptRoutineHeader(token, next)) {
             acceptBodyToken(token, next);
         }
     }
 
-    private boolean acceptRoutineHeader(Token token) {
+    private boolean acceptRoutineHeader(Token token, Token next) {
         int kind = token.kind;
         if (kind == K_RETURNS && !bodyStarted) {
             standardReturns = true;
@@ -123,11 +123,26 @@ final class RoutineBodyBoundary {
         if (!compoundBody && (kind == K_AS || kind == K_IS)
                 && (!bodyStarted || statementKind == K_RETURN && !standardReturns
                         || statementKind == K_SET)) {
-            declarations = true;
-            bodyStarted = false;
+            if (!declarations && isInlineBody(next)) {
+                bodyStarted = true;
+                completed = true;
+            } else {
+                declarations = true;
+                bodyStarted = false;
+            }
             return true;
         }
         return false;
+    }
+
+    /**
+     * A declaration section never starts with a parenthesis, RETURN or EXTERNAL, so an AS or IS
+     * followed by one of them carries the whole body: a parenthesised expression, a T-SQL inline
+     * table function or an external name. Such a routine ends at its own semicolon.
+     */
+    private static boolean isInlineBody(Token next) {
+        return next.kind == OPENING_BRACKET || next.kind == K_RETURN
+                || keyword(next, "EXTERNAL");
     }
 
     private void acceptBodyToken(Token token, Token next) {

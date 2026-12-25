@@ -154,7 +154,10 @@ public class Column extends ASTNodeAccessImpl implements Expression, MultiPartNa
 
     public void setName(String name, boolean splitNamesOnDelimiter) {
         if (name.contains(".") && splitNamesOnDelimiter) {
-            List<String> parts = splitName(name);
+            List<String> parts = MultiPartName.splitQualifiedName(name);
+            while (!parts.isEmpty() && parts.get(parts.size() - 1).isEmpty()) {
+                parts.remove(parts.size() - 1);
+            }
             if (parts.size() == 1 && MultiPartName.isQuoted(name)) {
                 parts.clear();
                 for (String identifier : MultiPartName.unquote(name).split("\\.")) {
@@ -181,34 +184,6 @@ public class Column extends ASTNodeAccessImpl implements Expression, MultiPartNa
         }
     }
 
-    private static List<String> splitName(String name) {
-        List<String> parts = new ArrayList<>();
-        int start = 0;
-        char quote = 0;
-        for (int i = 0; i < name.length(); i++) {
-            char ch = name.charAt(i);
-            if (quote != 0) {
-                if (ch == quote) {
-                    if (i + 1 < name.length() && name.charAt(i + 1) == quote) {
-                        i++;
-                    } else {
-                        quote = 0;
-                    }
-                }
-            } else if (ch == '"' || ch == '`' || ch == '[') {
-                quote = ch == '[' ? ']' : ch;
-            } else if (ch == '.') {
-                parts.add(name.substring(start, i));
-                start = i + 1;
-            }
-        }
-        parts.add(name.substring(start));
-        while (!parts.isEmpty() && parts.get(parts.size() - 1).isEmpty()) {
-            parts.remove(parts.size() - 1);
-        }
-        return parts;
-    }
-
     public String getTableDelimiter() {
         return tableDelimiter;
     }
@@ -233,6 +208,15 @@ public class Column extends ASTNodeAccessImpl implements Expression, MultiPartNa
     @Override
     public String getUnquotedName() {
         return MultiPartName.unquote(columnName);
+    }
+
+    /**
+     * The column name without its quotes and with doubled quotes inside resolved.
+     *
+     * @see MultiPartName#decodeIdentifier(String)
+     */
+    public String getDecodedName() {
+        return MultiPartName.decodeIdentifier(columnName);
     }
 
     public String getFullyQualifiedName(boolean aliases) {
@@ -280,8 +264,7 @@ public class Column extends ASTNodeAccessImpl implements Expression, MultiPartNa
     @Override
     public String toString() {
         return getFullyQualifiedName(true)
-                + (oldOracleJoinSyntax != SupportsOldOracleJoinSyntax.NO_ORACLE_JOIN ? "(+)" : "")
-                + (commentText != null ? " /* " + commentText + "*/ " : "");
+                + (oldOracleJoinSyntax != SupportsOldOracleJoinSyntax.NO_ORACLE_JOIN ? "(+)" : "");
     }
 
     public Column withTable(Table table) {

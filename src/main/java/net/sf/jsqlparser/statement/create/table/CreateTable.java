@@ -232,20 +232,7 @@ public class CreateTable extends ASTNodeAccessImpl implements Statement {
 
     private static void addConstraints(TableElement element,
             List<ConstraintDeclaration> declarations) {
-        if (element instanceof ColumnDefinition) {
-            ColumnDefinition column = (ColumnDefinition) element;
-            if (column.getColumnOptions() != null) {
-                for (ColumnOption option : column.getColumnOptions()) {
-                    if (option.getKind() == ColumnOption.Kind.CONSTRAINT
-                            && option.getConstraint() != null
-                            || option.getConstraintKind() != ConstraintKind.OTHER) {
-                        declarations.add(new ConstraintDeclaration(column, option));
-                    }
-                }
-            }
-        } else if (element instanceof NamedConstraint) {
-            declarations.add(new ConstraintDeclaration((NamedConstraint) element));
-        }
+        declarations.addAll(ConstraintDeclaration.fromElement(element));
     }
 
     public void setIndexes(List<Index> list) {

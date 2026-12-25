@@ -11,6 +11,7 @@ package net.sf.jsqlparser.statement.select;
 
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.JdbcParameter;
+import net.sf.jsqlparser.expression.operators.relational.IsDistinctExpression;
 import net.sf.jsqlparser.expression.operators.relational.LikeExpression;
 import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -34,6 +35,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class SQLiteTest {
     @ParameterizedTest
@@ -57,6 +59,32 @@ public class SQLiteTest {
         TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT title match FROM docs");
         TestUtils.assertSqlCanBeParsedAndDeparsed(
                 "SELECT MATCH(title) AGAINST ('alpha') FROM docs");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"IS", "IS NOT"})
+    void testIsOperator(String operator) throws JSQLParserException {
+        String sql = "SELECT id FROM nodes WHERE parent " + operator + " ?";
+        PlainSelect select = (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed(sql, false,
+                parser -> parser.withDialect(Dialect.SQLITE));
+        IsDistinctExpression is =
+                assertInstanceOf(IsDistinctExpression.class, select.getWhere());
+        assertTrue(is.isUseIsOperator());
+        assertEquals(operator.equals("IS"), is.isNot());
+        assertInstanceOf(JdbcParameter.class, is.getRightExpression());
+        assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(sql));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT a IS b, a IS NOT b + 1 FROM t",
+            "SELECT * FROM t JOIN u ON t.a IS u.a AND t.b IS NOT u.b",
+            "SELECT * FROM t WHERE a IS (SELECT max(b) FROM u) OR NOT a IS 'x'",
+            "SELECT * FROM t WHERE a IS NULL AND b IS NOT NULL AND c IS TRUE AND a IS b",
+            "SELECT * FROM t WHERE a IS DISTINCT FROM b AND a IS NOT DISTINCT FROM c"})
+    void testIsOperatorBesideTheOtherIsPredicates(String sql) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sql, false,
+                parser -> parser.withDialect(Dialect.SQLITE));
     }
 
     @Test
