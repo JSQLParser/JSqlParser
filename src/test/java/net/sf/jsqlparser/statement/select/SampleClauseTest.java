@@ -67,4 +67,17 @@ class SampleClauseTest {
                 "TABLESAMPLE SYSTEM (10 PERCENT);";
         TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM a JOIN b TABLESAMPLE BERNOULLI (10) ON a.id = b.id",
+            "SELECT * FROM a TABLESAMPLE SYSTEM (10) LEFT JOIN b AS c TABLESAMPLE SYSTEM (20) REPEATABLE (3) ON a.id = c.id",
+            "SELECT * FROM a, b SAMPLE (10)",
+            "SELECT * FROM a TABLESAMPLE (10 PERCENT) WITH (NOLOCK)",
+            "UPDATE a SET x = 1 FROM b TABLESAMPLE BERNOULLI (10) WHERE a.id = b.id",
+            "DELETE FROM a USING b TABLESAMPLE BERNOULLI (10) WHERE a.id = b.id"
+    })
+    void testSampleClauseOfAnyTableIsDeparsed(String sqlStr) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+    }
 }
