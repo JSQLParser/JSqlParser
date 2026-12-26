@@ -32,6 +32,11 @@ public class BitwiseOr extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_BITWISE;
+    }
+
+    @Override
     public BitwiseOr withLeftExpression(Expression arg0) {
         return (BitwiseOr) super.withLeftExpression(arg0);
     }
