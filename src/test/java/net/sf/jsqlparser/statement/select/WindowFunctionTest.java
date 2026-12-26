@@ -60,7 +60,8 @@ public class WindowFunctionTest {
                 "SELECT SUM(x) OVER (ORDER BY x ROWS 1 IN (1) PRECEDING) FROM t", true);
         TestUtils.assertSqlCanBeParsedAndDeparsed(
                 "SELECT SUM(x) OVER (ORDER BY x ROWS BETWEEN CURRENT ROW "
-                        + "AND 1 IN (1) FOLLOWING) FROM t", true);
+                        + "AND 1 IN (1) FOLLOWING) FROM t",
+                true);
     }
 
     @Test
