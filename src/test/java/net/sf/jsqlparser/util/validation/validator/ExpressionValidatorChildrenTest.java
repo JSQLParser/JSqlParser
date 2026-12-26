@@ -47,6 +47,8 @@ class ExpressionValidatorChildrenTest {
             "STRING_AGG(a ORDER BY zz) OVER (PARTITION BY b)",
             "ANY_VALUE(a HAVING MAX zz) OVER (PARTITION BY b)",
             "JSON_ARRAYAGG(a) OVER (ORDER BY b ROWS zz PRECEDING)",
+            "f(a, b, c, d, zz) OVER (PARTITION BY e)",
+            "quantile(0.95)(zz) FILTER (WHERE a > 1)",
             "a LIKE b ESCAPE zz",
             "a AT TIME ZONE zz",
             "a -> zz",

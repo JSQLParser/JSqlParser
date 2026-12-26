@@ -1163,6 +1163,12 @@ public class TablesNamesFinder<Void>
         if (analytic.getOffset() != null) {
             analytic.getOffset().accept(this, context);
         }
+        if (analytic.getAdditionalParameters() != null) {
+            visit(analytic.getAdditionalParameters(), context);
+        }
+        if (analytic.getChainedParameters() != null) {
+            visit(analytic.getChainedParameters(), context);
+        }
         visitAggregateModifiers(analytic.getKeep(), analytic.getHavingClause(),
                 analytic.getKeywordArguments(), analytic.getLimit(), context);
         if (analytic.getFilterExpression() != null) {
