@@ -782,6 +782,8 @@ public class ExpressionValidator extends AbstractValidator<Expression>
         validateOptionalExpression(aexpr.getExpression(), this);
         validateOptionalExpression(aexpr.getOffset(), this);
         validateOptionalExpression(aexpr.getDefaultValue(), this);
+        validateOptionalExpressionList(aexpr.getAdditionalParameters());
+        validateOptionalExpressionList(aexpr.getChainedParameters());
         validateOptionalExpression(aexpr.getKeep(), this);
         validateOptionalExpressionList(aexpr.getPartitionExpressionList());
         validateOptionalOrderByElements(aexpr.getOrderByElements());

@@ -2715,6 +2715,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return false;
         }
 
+        // MySQL's LOCK IN SHARE MODE locking clause, not an alias
+        if (kind == K_LOCK && getToken(2).kind == K_IN && getToken(3).kind == K_SHARE) {
+            return false;
+        }
+
         // GRANT after a CREATE SCHEMA element starts the next element
         if (kind == K_GRANT && schemaElementDepth > 0) {
             return false;
@@ -11947,6 +11952,7 @@ Update UpdateWithWithItems( List<WithItem<?>> withItems ):
 Update Update():
 {
     Update update = new Update();
+    Top top;
     TableReference target;
     List<MySQLIndexHint> indexHints;
     ForPortionClause forPortionClause;
@@ -11970,6 +11976,8 @@ Update Update():
 }
 {
    <K_UPDATE> { update.setOracleHint(getOracleHint()); }
+    // T-SQL: the parentheses are required here, other than in a SELECT
+    [ LOOKAHEAD(<K_TOP> "(") top=Top() { update.setTop(top); } ]
     // SQLite: UPDATE OR <algorithm>; ABORT and FAIL are not keywords of the parser
     [ <K_OR> algorithm=RelObjectName()
         { update.setConflictAlgorithm(updateOrAlgorithm(algorithm)); } ]
@@ -12188,7 +12196,7 @@ ColumnDefinition InsertBulkColumn():
 }
 {
     name=ObjectName() type=ColDataType() { column = new ColumnDefinition(name, type); }
-    [ <K_COLLATE> collation=ObjectName() { column.setColumnSpecs(Arrays.asList("COLLATE", collation)); } ]
+    [ <K_COLLATE> collation=ObjectName() { column.addColumnOptions(ColumnOption.raw("COLLATE", collation)); } ]
     { return column; }
 }
 
@@ -12716,6 +12724,7 @@ Delete DeleteWithWithItems( List<WithItem<?>> withItems ):
 Delete Delete():
 {
     Delete delete = new Delete();
+    Top top;
     Table table = null;
     TableReference target;
     String cursorName;
@@ -12742,6 +12751,8 @@ Delete Delete():
 }
 {
     <K_DELETE> { delete.setOracleHint(getOracleHint()); }
+    // T-SQL: the parentheses are required here, other than in a SELECT
+    [ LOOKAHEAD(<K_TOP> "(") top=Top() { delete.setTop(top); } ]
     [ LOOKAHEAD(2) <K_LOW_PRIORITY> { modifierPriority = DeleteModifierPriority.LOW_PRIORITY; }]
     [ LOOKAHEAD(2) <K_QUICK> { modifierQuick = true; }]
     [ LOOKAHEAD(2) <K_IGNORE> { modifierIgnore = true; }]
@@ -14402,6 +14413,13 @@ PlainSelect PlainSelect() #PlainSelect:
             { plainSelect.setOrderByElements(orderByElements); plainSelect.setForUpdateBeforeOrderBy(true); }
         ]
         [ LOOKAHEAD(2) interpolateElements = InterpolateClause() { plainSelect.setInterpolate(interpolateElements); } ]
+    ]
+    // MySQL's older spelling of FOR SHARE; MariaDB also takes WAIT, NOWAIT and SKIP LOCKED after it
+    [ LOOKAHEAD(<K_LOCK> <K_IN>, { plainSelect.getForMode() == null })
+        <K_LOCK> <K_IN> <K_SHARE> <K_MODE> { plainSelect.setForMode(ForMode.LOCK_IN_SHARE_MODE); }
+        [ LOOKAHEAD(1, <K_WAIT>) wait = Wait() { plainSelect.setWait(wait); } ]
+        [ LOOKAHEAD(2) (<K_NOWAIT> { plainSelect.setNoWait(true); }
+               | <K_SKIP> <K_LOCKED> { plainSelect.setSkipLocked(true); }) ]
     ]
     [ LOOKAHEAD({ isMySqlSelectIntoAhead() })
         {
@@ -23577,7 +23595,8 @@ KeyElement PostgreSqlExcludeElement():
         |
         ( operator="=" | operator=<OP_NOTEQUALSSTANDARD> | operator=<OP_NOTEQUALSBANG> | operator="<" | operator=">"
             | operator=<OP_MINORTHANEQUALS> | operator=<OP_GREATERTHANEQUALS> | operator="&&" | operator="@>" | operator="<@" )
-        { column.setExclusionOperator(operator.image); }
+        { column.setExclusionOperatorReference(
+                new ExclusionOperator().withName(operator.image)); }
     )
     { return column; }
 }
@@ -26148,7 +26167,18 @@ Drop Drop():
             }
         )
     )*
-    [ <K_CASCADE> { behavior = CascadeBehavior.CASCADE; } | <K_RESTRICT> { behavior = CascadeBehavior.RESTRICT; } ]
+    [
+        // Oracle DROP TABLE t CASCADE CONSTRAINTS, kept as plain parameters like in ALTER TABLE
+        LOOKAHEAD(2) <K_CASCADE> <K_CONSTRAINTS> { dropArgs.add("CASCADE"); dropArgs.add("CONSTRAINTS"); }
+        | <K_CASCADE> { behavior = CascadeBehavior.CASCADE; }
+        | <K_RESTRICT> { behavior = CascadeBehavior.RESTRICT; }
+    ]
+    [
+        // Oracle DROP TABLE t [ CASCADE CONSTRAINTS ] PURGE
+        LOOKAHEAD({ getToken(1).kind == K_PURGE && behavior == null
+                && drop.getObjectType() == Drop.ObjectType.TABLE })
+        <K_PURGE> { dropArgs.add("PURGE"); }
+    ]
     {
         // a cast, transform or operator signature is followed by CASCADE or RESTRICT only
         requireDdlSyntax(!DropLookahead.hasSignatureTargets(drop)
@@ -26164,7 +26194,7 @@ Drop Drop():
                     && behavior == null && !drop.isMaterialized(),
                 "Unexpected clause in DROP " + drop.getType());
         if (dropArgs.size() > 0) {
-            drop.setParameters(dropArgs);
+            drop.setRawParameters(dropArgs);
         }
         if (indexTable != null) {
             drop.setTable(indexTable, indexTablePosition);
@@ -27030,6 +27060,7 @@ AlterExpression AlterExpressionDiscardOrImport():
         partitions = PartitionNamesList()
         { alterExp.setPartitions(partitions); }
         <K_TABLESPACE>
+        // Kept for the deprecated getTableOption().
         { alterExp.setTableOption("TABLESPACE"); }
         |
         <K_TABLESPACE>
@@ -27113,12 +27144,15 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
     (
         LOOKAHEAD(2)
         (
-            <K_UNIQUE> (<K_KEY> { alterExp.setConstraintType("UNIQUE KEY"); }
-            | <K_INDEX> { alterExp.setConstraintType("UNIQUE INDEX"); }
-            | { alterExp.setConstraintType("UNIQUE"); } )
+            { String keyType = "UNIQUE"; }
+            <K_UNIQUE> (<K_KEY> { keyType = "UNIQUE KEY"; }
+            | <K_INDEX> { keyType = "UNIQUE INDEX"; }
+            | {} )
             sk3=ObjectName() {
+              // Kept for the deprecated getConstraintType() and getConstraintSymbol().
+              alterExp.setConstraintType(keyType);
               alterExp.setConstraintSymbol(sk3);
-              index = new KeyConstraint().withType(alterExp.getConstraintType())
+              index = new KeyConstraint().withType(keyType)
                       .withIndexName(sk3).withUseConstraintKeyword(true);
             }
             keyColumns=IndexKeyColumns(true) {
@@ -27157,8 +27191,7 @@ void AlterExpressionAddConstraint(AlterExpression alterExp):
                 [ tk = <K_NOT> { enforced = false; } ]
                 <K_ENFORCED> {
                     alterExp.setEnforced(enforced);
-                    alterExp.setConstraintType("CONSTRAINT");
-                    alterExp.setConstraintSymbol(sk3);
+                    alterExp.setAlteredConstraint(ConstraintKind.OTHER, sk3);
                 }
             )
             |
@@ -27565,8 +27598,7 @@ AlterExpression AlterExpressionAddAlterModify():
             [ tk = <K_NOT> { enforced = false; } ]
             <K_ENFORCED> {
                 alterExp.setEnforced(enforced);
-                alterExp.setConstraintType("CHECK");
-                alterExp.setConstraintSymbol(sk3);
+                alterExp.setAlteredConstraint(ConstraintKind.CHECK, sk3);
             }
         )
         |
@@ -27752,7 +27784,7 @@ AlterConstraintAttributes AlterConstraintAttributes():
     {
         requireDdlSyntax(attributes != null && !attributes.isNotValid(),
                 "ALTER CONSTRAINT requires attributes and does not accept NOT VALID");
-        action.setConstraintSymbol(name);
+        action.setConstraintName(name);
         action.setAttributes(attributes);
         return action;
     }
@@ -30139,7 +30171,7 @@ Statement Create():
         { requireReplicationSyntax(!isUsingOrReplace, "OR REPLACE is not supported for CREATE SUBSCRIPTION"); }
         statement = CreateSubscription()
         |
-        statement = CreateUser()
+        statement = CreateUser() { ((CreateUser) statement).setOrReplace(isUsingOrReplace); }
         |
         LOOKAHEAD({ isPostgreSqlEventTriggerAhead(false) })
         { requireDdlSyntax(!isUsingOrReplace, "CREATE EVENT TRIGGER does not support OR REPLACE"); }
@@ -30147,7 +30179,7 @@ Statement Create():
         |
         LOOKAHEAD([ MySqlRoutineDefiner() ] <K_EVENT>,
                 { getToken(1).kind == K_EVENT || isKeywordAhead("DEFINER") })
-        statement = CreateEvent()
+        statement = CreateEvent() { ((CreateEvent) statement).setOrReplace(isUsingOrReplace); }
         |
         LOOKAHEAD(MySqlViewPrefix() <K_VIEW>) statement = CreateView(isUsingOrReplace)
         |
@@ -30164,12 +30196,12 @@ Statement Create():
         LOOKAHEAD([ MySqlRoutineDefiner() ] ( <K_FUNCTION> | <K_PROCEDURE> ))
         statement = CreateFunctionStatement(isUsingOrReplace)
         |
-        statement = CreateSchema()
+        statement = CreateSchema() { ((CreateSchema) statement).setOrReplace(isUsingOrReplace); }
         |
-        statement = CreateDatabase()
+        statement = CreateDatabase() { ((CreateDatabase) statement).setOrReplace(isUsingOrReplace); }
         |
         LOOKAHEAD([ <K_UNLOGGED> | [ <K_LOCAL> | <K_GLOBAL> ] ( <K_TEMP> | <K_TEMPORARY> ) ] <K_SEQUENCE>)
-        statement = CreateSequence()
+        statement = CreateSequence() { ((CreateSequence) statement).setOrReplace(isUsingOrReplace); }
         |
         statement = CreateSynonym(isUsingOrReplace)
         |

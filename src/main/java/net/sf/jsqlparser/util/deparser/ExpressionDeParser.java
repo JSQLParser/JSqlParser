@@ -1275,6 +1275,12 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
                 if (defaultValue != null) {
                     builder.append(", ");
                     defaultValue.accept(this, context);
+                    ExpressionList<?> additionalParameters =
+                            analyticExpression.getAdditionalParameters();
+                    if (additionalParameters != null && !additionalParameters.isEmpty()) {
+                        builder.append(", ");
+                        additionalParameters.accept(this, context);
+                    }
                 }
             }
         } else if (isAllColumns) {
@@ -1312,7 +1318,13 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
             new LimitDeparser(this, builder).deParse(analyticExpression.getLimit(), context);
         }
 
-        builder.append(") ");
+        builder.append(")");
+        if (analyticExpression.getChainedParameters() != null) {
+            builder.append("(");
+            analyticExpression.getChainedParameters().accept(this, context);
+            builder.append(")");
+        }
+        builder.append(" ");
         if (keep != null) {
             keep.accept(this, context);
             builder.append(" ");

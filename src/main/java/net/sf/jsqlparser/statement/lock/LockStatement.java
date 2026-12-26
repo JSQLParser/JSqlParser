@@ -115,12 +115,22 @@ public class LockStatement extends ASTNodeAccessImpl implements Statement {
         }
     }
 
-    /** Returns the first target for compatibility with the single-table API. */
+    /**
+     * Returns the first target for compatibility with the single-table API.
+     *
+     * @deprecated Use {@link #getTargets()}, which has every table.
+     */
+    @Deprecated
     public Table getTable() {
         return targets.isEmpty() ? null : targets.get(0).getTable();
     }
 
-    /** Replaces the first target table while preserving its scope and any further targets. */
+    /**
+     * Replaces the first target table while preserving its scope and any further targets.
+     *
+     * @deprecated Use {@link #getTargets()}, which can be edited.
+     */
+    @Deprecated
     public void setTable(Table table) {
         if (targets.isEmpty()) {
             targets.add(new Target(table));

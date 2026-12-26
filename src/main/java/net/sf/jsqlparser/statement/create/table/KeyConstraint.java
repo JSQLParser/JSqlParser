@@ -108,6 +108,11 @@ public class KeyConstraint extends NamedConstraint implements KeyColumnSource, I
         return this;
     }
 
+    /**
+     * @deprecated Use {@link #setSpecOptions(List)}, with {@link IndexSpecOption#raw(List)} for
+     *             opaque tokens.
+     */
+    @Deprecated
     public KeyConstraint withIndexSpec(List<String> value) {
         setIndexSpec(value);
         return this;
@@ -140,7 +145,7 @@ public class KeyConstraint extends NamedConstraint implements KeyColumnSource, I
 
     @Override
     public void appendTo(StringBuilder sql, Consumer<Expression> expressionPrinter) {
-        String spec = PlainSelect.getStringList(getIndexSpec(), false, false);
+        String spec = PlainSelect.getStringList(getSpecOptions(), false, false);
         String keyword = indexKeyword != null && (getType() == null
                 || !getType().toUpperCase(java.util.Locale.ROOT)
                         .endsWith(indexKeyword.toUpperCase(java.util.Locale.ROOT)))

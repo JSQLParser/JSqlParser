@@ -24,8 +24,17 @@ public class CreateSequence extends ASTNodeAccessImpl implements Statement {
     }
 
     public Sequence sequence;
+    private boolean orReplace;
     private Persistence persistence;
     private boolean ifNotExists;
+
+    public boolean isOrReplace() {
+        return orReplace;
+    }
+
+    public void setOrReplace(boolean orReplace) {
+        this.orReplace = orReplace;
+    }
 
     public Persistence getPersistence() {
         return persistence;
@@ -44,7 +53,7 @@ public class CreateSequence extends ASTNodeAccessImpl implements Statement {
     }
 
     public StringBuilder appendTo(StringBuilder builder) {
-        builder.append("CREATE ");
+        builder.append(orReplace ? "CREATE OR REPLACE " : "CREATE ");
         if (persistence != null) {
             builder.append(persistence.name().replace('_', ' ')).append(' ');
         }

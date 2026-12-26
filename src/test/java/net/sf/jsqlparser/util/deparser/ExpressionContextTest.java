@@ -128,6 +128,20 @@ class ExpressionContextTest {
         assertEquals(List.of(7L, 8L, 9L), seen);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "f(7, 8, 9, 10, 11) OVER (ORDER BY 12)",
+            "f(7, 8, 9, 10)(11) FILTER (WHERE a > 12)",
+            "f((7, 8))(9, 10, 11) OVER (PARTITION BY 12)"})
+    void visitsAllParametersOfAnalyticExpressionInOrder(String sql) throws Exception {
+        Object context = new Object();
+        List<Long> seen = new ArrayList<>();
+        StringBuilder output = new StringBuilder();
+        CCJSqlParserUtil.parseExpression(sql).accept(visitor(output, seen, context), context);
+
+        assertEquals(List.of(7L, 8L, 9L, 10L, 11L, 12L), seen);
+    }
+
     private static ExpressionDeParser visitor(StringBuilder out, List<Long> seen, Object expected) {
         ExpressionDeParser visitor = new ExpressionDeParser() {
             @Override

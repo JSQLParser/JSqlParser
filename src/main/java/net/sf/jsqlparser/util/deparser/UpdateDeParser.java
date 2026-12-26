@@ -49,6 +49,10 @@ public class UpdateDeParser extends AbstractDeParser<Update>
         if (update.getOracleHint() != null) {
             builder.append(update.getOracleHint()).append(" ");
         }
+        if (update.getTop() != null) {
+            update.getTop().appendTo(builder,
+                    expression -> expression.accept(expressionVisitor, null)).append(" ");
+        }
         if (update.getConflictAlgorithm() != null) {
             builder.append("OR ").append(update.getConflictAlgorithm()).append(" ");
         }

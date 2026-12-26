@@ -38,11 +38,18 @@ public class KeyElement implements Serializable {
     private boolean withoutOverlaps;
     private boolean period;
 
+    /** @deprecated Use {@link #getExclusionOperatorReference()}. */
+    @Deprecated
     public String getExclusionOperator() {
         return exclusionOperator == null ? null : exclusionOperator.toString();
     }
 
-    /** Replaces the complete operator text; retained for source compatibility. */
+    /**
+     * Replaces the complete operator text; retained for source compatibility.
+     *
+     * @deprecated Use {@link #setExclusionOperatorReference(ExclusionOperator)}.
+     */
+    @Deprecated
     public void setExclusionOperator(String exclusionOperator) {
         this.exclusionOperator = exclusionOperator == null ? null
                 : new ExclusionOperator().withName(exclusionOperator);

@@ -93,7 +93,7 @@ class MySqlInsertSourceTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"a, b", "a NATURAL JOIN b"})
+    @ValueSource(strings = {"a, b", "a NATURAL JOIN b", "a NATURAL INNER JOIN b"})
     void duplicateKeyUpdateAfterJoinWithoutOn(String source) throws JSQLParserException {
         Insert insert = (Insert) parse("INSERT INTO t SELECT b.id FROM " + source
                 + " ON DUPLICATE KEY UPDATE id = b.id");

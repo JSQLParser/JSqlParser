@@ -71,7 +71,10 @@ public class IndexOptions implements Serializable {
      * Returns an unmodifiable token snapshot of {@link #getSpecOptions()}, such as
      * {@code [KEY_BLOCK_SIZE, =, 8, COMMENT, 'text']}, or null when unset. Edit the option nodes
      * instead of the snapshot.
+     *
+     * @deprecated Use {@link #getSpecOptions()} and {@link IndexSpecOption#getTokens()}.
      */
+    @Deprecated
     public List<String> getIndexSpec() {
         if (specOptions == null) {
             return null;
@@ -86,7 +89,11 @@ public class IndexOptions implements Serializable {
     /**
      * Replaces all options after the key list with one opaque option holding a copy of the tokens,
      * without parsing them. Null clears the options; an empty list stores no options.
+     *
+     * @deprecated Use {@link #setSpecOptions(List)}, with {@link IndexSpecOption#raw(List)} for
+     *             opaque tokens.
      */
+    @Deprecated
     public void setIndexSpec(List<String> indexSpec) {
         if (indexSpec == null) {
             specOptions = null;

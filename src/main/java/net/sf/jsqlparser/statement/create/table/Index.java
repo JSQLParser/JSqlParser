@@ -155,6 +155,11 @@ public class Index extends NamedTableElement implements KeyColumnSource, IndexOp
         return this;
     }
 
+    /**
+     * @deprecated Use {@link #setSpecOptions(List)}, with {@link IndexSpecOption#raw(List)} for
+     *             opaque tokens.
+     */
+    @Deprecated
     public Index withIndexSpec(List<String> value) {
         setIndexSpec(value);
         return this;
@@ -237,7 +242,7 @@ public class Index extends NamedTableElement implements KeyColumnSource, IndexOp
             appendSeparator(sql, start);
             appendColumnsTo(sql, expressionPrinter);
         }
-        String spec = PlainSelect.getStringList(getIndexSpec(), false, false);
+        String spec = PlainSelect.getStringList(getSpecOptions(), false, false);
         if (!spec.isEmpty()) {
             appendWord(sql, start, spec);
         }

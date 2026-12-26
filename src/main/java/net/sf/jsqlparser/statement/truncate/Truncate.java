@@ -55,11 +55,18 @@ public class Truncate extends ASTNodeAccessImpl implements Statement {
         targets.addAll(replacement);
     }
 
-    /** Preserves the legacy parser's singular accessor for the last target. */
+    /**
+     * Preserves the legacy parser's singular accessor for the last target.
+     *
+     * @deprecated Use {@link #getTargets()}, which has every table.
+     */
+    @Deprecated
     public Table getTable() {
         return targets.isEmpty() ? null : targets.get(targets.size() - 1).getTable();
     }
 
+    /** @deprecated Use {@link #setTargets(List)}. */
+    @Deprecated
     public void setTable(Table table) {
         if (targets.isEmpty()) {
             TableReference target = new TableReference(table);
@@ -168,11 +175,21 @@ public class Truncate extends ASTNodeAccessImpl implements Statement {
         this.tableToken = tableToken;
     }
 
-    /** Legacy ONLY accessor describes the first target. */
+    /**
+     * Legacy ONLY accessor describes the first target.
+     *
+     * @deprecated Use {@link #getTargets()} and {@link TableReference#isOnly()}, which each table
+     *             has.
+     */
+    @Deprecated
     public boolean isOnly() {
         return targets.isEmpty() ? only : targets.get(0).isOnly();
     }
 
+    /**
+     * @deprecated Use {@link TableReference#setOnly(boolean)} on the {@link #getTargets() targets}.
+     */
+    @Deprecated
     public void setOnly(boolean only) {
         this.only = only;
         if (!targets.isEmpty()) {
@@ -214,6 +231,8 @@ public class Truncate extends ASTNodeAccessImpl implements Statement {
         return this;
     }
 
+    /** @deprecated Use {@link #setTargets(List)}. */
+    @Deprecated
     public Truncate withTable(Table value) {
         setTable(value);
         return this;
@@ -229,6 +248,10 @@ public class Truncate extends ASTNodeAccessImpl implements Statement {
         return this;
     }
 
+    /**
+     * @deprecated Use {@link TableReference#setOnly(boolean)} on the {@link #getTargets() targets}.
+     */
+    @Deprecated
     public Truncate withOnly(boolean value) {
         setOnly(value);
         return this;

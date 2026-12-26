@@ -97,6 +97,11 @@ public class ExcludeConstraint extends NamedConstraint
         return this;
     }
 
+    /**
+     * @deprecated Use {@link #setSpecOptions(List)}, with {@link IndexSpecOption#raw(List)} for
+     *             opaque tokens.
+     */
+    @Deprecated
     public ExcludeConstraint withIndexSpec(List<String> options) {
         setIndexSpec(options);
         return this;

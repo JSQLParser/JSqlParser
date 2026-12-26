@@ -90,11 +90,15 @@ public class CreatePolicy extends ASTNodeAccessImpl implements Statement {
      *
      * @return the explicitly specified command, or {@code null} when the {@code FOR} clause was
      *         omitted
+     * @deprecated Use {@link #getPolicyCommand()}.
      */
+    @Deprecated
     public String getCommand() {
         return policyCommand != null ? policyCommand.name() : null;
     }
 
+    /** @deprecated Use {@link #setPolicyCommand(PolicyCommand)}. */
+    @Deprecated
     public CreatePolicy setCommand(String command) {
         this.policyCommand = command != null ? PolicyCommand.from(command) : null;
         return this;

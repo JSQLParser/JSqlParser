@@ -95,19 +95,33 @@ public class Grant extends ASTNodeAccessImpl implements Statement {
         clause.setTarget(target);
     }
 
+    /** @deprecated Use {@link PrivilegeClause#getRoleItems()} of {@link #getClause()}. */
+    @Deprecated
     public List<String> getRoles() {
         return clause.getRoles();
     }
 
+    /**
+     * @deprecated Use {@link PrivilegeClause#setRoleItems(Collection)} of {@link #getClause()}.
+     */
+    @Deprecated
     public void setRoles(List<String> roles) {
         clause.setRoles(roles);
     }
 
+    /** @deprecated Use {@link PrivilegeClause#getRoleItems()} of {@link #getClause()}. */
+    @Deprecated
     public String getRole() {
         return clause.getRoleItems().isEmpty() ? null : clause.getRoles().get(0);
     }
 
-    /** Makes this a membership of the given role, which has neither privileges nor a target. */
+    /**
+     * Makes this a membership of the given role, which has neither privileges nor a target.
+     *
+     * @deprecated Use {@link PrivilegeClause#setRoleItems(Collection)} of {@link #getClause()}. A
+     *             membership also has null privileges and a null target.
+     */
+    @Deprecated
     public void setRole(String role) {
         clause.setRoles(new ArrayList<>());
         if (role != null) {
@@ -117,7 +131,12 @@ public class Grant extends ASTNodeAccessImpl implements Statement {
         }
     }
 
-    /** Mutable legacy string view over the typed privileges. */
+    /**
+     * Mutable legacy string view over the typed privileges.
+     *
+     * @deprecated Use {@link #getPrivilegeItems()}.
+     */
+    @Deprecated
     public List<String> getPrivileges() {
         if (clause.getPrivileges() == null) {
             return null;
@@ -125,6 +144,8 @@ public class Grant extends ASTNodeAccessImpl implements Statement {
         return new StringListView<>(() -> clause.getPrivileges(), Privilege::new);
     }
 
+    /** @deprecated Use {@link #setPrivilegeItems(List)}. */
+    @Deprecated
     public void setPrivileges(List<String> privileges) {
         List<Privilege> items = null;
         if (privileges != null) {
@@ -139,7 +160,10 @@ public class Grant extends ASTNodeAccessImpl implements Statement {
     /**
      * The first named target as dotted text. MySQL wildcard levels keep their wildcard, for example
      * {@code db.*} or {@code *.*}.
+     *
+     * @deprecated Use {@link #getTarget()}, which has every target.
      */
+    @Deprecated
     public String getObjectName() {
         PrivilegeTarget target = clause.getTarget();
         if (target == null) {
@@ -156,11 +180,18 @@ public class Grant extends ASTNodeAccessImpl implements Statement {
                 .collect(Collectors.joining("."));
     }
 
+    /** @deprecated Use {@link #setTarget(PrivilegeTarget)}. */
+    @Deprecated
     public void setObjectName(String objectName) {
         setObjectName(Collections.singletonList(objectName));
     }
 
-    /** Names the first target, replacing a MySQL wildcard level. */
+    /**
+     * Names the first target, replacing a MySQL wildcard level.
+     *
+     * @deprecated Use {@link #setTarget(PrivilegeTarget)}.
+     */
+    @Deprecated
     public void setObjectName(List<String> objectName) {
         List<String> parts = new ArrayList<>(objectName);
         getObjectNameParts().clear();
@@ -168,7 +199,12 @@ public class Grant extends ASTNodeAccessImpl implements Statement {
         clause.getTarget().setWildcard(null);
     }
 
-    /** Mutable parts of the first named target, retained for compatibility. */
+    /**
+     * Mutable parts of the first named target, retained for compatibility.
+     *
+     * @deprecated Use {@link #getTarget()}, which has every target.
+     */
+    @Deprecated
     public List<String> getObjectNameParts() {
         if (clause.getTarget() == null) {
             clause.setTarget(new PrivilegeTarget());
@@ -179,10 +215,16 @@ public class Grant extends ASTNodeAccessImpl implements Statement {
         return clause.getTarget().getNames().get(0);
     }
 
+    /** @deprecated Use {@link PrivilegeClause#getGranteeItems()} of {@link #getClause()}. */
+    @Deprecated
     public List<String> getUsers() {
         return clause.getGrantees();
     }
 
+    /**
+     * @deprecated Use {@link PrivilegeClause#setGranteeItems(Collection)} of {@link #getClause()}.
+     */
+    @Deprecated
     public void setUsers(List<String> users) {
         clause.setGrantees(users);
     }
@@ -217,35 +259,54 @@ public class Grant extends ASTNodeAccessImpl implements Statement {
         return sql.toString();
     }
 
+    /**
+     * @deprecated Use {@link PrivilegeClause#setRoleItems(Collection)} of {@link #getClause()}. A
+     *             membership also has null privileges and a null target.
+     */
+    @Deprecated
     public Grant withRole(String role) {
         this.setRole(role);
         return this;
     }
 
+    /** @deprecated Use {@link #setPrivilegeItems(List)}. */
+    @Deprecated
     public Grant withPrivileges(List<String> privileges) {
         this.setPrivileges(privileges);
         return this;
     }
 
+    /** @deprecated Use {@link #setTarget(PrivilegeTarget)}. */
+    @Deprecated
     public Grant withObjectName(String objectName) {
         this.setObjectName(objectName);
         return this;
     }
 
+    /** @deprecated Use {@link #setTarget(PrivilegeTarget)}. */
+    @Deprecated
     public Grant withObjectName(List<String> objectName) {
         this.setObjectName(objectName);
         return this;
     }
 
+    /**
+     * @deprecated Use {@link PrivilegeClause#setGranteeItems(Collection)} of {@link #getClause()}.
+     */
+    @Deprecated
     public Grant withUsers(List<String> users) {
         this.setUsers(users);
         return this;
     }
 
+    /** @deprecated Use {@link #setPrivilegeItems(List)}. */
+    @Deprecated
     public Grant addPrivileges(String... privileges) {
         return addPrivileges(Arrays.asList(privileges));
     }
 
+    /** @deprecated Use {@link #setPrivilegeItems(List)}. */
+    @Deprecated
     public Grant addPrivileges(Collection<String> privileges) {
         List<String> additions = new ArrayList<>(privileges);
         if (clause.getPrivileges() == null) {
@@ -257,10 +318,18 @@ public class Grant extends ASTNodeAccessImpl implements Statement {
         return this;
     }
 
+    /**
+     * @deprecated Use {@link PrivilegeClause#setGranteeItems(Collection)} of {@link #getClause()}.
+     */
+    @Deprecated
     public Grant addUsers(String... users) {
         return addUsers(Arrays.asList(users));
     }
 
+    /**
+     * @deprecated Use {@link PrivilegeClause#setGranteeItems(Collection)} of {@link #getClause()}.
+     */
+    @Deprecated
     public Grant addUsers(Collection<String> users) {
         List<String> additions = new ArrayList<>(users);
         if (clause.getGranteeItems() == null) {

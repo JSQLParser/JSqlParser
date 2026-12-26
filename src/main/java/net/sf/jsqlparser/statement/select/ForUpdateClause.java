@@ -107,7 +107,7 @@ public class ForUpdateClause {
     }
 
     public StringBuilder appendTo(StringBuilder builder) {
-        builder.append(" FOR ").append(mode.getValue());
+        builder.append(" ").append(mode.getClause());
         if (tables != null && !tables.isEmpty()) {
             builder.append(" OF ");
             for (int i = 0; i < tables.size(); i++) {

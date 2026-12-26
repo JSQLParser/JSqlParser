@@ -108,7 +108,8 @@ public class Join extends ASTNodeAccessImpl {
     }
 
     /**
-     * Sets the INNER keyword and switches off any contradicting qualifiers automatically.
+     * Sets the INNER keyword and switches off any contradicting qualifiers automatically. NATURAL
+     * is kept, since NATURAL INNER JOIN is valid.
      */
     public void setInner(boolean b) {
         if (b) {
@@ -116,7 +117,6 @@ public class Join extends ASTNodeAccessImpl {
             right = false;
             outer = false;
             cross = false;
-            natural = false;
         }
         inner = b;
     }

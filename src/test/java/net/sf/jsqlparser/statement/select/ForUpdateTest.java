@@ -10,11 +10,14 @@
 package net.sf.jsqlparser.statement.select;
 
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.test.TestUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -193,5 +196,40 @@ public class ForUpdateTest {
         PlainSelect plainSelect =
                 (PlainSelect) CCJSqlParserUtil.parse("SELECT * FROM t FOR UPDATE OF t");
         assertThat(plainSelect.getAdditionalForUpdateClauses()).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM t LOCK IN SHARE MODE",
+            "SELECT * FROM t x LOCK IN SHARE MODE",
+            "SELECT * FROM t WHERE id = 1 LOCK IN SHARE MODE",
+            "SELECT * FROM t JOIN u ON u.t_id = t.id ORDER BY t.id LIMIT 1 LOCK IN SHARE MODE"})
+    void testMySqlLockInShareMode(String sqlStr) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, false,
+                parser -> parser.withDialect(Dialect.MYSQL));
+        PlainSelect plainSelect =
+                (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr);
+
+        assertThat(plainSelect.getForMode()).isEqualTo(ForMode.LOCK_IN_SHARE_MODE);
+        assertThat(plainSelect.getForUpdate()).hasToString(" LOCK IN SHARE MODE");
+        assertThat(((Table) plainSelect.getFromItem()).getName()).isEqualTo("t");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"WAIT 5", "NOWAIT", "SKIP LOCKED"})
+    void testMariaDbLockInShareModeOptions(String option) throws JSQLParserException {
+        PlainSelect plainSelect = (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT * FROM t LOCK IN SHARE MODE " + option);
+
+        assertThat(plainSelect.getForUpdate()).hasToString(" LOCK IN SHARE MODE " + option);
+    }
+
+    @Test
+    void testLockRemainsAnAlias() throws JSQLParserException {
+        PlainSelect plainSelect = (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT lock.id FROM t lock WHERE lock.id IN (1, 2)");
+
+        assertThat(plainSelect.getFromItem().getAlias().getName()).isEqualTo("lock");
+        assertThat(plainSelect.getForMode()).isNull();
     }
 }

@@ -84,6 +84,15 @@ public class TableTest {
     }
 
     @Test
+    public void testAddingNamePartKeepsDelimitersInSync() {
+        Table table = new Table(List.of("schema", "table"), List.of("."));
+
+        table.setDatabaseName("catalog");
+
+        assertThat(table.getFullyQualifiedName()).isEqualTo("catalog.schema.table");
+    }
+
+    @Test
     public void testConstructorDelimitersInappropriateSize() {
         assertThatThrownBy(
                 () -> new Table(List.of("a", "b", "c"), List.of("too", "many", "delimiters")))

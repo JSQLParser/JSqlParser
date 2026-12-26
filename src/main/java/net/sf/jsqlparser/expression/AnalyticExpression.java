@@ -12,6 +12,7 @@ package net.sf.jsqlparser.expression;
 import java.util.function.Consumer;
 import java.util.Locale;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
+import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 import net.sf.jsqlparser.statement.select.Limit;
 import net.sf.jsqlparser.statement.select.OrderByElement;
@@ -34,6 +35,8 @@ public class AnalyticExpression extends ASTNodeAccessImpl implements Expression 
     private Expression expression;
     private Expression offset;
     private Expression defaultValue;
+    private ExpressionList<?> additionalParameters = null; // parameters after the third one
+    private ExpressionList<?> chainedParameters = null;
     private boolean allColumns = false;
     private KeepExpression keep = null;
     private AnalyticType type = AnalyticType.OVER;
@@ -66,12 +69,10 @@ public class AnalyticExpression extends ASTNodeAccessImpl implements Expression 
         this.unique = function.isUnique();
 
         ExpressionList<? extends Expression> list = function.getParameters();
-        if (list != null) {
-            if (list.size() > 3) {
-                throw new IllegalArgumentException(
-                        "function object not valid to initialize analytic expression");
-            }
-
+        if (list instanceof ParenthesedExpressionList && list.size() != 1) {
+            // a row is one parameter: count((a, b)) is not count(a, b)
+            expression = list;
+        } else if (list != null && !list.isEmpty()) {
             expression = list.get(0);
             if (list.size() > 1) {
                 offset = list.get(1);
@@ -79,7 +80,11 @@ public class AnalyticExpression extends ASTNodeAccessImpl implements Expression 
             if (list.size() > 2) {
                 defaultValue = list.get(2);
             }
+            if (list.size() > 3) {
+                additionalParameters = new ExpressionList<>(list.subList(3, list.size()));
+            }
         }
+        this.chainedParameters = function.getChainedParameters();
         this.havingClause = function.getHavingClause();
         this.ignoreNullsOutside = function.isIgnoreNullsOutside();
         this.nullHandling = function.getNullHandling();
@@ -168,6 +173,34 @@ public class AnalyticExpression extends ASTNodeAccessImpl implements Expression 
 
     public void setDefaultValue(Expression defaultValue) {
         this.defaultValue = defaultValue;
+    }
+
+    /**
+     * The parameters after {@link #getExpression()}, {@link #getOffset()} and
+     * {@link #getDefaultValue()}, e.g. d and e in my_aggregate(a, b, c, d, e) OVER ().
+     *
+     * @return the parameters after the third one (if any, else null)
+     */
+    public ExpressionList<?> getAdditionalParameters() {
+        return additionalParameters;
+    }
+
+    public void setAdditionalParameters(ExpressionList<?> additionalParameters) {
+        this.additionalParameters = additionalParameters;
+    }
+
+    /**
+     * The second parameter list of the function, e.g. cost in quantile(0.95)(cost) OVER ().
+     *
+     * @return the chained parameters of the function (if any, else null)
+     * @see Function#getChainedParameters()
+     */
+    public ExpressionList<?> getChainedParameters() {
+        return chainedParameters;
+    }
+
+    public void setChainedParameters(ExpressionList<?> chainedParameters) {
+        this.chainedParameters = chainedParameters;
     }
 
     public WindowElement getWindowElement() {
@@ -294,6 +327,9 @@ public class AnalyticExpression extends ASTNodeAccessImpl implements Expression 
                 b.append(", ").append(offset);
                 if (defaultValue != null) {
                     b.append(", ").append(defaultValue);
+                    if (additionalParameters != null && !additionalParameters.isEmpty()) {
+                        b.append(", ").append(additionalParameters);
+                    }
                 }
             }
         } else if (isAllColumns()) {
@@ -335,7 +371,11 @@ public class AnalyticExpression extends ASTNodeAccessImpl implements Expression 
             }
         }
 
-        b.append(") ");
+        b.append(")");
+        if (chainedParameters != null) {
+            b.append("(").append(chainedParameters).append(")");
+        }
+        b.append(" ");
         if (keep != null) {
             b.append(keep).append(" ");
         }
@@ -441,6 +481,16 @@ public class AnalyticExpression extends ASTNodeAccessImpl implements Expression 
 
     public AnalyticExpression withDefaultValue(Expression defaultValue) {
         this.setDefaultValue(defaultValue);
+        return this;
+    }
+
+    public AnalyticExpression withAdditionalParameters(ExpressionList<?> additionalParameters) {
+        this.setAdditionalParameters(additionalParameters);
+        return this;
+    }
+
+    public AnalyticExpression withChainedParameters(ExpressionList<?> chainedParameters) {
+        this.setChainedParameters(chainedParameters);
         return this;
     }
 

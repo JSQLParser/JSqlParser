@@ -152,8 +152,6 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
                 validateFeature(c, plainSelect.getForMode() == ForMode.SHARE,
                         Feature.selectForShare);
 
-                validateOptionalFeature(c, plainSelect.getForUpdateTable(),
-                        Feature.selectForUpdateOfTable);
                 if (plainSelect.getForUpdateTables() != null) {
                     plainSelect.getForUpdateTables()
                             .forEach(t -> validateOptionalFeature(c, t,

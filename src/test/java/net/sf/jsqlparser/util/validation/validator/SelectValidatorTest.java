@@ -109,6 +109,12 @@ public class SelectValidatorTest extends ValidationTestAsserts {
     }
 
     @Test
+    public void testValidationLockInShareMode() throws JSQLParserException {
+        String sql = "SELECT * FROM mytable LOCK IN SHARE MODE";
+        validateNoErrors(sql, 1, DatabaseType.MYSQL, DatabaseType.MARIADB);
+    }
+
+    @Test
     public void testValidationForPostgresShare() throws JSQLParserException {
         String sql = "SELECT * FROM mytable FOR KEY SHARE";
         validateNoErrors(sql, 1, DatabaseType.POSTGRESQL);
@@ -151,6 +157,17 @@ public class SelectValidatorTest extends ValidationTestAsserts {
                 "SELECT t1.col, t2.col, t1.id FROM tab1 t1 JOIN tab2 t2 ON t1.id = t2.id",
                 "SELECT t1.col, t2.col, t1.id FROM tab1 t1 INNER JOIN tab2 t2 ON t1.id = t2.id")) {
             validateNoErrors(sql, 1, DatabaseType.DATABASES);
+        }
+    }
+
+    @Test
+    public void testValidationNaturalJoin() throws JSQLParserException {
+        for (String sql : Arrays.asList(
+                "SELECT * FROM tab1 NATURAL JOIN tab2",
+                "SELECT * FROM tab1 NATURAL INNER JOIN tab2")) {
+            validateNoErrors(sql, 1, DatabaseType.H2, DatabaseType.MARIADB, DatabaseType.MYSQL,
+                    DatabaseType.ORACLE, DatabaseType.POSTGRESQL);
+            validateNotSupported(sql, 1, 1, DatabaseType.SQLSERVER, Feature.joinNatural);
         }
     }
 

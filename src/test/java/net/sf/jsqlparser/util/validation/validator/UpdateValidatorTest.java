@@ -9,6 +9,7 @@
  */
 package net.sf.jsqlparser.util.validation.validator;
 
+import java.util.Arrays;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.feature.Feature;
 import net.sf.jsqlparser.util.validation.ValidationTestAsserts;
@@ -79,4 +80,11 @@ public class UpdateValidatorTest extends ValidationTestAsserts {
         validateNoErrors(sql, 1, PostgresqlVersion.V14);
     }
 
+    @Test
+    public void testValidationUpdateTop() throws JSQLParserException {
+        String sql = "UPDATE TOP (5) logs SET a = 1";
+        validateNoErrors(sql, 1, DatabaseType.SQLSERVER);
+        validateNoErrors(sql, 1, FeaturesAllowed.UPDATE);
+        validateNotSupported(sql, 1, 1, Arrays.asList(DatabaseType.POSTGRESQL), Feature.top);
+    }
 }

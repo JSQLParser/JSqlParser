@@ -26,6 +26,7 @@ import net.sf.jsqlparser.statement.select.Limit;
 import net.sf.jsqlparser.statement.select.OptionClause;
 import net.sf.jsqlparser.statement.select.OrderByElement;
 import net.sf.jsqlparser.statement.select.PlainSelect;
+import net.sf.jsqlparser.statement.select.Top;
 import net.sf.jsqlparser.statement.select.WithItem;
 
 import java.util.ArrayList;
@@ -45,6 +46,7 @@ public class Delete extends ASTNodeAccessImpl implements Statement {
     private TableReference tableReference = new TableReference(null);
     private ForPortionClause forPortionClause;
     private OracleHint oracleHint = null;
+    private Top top;
     private List<Table> tables;
     private List<FromItem> usingFromItemList;
     private List<Join> usingJoins;
@@ -192,6 +194,23 @@ public class Delete extends ASTNodeAccessImpl implements Statement {
         this.preferringClause = preferringClause;
     }
 
+    /**
+     * The row limit of T-SQL's {@code DELETE TOP (expression) [PERCENT] ...}, or {@code null}. Here
+     * the parentheses are not optional, see {@link Top#setParenthesis(boolean)}.
+     */
+    public Top getTop() {
+        return top;
+    }
+
+    public void setTop(Top top) {
+        this.top = top;
+    }
+
+    public Delete withTop(Top top) {
+        this.setTop(top);
+        return this;
+    }
+
     public OracleHint getOracleHint() {
         return oracleHint;
     }
@@ -289,6 +308,9 @@ public class Delete extends ASTNodeAccessImpl implements Statement {
         b.append("DELETE");
         if (oracleHint != null) {
             b.append(oracleHint).append(" ");
+        }
+        if (top != null) {
+            b.append(" ").append(top);
         }
         if (modifierPriority != null) {
             b.append(" ").append(modifierPriority.name());

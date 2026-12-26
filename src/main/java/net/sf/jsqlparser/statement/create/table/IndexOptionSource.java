@@ -25,10 +25,17 @@ public interface IndexOptionSource {
         getIndexOptions().setUsing(value);
     }
 
+    /** @deprecated Use {@link #getSpecOptions()} and {@link IndexSpecOption#getTokens()}. */
+    @Deprecated
     default List<String> getIndexSpec() {
         return getIndexOptions().getIndexSpec();
     }
 
+    /**
+     * @deprecated Use {@link #setSpecOptions(List)}, with {@link IndexSpecOption#raw(List)} for
+     *             opaque tokens.
+     */
+    @Deprecated
     default void setIndexSpec(List<String> value) {
         getIndexOptions().setIndexSpec(value);
     }

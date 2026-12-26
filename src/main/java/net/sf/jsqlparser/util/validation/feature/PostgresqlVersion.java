@@ -42,6 +42,7 @@ public enum PostgresqlVersion implements Version {
                     Feature.join,
                     Feature.joinSimple,
                     Feature.joinRight,
+                    Feature.joinNatural,
                     Feature.joinFull,
                     Feature.joinLeft,
                     Feature.joinCross,

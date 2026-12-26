@@ -443,6 +443,12 @@ public class ExpressionVisitorAdapter<T>
         if (analyticExpression.getDefaultValue() != null) {
             subExpressions.add(analyticExpression.getDefaultValue());
         }
+        if (analyticExpression.getAdditionalParameters() != null) {
+            subExpressions.addAll(analyticExpression.getAdditionalParameters());
+        }
+        if (analyticExpression.getChainedParameters() != null) {
+            subExpressions.addAll(analyticExpression.getChainedParameters());
+        }
         if (analyticExpression.getKeep() != null) {
             subExpressions.add(analyticExpression.getKeep());
         }

@@ -1163,6 +1163,12 @@ public class TablesNamesFinder<Void>
         if (analytic.getOffset() != null) {
             analytic.getOffset().accept(this, context);
         }
+        if (analytic.getAdditionalParameters() != null) {
+            visit(analytic.getAdditionalParameters(), context);
+        }
+        if (analytic.getChainedParameters() != null) {
+            visit(analytic.getChainedParameters(), context);
+        }
         visitAggregateModifiers(analytic.getKeep(), analytic.getHavingClause(),
                 analytic.getKeywordArguments(), analytic.getLimit(), context);
         if (analytic.getFilterExpression() != null) {
@@ -1571,6 +1577,9 @@ public class TablesNamesFinder<Void>
     @Override
     public <S> Void visit(Delete delete, S context) {
         visitWithItems(delete.getWithItemsList(), context);
+        if (delete.getTop() != null) {
+            visitExpression(delete.getTop().getExpression(), context);
+        }
         visitTargetTable(delete.getTable(), context);
         visitDeleteTargets(delete, context);
 
@@ -1615,6 +1624,9 @@ public class TablesNamesFinder<Void>
     @Override
     public <S> Void visit(Update update, S context) {
         visitWithItems(update.getWithItemsList(), context);
+        if (update.getTop() != null) {
+            visitExpression(update.getTop().getExpression(), context);
+        }
 
         if (!update.isTargetTableAlias()) {
             visitTargetTable(update.getTable(), context);

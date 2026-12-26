@@ -56,4 +56,11 @@ public class DeleteValidatorTest extends ValidationTestAsserts {
         validateNoErrors(sql, 1, PostgresqlVersion.V14);
     }
 
+    @Test
+    public void testValidationDeleteTop() throws JSQLParserException {
+        String sql = "DELETE TOP (5) FROM logs";
+        validateNoErrors(sql, 1, DatabaseType.SQLSERVER);
+        validateNoErrors(sql, 1, FeaturesAllowed.DELETE);
+        validateNotSupported(sql, 1, 1, Arrays.asList(DatabaseType.POSTGRESQL), Feature.top);
+    }
 }

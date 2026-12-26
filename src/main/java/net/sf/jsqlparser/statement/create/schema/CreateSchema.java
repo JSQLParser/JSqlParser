@@ -31,6 +31,7 @@ public class CreateSchema extends ASTNodeAccessImpl implements Statement {
     private List<Statement> statements = new ArrayList<>();
     private List<DatabaseOption> databaseOptions;
     private boolean hasIfNotExists = false;
+    private boolean orReplace = false;
 
     @Override
     public <T, S> T accept(StatementVisitor<T> statementVisitor, S context) {
@@ -133,6 +134,15 @@ public class CreateSchema extends ASTNodeAccessImpl implements Statement {
                 .filter(option -> option.getKind() == kind).findFirst();
     }
 
+    public boolean isOrReplace() {
+        return orReplace;
+    }
+
+    public CreateSchema setOrReplace(boolean orReplace) {
+        this.orReplace = orReplace;
+        return this;
+    }
+
     public boolean hasIfNotExists() {
         return hasIfNotExists;
     }
@@ -168,7 +178,7 @@ public class CreateSchema extends ASTNodeAccessImpl implements Statement {
     }
 
     private String headerSql() {
-        String sql = "CREATE SCHEMA";
+        String sql = orReplace ? "CREATE OR REPLACE SCHEMA" : "CREATE SCHEMA";
         if (hasIfNotExists) {
             sql += " IF NOT EXISTS";
         }

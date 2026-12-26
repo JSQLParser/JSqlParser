@@ -14,7 +14,16 @@ import net.sf.jsqlparser.statement.StatementVisitor;
 /** MySQL {@code CREATE EVENT} statement. */
 public class CreateEvent extends EventStatement {
 
+    private boolean orReplace;
     private boolean ifNotExists;
+
+    public boolean isOrReplace() {
+        return orReplace;
+    }
+
+    public void setOrReplace(boolean orReplace) {
+        this.orReplace = orReplace;
+    }
 
     public boolean isIfNotExists() {
         return ifNotExists;
@@ -31,7 +40,7 @@ public class CreateEvent extends EventStatement {
 
     @Override
     public String toString() {
-        StringBuilder builder = new StringBuilder("CREATE ");
+        StringBuilder builder = new StringBuilder(orReplace ? "CREATE OR REPLACE " : "CREATE ");
         appendDefinerAndEvent(builder);
         if (ifNotExists) {
             builder.append("IF NOT EXISTS ");

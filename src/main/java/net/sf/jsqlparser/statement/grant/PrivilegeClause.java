@@ -53,11 +53,18 @@ public class PrivilegeClause implements Serializable {
         this.roleItems = roleItems == null ? new ArrayList<>() : new ArrayList<>(roleItems);
     }
 
-    /** Mutable legacy string view of {@link #getRoleItems()}. */
+    /**
+     * Mutable legacy string view of {@link #getRoleItems()}.
+     *
+     * @deprecated Use {@link #getRoleItems()}.
+     */
+    @Deprecated
     public List<String> getRoles() {
         return new StringListView<>(() -> roleItems, Grantee::accountOf);
     }
 
+    /** @deprecated Use {@link #setRoleItems(Collection)}. */
+    @Deprecated
     public void setRoles(List<String> roles) {
         roleItems = convert(roles, Grantee::accountOf);
         if (roleItems == null) {
@@ -82,12 +89,19 @@ public class PrivilegeClause implements Serializable {
         this.granteeItems = granteeItems == null ? null : new ArrayList<>(granteeItems);
     }
 
-    /** Mutable legacy string view of {@link #getGranteeItems()}, or null when unset. */
+    /**
+     * Mutable legacy string view of {@link #getGranteeItems()}, or null when unset.
+     *
+     * @deprecated Use {@link #getGranteeItems()}.
+     */
+    @Deprecated
     public List<String> getGrantees() {
         return granteeItems == null ? null
                 : new StringListView<>(() -> granteeItems, Grantee::valueOf);
     }
 
+    /** @deprecated Use {@link #setGranteeItems(Collection)}. */
+    @Deprecated
     public void setGrantees(List<String> grantees) {
         granteeItems = convert(grantees, Grantee::valueOf);
     }

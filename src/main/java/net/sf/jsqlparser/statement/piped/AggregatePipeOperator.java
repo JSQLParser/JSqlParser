@@ -44,6 +44,7 @@ public class AggregatePipeOperator extends PipeOperator {
 
     public AggregatePipeOperator add(SelectItem<?> selectItem, String orderSuffix) {
         selectItems.add(selectItem);
+        selectItemsOrderSuffices.add(orderSuffix);
         return this;
     }
 

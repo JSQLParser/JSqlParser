@@ -372,7 +372,9 @@ public abstract class Select extends ASTNodeAccessImpl implements Statement, Exp
      * was specified. Use {@link #getForUpdateTables()} to retrieve all tables.
      *
      * @return the first table, or {@code null}
+     * @deprecated Use {@link #getForUpdateTables()}, which has every table.
      */
+    @Deprecated
     public Table getForUpdateTable() {
         return (forUpdateTables != null && !forUpdateTables.isEmpty()) ? forUpdateTables.get(0)
                 : null;
@@ -382,7 +384,9 @@ public abstract class Select extends ASTNodeAccessImpl implements Statement, Exp
      * Sets a single table for the {@code FOR UPDATE OF} clause.
      *
      * @param forUpdateTable the table, or {@code null} to clear
+     * @deprecated Use {@link #setForUpdateTables(List)}.
      */
+    @Deprecated
     public void setForUpdateTable(Table forUpdateTable) {
         if (forUpdateTable == null) {
             this.forUpdateTables = null;
@@ -587,8 +591,7 @@ public abstract class Select extends ASTNodeAccessImpl implements Statement, Exp
             builder.append(isolation);
         }
         if (forMode != null) {
-            builder.append(" FOR ");
-            builder.append(forMode.getValue());
+            builder.append(" ").append(forMode.getClause());
 
             if (forUpdateTables != null && !forUpdateTables.isEmpty()) {
                 builder.append(" OF ");
@@ -667,6 +670,8 @@ public abstract class Select extends ASTNodeAccessImpl implements Statement, Exp
         return this;
     }
 
+    /** @deprecated Use {@link #setForUpdateTables(List)}. */
+    @Deprecated
     public Select withForUpdateTable(Table forUpdateTable) {
         this.setForUpdateTable(forUpdateTable);
         return this;
