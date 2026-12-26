@@ -151,7 +151,6 @@ import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.statement.select.SelectVisitor;
-import net.sf.jsqlparser.statement.select.Values;
 import net.sf.jsqlparser.statement.select.WithItem;
 
 @SuppressWarnings({"PMD.CyclomaticComplexity"})
@@ -756,9 +755,8 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
     @Override
     public <S> StringBuilder visit(Select select, S context) {
         if (selectVisitor != null) {
-            // ValuesStatementDeParser owns WITH rendering when using SelectDeParser.
-            if (select.getWithItemsList() != null
-                    && !(select instanceof Values && selectVisitor instanceof SelectDeParser)) {
+            // SelectDeParser renders the WITH list with the query it belongs to.
+            if (select.getWithItemsList() != null && !(selectVisitor instanceof SelectDeParser)) {
                 builder.append("WITH ");
                 for (Iterator<WithItem<?>> iter = select.getWithItemsList().iterator(); iter
                         .hasNext();) {
