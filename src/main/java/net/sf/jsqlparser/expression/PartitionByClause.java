@@ -10,9 +10,9 @@
 package net.sf.jsqlparser.expression;
 
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
-import net.sf.jsqlparser.statement.select.PlainSelect;
 
 import java.io.Serializable;
+import java.util.function.Consumer;
 
 public class PartitionByClause extends ExpressionList<Expression> implements Serializable {
     boolean brackets = false;
@@ -44,12 +44,27 @@ public class PartitionByClause extends ExpressionList<Expression> implements Ser
     }
 
     public void toStringPartitionBy(StringBuilder b) {
-        if (!isEmpty()) {
-            b.append("PARTITION BY ");
-            b.append(PlainSelect.getStringList(this, true,
-                    brackets));
-            b.append(" ");
+        appendTo(b, b::append);
+    }
+
+    public void appendTo(StringBuilder builder, Consumer<Expression> renderer) {
+        if (isEmpty()) {
+            return;
         }
+        builder.append("PARTITION BY ");
+        if (brackets) {
+            builder.append('(');
+        }
+        for (int i = 0; i < size(); i++) {
+            if (i > 0) {
+                builder.append(", ");
+            }
+            renderer.accept(get(i));
+        }
+        if (brackets) {
+            builder.append(')');
+        }
+        builder.append(' ');
     }
 
     public boolean isBrackets() {

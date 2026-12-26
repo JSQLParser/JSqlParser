@@ -11,6 +11,7 @@ package net.sf.jsqlparser.expression;
 
 import java.io.Serializable;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 public class WindowOffset implements Serializable {
 
@@ -36,8 +37,14 @@ public class WindowOffset implements Serializable {
     @Override
     public String toString() {
         StringBuilder buffer = new StringBuilder();
+        appendTo(buffer, buffer::append);
+        return buffer.toString();
+    }
+
+    void appendTo(StringBuilder buffer, Consumer<Expression> renderer) {
         if (expression != null) {
-            buffer.append(' ').append(expression);
+            buffer.append(' ');
+            renderer.accept(expression);
             if (type != null) {
                 buffer.append(' ');
                 buffer.append(type);
@@ -59,7 +66,6 @@ public class WindowOffset implements Serializable {
                 }
             }
         }
-        return buffer.toString();
     }
 
     public WindowOffset withExpression(Expression expression) {
