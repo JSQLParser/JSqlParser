@@ -591,8 +591,7 @@ public abstract class Select extends ASTNodeAccessImpl implements Statement, Exp
             builder.append(isolation);
         }
         if (forMode != null) {
-            builder.append(" FOR ");
-            builder.append(forMode.getValue());
+            builder.append(" ").append(forMode.getClause());
 
             if (forUpdateTables != null && !forUpdateTables.isEmpty()) {
                 builder.append(" OF ");

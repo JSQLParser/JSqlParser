@@ -282,8 +282,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
             builder.append(plainSelect.getIsolation().toString());
         }
         if (plainSelect.getForMode() != null) {
-            builder.append(" FOR ");
-            builder.append(plainSelect.getForMode().getValue());
+            builder.append(" ").append(plainSelect.getForMode().getClause());
 
             List<Table> forUpdateTables = plainSelect.getForUpdateTables();
             if (forUpdateTables != null && !forUpdateTables.isEmpty()) {
