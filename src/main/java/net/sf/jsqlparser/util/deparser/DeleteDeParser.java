@@ -71,8 +71,8 @@ public class DeleteDeParser extends AbstractDeParser<Delete> {
         }
 
         // OUTPUT follows the target: the table list in front of FROM, if there is one
-        if (delete.getOutputClause() != null && hasTableList) {
-            delete.getOutputClause().appendTo(builder);
+        if (hasTableList) {
+            sources.deparseOutputClause(delete.getOutputClause());
         }
 
         if (delete.isHasFrom()) {
@@ -84,8 +84,8 @@ public class DeleteDeParser extends AbstractDeParser<Delete> {
         // the target's joins come before USING, as in the grammar
         sources.deparseJoins(delete.getJoins());
 
-        if (delete.getOutputClause() != null && !hasTableList) {
-            delete.getOutputClause().appendTo(builder);
+        if (!hasTableList) {
+            sources.deparseOutputClause(delete.getOutputClause());
         }
         sources.deparseUsing(delete.getUsingFromItemList(), delete.getUsingJoins());
 

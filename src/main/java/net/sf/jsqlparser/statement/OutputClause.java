@@ -17,6 +17,7 @@ import net.sf.jsqlparser.statement.select.SelectItem;
 import java.io.Serializable;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Consumer;
 
 /**
  * T-SQL Output Clause
@@ -88,8 +89,19 @@ public class OutputClause implements Serializable {
     }
 
     public StringBuilder appendTo(StringBuilder builder) {
+        return appendTo(builder, builder::append);
+    }
+
+    public StringBuilder appendTo(StringBuilder builder, Consumer<SelectItem<?>> itemRenderer) {
         builder.append(" OUTPUT ");
-        PlainSelect.appendStringListTo(builder, selectItemList, true, false);
+        if (selectItemList != null) {
+            String separator = "";
+            for (SelectItem<?> item : selectItemList) {
+                builder.append(separator);
+                itemRenderer.accept(item);
+                separator = ", ";
+            }
+        }
 
         if (tableVariable != null) {
             builder.append(" INTO ").append(tableVariable);

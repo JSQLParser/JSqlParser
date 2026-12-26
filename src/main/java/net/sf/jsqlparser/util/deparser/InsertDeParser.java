@@ -36,7 +36,8 @@ public class InsertDeParser extends AbstractDeParser<Insert> {
 
     /**
      * Renders the statement with {@link Insert#appendTo}, the clause layout shared with
-     * {@link Insert#toString()}, visiting its WITH items, queries, expressions and RETURNING items.
+     * {@link Insert#toString()}, visiting its WITH items, queries, expressions, OUTPUT and
+     * RETURNING items.
      */
     @Override
     public void deParse(Insert insert) {
@@ -47,9 +48,10 @@ public class InsertDeParser extends AbstractDeParser<Insert> {
         Consumer<Expression> expressions = expressionVisitor == null ? builder::append
                 : expression -> expression.accept(expressionVisitor, null);
         Consumer<SelectItem<?>> selectItems = builder::append;
-        if (expressionVisitor != null && insert.getReturningClause() != null) {
-            SelectDeParser returningItems = new SelectDeParser(expressionVisitor, builder);
-            selectItems = item -> item.accept(returningItems, null);
+        if (expressionVisitor != null
+                && (insert.getOutputClause() != null || insert.getReturningClause() != null)) {
+            SelectDeParser items = new SelectDeParser(expressionVisitor, builder);
+            selectItems = item -> item.accept(items, null);
         }
         insert.appendTo(builder, withItems, selects, expressions, selectItems);
     }

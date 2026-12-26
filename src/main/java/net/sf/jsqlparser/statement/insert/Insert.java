@@ -365,14 +365,14 @@ public class Insert extends ASTNodeAccessImpl implements Statement {
 
     /**
      * Appends the statement in clause order. {@link #toString()} renders every part as text, while
-     * {@code InsertDeParser} passes renderers that visit the WITH items, queries, expressions and
+     * {@code InsertDeParser} passes renderers for WITH items, queries, expressions, OUTPUT and
      * RETURNING items, so both produce the same SQL.
      *
      * @param builder the target
      * @param withItemRenderer renders one WITH item
      * @param selectRenderer renders the source query and the queries of Oracle's multi-table insert
      * @param expressionRenderer renders expressions, including the assignment lists
-     * @param selectItemRenderer renders one RETURNING item
+     * @param selectItemRenderer renders one OUTPUT or RETURNING item
      * @return the builder
      */
     public StringBuilder appendTo(StringBuilder builder, Consumer<WithItem<?>> withItemRenderer,
@@ -384,7 +384,7 @@ public class Insert extends ASTNodeAccessImpl implements Statement {
             appendOracleMultiInsert(builder, selectRenderer, expressionRenderer);
             return builder;
         }
-        appendTarget(builder);
+        appendTarget(builder, selectItemRenderer);
         appendSource(builder, selectRenderer, expressionRenderer);
         appendActions(builder, expressionRenderer);
         if (returningClause != null) {
@@ -457,7 +457,7 @@ public class Insert extends ASTNodeAccessImpl implements Statement {
     }
 
     /** The target: table, partitions, columns and the options before the source. */
-    private void appendTarget(StringBuilder builder) {
+    private void appendTarget(StringBuilder builder, Consumer<SelectItem<?>> selectItemRenderer) {
         // SQLite's INSERT OR ... may omit the INTO
         builder.append(overwrite ? " OVERWRITE" : omitInto ? "" : " INTO");
         if (tableKeyword) {
@@ -481,7 +481,7 @@ public class Insert extends ASTNodeAccessImpl implements Statement {
             builder.append(" OVERRIDING ").append(overridingMode).append(" VALUE");
         }
         if (outputClause != null) {
-            outputClause.appendTo(builder);
+            outputClause.appendTo(builder, selectItemRenderer);
             // OUTPUT ends with a space; the source adds its own separator
             if (builder.charAt(builder.length() - 1) == ' ') {
                 builder.setLength(builder.length() - 1);

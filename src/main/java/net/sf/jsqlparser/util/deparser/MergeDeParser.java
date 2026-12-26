@@ -71,7 +71,7 @@ public class MergeDeParser extends AbstractDeParser<Merge>
         }
 
         if (merge.getOutputClause() != null) {
-            merge.getOutputClause().appendTo(builder);
+            merge.getOutputClause().appendTo(builder, item -> item.accept(selectDeParser, null));
         }
 
         if (merge.getOption() != null) {
