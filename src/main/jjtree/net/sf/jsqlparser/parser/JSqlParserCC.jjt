@@ -15700,7 +15700,13 @@ FromItem FromItem() #FromItem:
         |
         [ LOOKAHEAD(2) sampleClause = SampleClause() { fromItem.setSampleClause(sampleClause); } ]
         [ LOOKAHEAD(2) unpivot=UnPivot() { fromItem.setUnPivot(unpivot); } ]
-        [ LOOKAHEAD(2) ( LOOKAHEAD(2) pivot=PivotXml() | pivot=Pivot() ) { fromItem.setPivot(pivot); } ]
+        [ LOOKAHEAD(2) ( LOOKAHEAD(2) pivot=PivotXml() | pivot=Pivot() )
+            {
+                fromItem.setPivot(pivot);
+                // UNPIVOT was read before this PIVOT, also when it precedes the alias of a subquery
+                if (unpivot != null) { unpivot.setBeforePivot(true); }
+            }
+        ]
     )
     [
         LOOKAHEAD(2)

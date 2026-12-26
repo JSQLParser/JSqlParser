@@ -3028,6 +3028,40 @@ public class SelectTest {
         assertSqlCanBeParsedAndDeparsed(stmt);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM t UNPIVOT (val FOR col IN (a, b)) PIVOT (max(val) FOR name IN ('x', 'y'))",
+            "SELECT * FROM t AS s UNPIVOT (val FOR col IN (a, b)) AS u PIVOT (max(val) FOR name IN ('x', 'y')) AS p",
+            "SELECT * FROM (SELECT * FROM t) UNPIVOT (val FOR col IN (a, b)) PIVOT (max(val) FOR name IN ('x', 'y'))",
+            "SELECT * FROM (SELECT * FROM t) UNPIVOT (val FOR col IN (a, b)) u PIVOT (max(val) FOR name IN ('x', 'y')) p",
+            "SELECT * FROM (SELECT * FROM t) s UNPIVOT (val FOR col IN (a, b)) u PIVOT (max(val) FOR name IN ('x', 'y')) p",
+            "SELECT * FROM (a JOIN b ON a.id = b.id) j UNPIVOT (val FOR col IN (a, b)) u PIVOT (max(val) FOR name IN ('x', 'y')) p",
+            "SELECT * FROM x JOIN t UNPIVOT (val FOR col IN (a, b)) u PIVOT (max(val) FOR name IN ('x', 'y')) p ON x.col = p.col",
+            "SELECT * FROM t UNPIVOT (val FOR col IN (a, b)) PIVOT XML (max(val) FOR name IN (ANY))"})
+    public void testUnPivotBeforePivot(String sqlStr) throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+        List<Join> joins = select.getJoins();
+        FromItem fromItem = joins == null ? select.getFromItem() : joins.get(0).getFromItem();
+        assertTrue(fromItem.getUnPivot().isBeforePivot());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM (a JOIN b ON a.id = b.id) j PIVOT (max(val) FOR name IN ('x', 'y')) p",
+            "SELECT * FROM (a JOIN b ON a.id = b.id) j PIVOT XML (max(val) FOR name IN (ANY))",
+            "SELECT * FROM (a JOIN b ON a.id = b.id) j UNPIVOT (val FOR col IN (a, b)) u"})
+    public void testPivotAfterAliasOfParenthesedFromItem(String sqlStr)
+            throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sqlStr);
+    }
+
+    @Test
+    public void testUnPivotAfterPivot() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(
+                "SELECT * FROM (SELECT * FROM t) PIVOT (max(val) FOR name IN ('x', 'y')) UNPIVOT (val FOR col IN (x, y))");
+        assertFalse(select.getFromItem().getUnPivot().isBeforePivot());
+    }
+
     @Test
     public void testPivotWithAlias() throws JSQLParserException {
         assertSqlCanBeParsedAndDeparsed(
