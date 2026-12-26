@@ -644,19 +644,19 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
         // file (PRAGMA user_version = 5, PRAGMA wal_checkpoint(TRUNCATE),
         // PRAGMA vacuum_into('x.db')); they are not session-only.
         String name = pragmaStatement.getName() == null ? ""
-                    : pragmaStatement.getName().toLowerCase(Locale.ROOT);
-            if (WRITING_PRAGMAS.contains(name)) {
+                : pragmaStatement.getName().toLowerCase(Locale.ROOT);
+        if (WRITING_PRAGMAS.contains(name)) {
             analysis.possible(StmtFeature.MODIFIES_DATA);
+        }
+        if (pragmaStatement.getValue() != null) {
+            pragmaStatement.getValue().accept(analysis.expressions, context);
+        }
+        if (pragmaStatement.getParameters() != null) {
+            for (Expression parameter : pragmaStatement.getParameters()) {
+                parameter.accept(analysis.expressions, context);
             }
-            if (pragmaStatement.getValue() != null) {
-                pragmaStatement.getValue().accept(analysis.expressions, context);
-            }
-            if (pragmaStatement.getParameters() != null) {
-                for (Expression parameter : pragmaStatement.getParameters()) {
-                    parameter.accept(analysis.expressions, context);
-                }
-            }
-            return null;
+        }
+        return null;
     }
 
     @Override
@@ -671,18 +671,18 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
     public <S> Void visit(ExtensionStatement extensionStatement, S context) {
         // INSTALL downloads and LOAD loads extension code into the server;
         // what that code does is not knowable from the grammar.
-            analysis.claimTopLevel();
-            analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
         analysis.opaque(String.valueOf(extensionStatement.getExtensionName()));
         return null;
-        }
+    }
 
     @Override
     public <S> Void visit(PluginStatement statement, S context) {
         // INSTALL PLUGIN / COMPONENT loads server code from a library;
         // what that code does is not knowable from the grammar.
-            analysis.claimTopLevel();
-            analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
         analysis.opaque(String.valueOf(statement.getPluginName()));
         return null;
     }
@@ -691,8 +691,8 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
     public <S> Void visit(AttachStatement attachStatement, S context) {
         // ATTACH creates the database file when it does not exist and makes
         // another database writable through this connection.
-            analysis.claimTopLevel();
-            analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
         analysis.possible(StmtFeature.MODIFIES_DATA, StmtFeature.MODIFIES_SCHEMA);
         return null;
     }
@@ -800,11 +800,11 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
                 analysis.certain(StmtFeature.MODIFIES_DATA);
             } else if (operation == AlterOperation.REPAIR_PARTITION) {
                 // like REPAIR TABLE, it may rewrite or discard rows
-            analysis.possible(StmtFeature.MODIFIES_DATA);
+                analysis.possible(StmtFeature.MODIFIES_DATA);
             } else if (operation == AlterOperation.UNSPECIFIC) {
                 // an action the grammar does not model is kept as raw tokens and may write
                 // rows, e.g. ClickHouse's ALTER TABLE t DELETE WHERE ..
-            analysis.possible(StmtFeature.MODIFIES_DATA);
+                analysis.possible(StmtFeature.MODIFIES_DATA);
                 analysis.unresolved("unsupported");
             }
         }
@@ -879,7 +879,7 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
             // OPTIMIZE rebuilds table storage; REPAIR may also rewrite or discard rows
             analysis.certain(StmtFeature.MODIFIES_SCHEMA);
             if (statement.getOperation() == TableMaintenanceStatement.Operation.REPAIR) {
-            analysis.possible(StmtFeature.MODIFIES_DATA);
+                analysis.possible(StmtFeature.MODIFIES_DATA);
             }
         }
         return null;
@@ -962,7 +962,7 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
     public <S> Void visit(DoStatement statement, S context) {
         analysis.claimTopLevel();
         if (statement.getSelectItems() == null) {
-        analysis.opaque("DO");
+            analysis.opaque("DO");
         } else {
             // MySQL evaluates the expressions and discards their values
             statement.visitExpressions(expression -> expression.accept(analysis.expressions, null));
@@ -1118,53 +1118,53 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
 
     // the replication statements change server state, like ALTER SYSTEM, and no data or schema
     @Override
-            public <S> Void visit(ChangeReplicationSourceStatement changeReplicationSource, S context) {
-    // Replication control decides which writes are applied to this
-    // server; RESET also deletes relay logs and positions.
-                    analysis.claimTopLevel();
-analysis.certain(StmtFeature.MODIFIES_SESSION);
-                    analysis.possible(StmtFeature.MODIFIES_DATA);
-            return null;
+    public <S> Void visit(ChangeReplicationSourceStatement changeReplicationSource, S context) {
+        // Replication control decides which writes are applied to this
+        // server; RESET also deletes relay logs and positions.
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA);
+        return null;
     }
 
     @Override
     public <S> Void visit(ChangeReplicationFilterStatement changeReplicationFilter, S context) {
-    // Replication control decides which writes are applied to this
+        // Replication control decides which writes are applied to this
         // server; RESET also deletes relay logs and positions.
-    analysis.claimTopLevel();
-            analysis.certain(StmtFeature.MODIFIES_SESSION);
-                    analysis.possible(StmtFeature.MODIFIES_DATA);
-            return null;
-}
-
-@Override
-    public <S> Void visit(StartReplicaStatement startReplica, S context) {
-    // Replication control decides which writes are applied to this
-    // server; RESET also deletes relay logs and positions.
-            analysis.claimTopLevel();
-            analysis.certain(StmtFeature.MODIFIES_SESSION);
-                    analysis.possible(StmtFeature.MODIFIES_DATA);
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA);
         return null;
     }
 
-@Override
-    public <S> Void visit(StopReplicaStatement stopReplica, S context) {
-// Replication control decides which writes are applied to this
-            // server; RESET also deletes relay logs and positions.
-            analysis.claimTopLevel();
-            analysis.certain(StmtFeature.MODIFIES_SESSION);
-                analysis.possible(StmtFeature.MODIFIES_DATA);
-            return null;
-}
-
-@Override
-public <S> Void visit(ResetReplicationStatement resetReplication, S context) {
+    @Override
+    public <S> Void visit(StartReplicaStatement startReplica, S context) {
         // Replication control decides which writes are applied to this
-            // server; RESET also deletes relay logs and positions.
-            analysis.claimTopLevel();
-            analysis.certain(StmtFeature.MODIFIES_SESSION);
-                    analysis.possible(StmtFeature.MODIFIES_DATA);
-            return null;
+        // server; RESET also deletes relay logs and positions.
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA);
+        return null;
+    }
+
+    @Override
+    public <S> Void visit(StopReplicaStatement stopReplica, S context) {
+        // Replication control decides which writes are applied to this
+        // server; RESET also deletes relay logs and positions.
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA);
+        return null;
+    }
+
+    @Override
+    public <S> Void visit(ResetReplicationStatement resetReplication, S context) {
+        // Replication control decides which writes are applied to this
+        // server; RESET also deletes relay logs and positions.
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA);
+        return null;
     }
 
     private Void transactionOnly() {
@@ -1186,7 +1186,7 @@ public <S> Void visit(ResetReplicationStatement resetReplication, S context) {
                 || setName.contains("@@persist.") || setName.equals("global")
                 || setName.equals("persist") || setName.equals("persist_only")) {
             analysis.possible(StmtFeature.MODIFIES_SCHEMA);
-            }
+        }
         // the assigned values are evaluated, as in SET @x = f()
         return super.visit(set, context);
     }
@@ -1197,8 +1197,8 @@ public <S> Void visit(ResetReplicationStatement resetReplication, S context) {
         // RESET PERSIST deletes persisted configuration
         if (reset.isPersist() || "persist".equalsIgnoreCase(reset.getName())) {
             analysis.possible(StmtFeature.MODIFIES_SCHEMA);
-            }
-            return null;
+        }
+        return null;
     }
 
     @Override
@@ -1390,7 +1390,7 @@ public <S> Void visit(ResetReplicationStatement resetReplication, S context) {
 
             MySqlSelectIntoClause mySqlInto = plainSelect.getMySqlSelectIntoClause();
             if (mySqlInto != null && mySqlInto.getType() == MySqlSelectIntoClause.Type.VARIABLES) {
-            analysis.certain(StmtFeature.MODIFIES_SESSION);
+                analysis.certain(StmtFeature.MODIFIES_SESSION);
                 analysis.certain.remove(StmtFeature.RETURNS_RESULT_SET);
             } else if (mySqlInto != null) {
                 // INTO OUTFILE / DUMPFILE writes the rows to a file on the server, like COPY .. TO
@@ -1482,33 +1482,33 @@ public <S> Void visit(ResetReplicationStatement resetReplication, S context) {
         @Override
         public <S> Void visit(Column column, S context) {
             if (column.getTable() != null
-                        && "nextval".equalsIgnoreCase(unquote(column.getColumnName()))) {
-                    analyseFunction("nextval");
-                }
+                    && "nextval".equalsIgnoreCase(unquote(column.getColumnName()))) {
+                analyseFunction("nextval");
+            }
             return super.visit(column, context);
-            }
+        }
 
-            /** Quoting does not change the pseudo-column: s."NEXTVAL" advances s too. */
-            private static String unquote(String name) {
-                if (name == null || name.length() < 2) {
-                return name;
-                }
-                char first = name.charAt(0);
-                char last = name.charAt(name.length() - 1);
-                if ((first == '"' && last == '"') || (first == '`' && last == '`')
-                        || (first == '[' && last == ']')) {
-                    return name.substring(1, name.length() - 1)
-                            .replace(String.valueOf(first) + first, String.valueOf(first));
-                }
+        /** Quoting does not change the pseudo-column: s."NEXTVAL" advances s too. */
+        private static String unquote(String name) {
+            if (name == null || name.length() < 2) {
                 return name;
             }
+            char first = name.charAt(0);
+            char last = name.charAt(name.length() - 1);
+            if ((first == '"' && last == '"') || (first == '`' && last == '`')
+                    || (first == '[' && last == ']')) {
+                return name.substring(1, name.length() - 1)
+                        .replace(String.valueOf(first) + first, String.valueOf(first));
+            }
+            return name;
+        }
 
         /** MySQL's SELECT @x := 1 assigns a session variable. */
         @Override
         public <S> Void visit(VariableAssignment variableAssignment, S context) {
             analysis.certain(StmtFeature.MODIFIES_SESSION);
             return super.visit(variableAssignment, context);
-            }
+        }
     }
 
     @Override
@@ -1721,10 +1721,10 @@ public <S> Void visit(ResetReplicationStatement resetReplication, S context) {
     public <S> Void visit(AlterInstance statement, S context) {
         // ALTER INSTANCE ROTATE INNODB MASTER KEY / DISABLE INNODB REDO_LOG
         // change server state beyond the session
-            analysis.claimTopLevel();
-            analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
         analysis.possible(StmtFeature.MODIFIES_DATA, StmtFeature.MODIFIES_SCHEMA);
-            return null;
+        return null;
     }
 
     @Override
