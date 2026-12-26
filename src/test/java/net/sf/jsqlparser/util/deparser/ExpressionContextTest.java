@@ -46,6 +46,21 @@ class ExpressionContextTest {
                 CCJSqlParserUtil.parseExpression(output.toString()).toString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "array_agg(7 ORDER BY 8, 9 DESC) FILTER (WHERE a > 10)",
+            "my_agg(7 ORDER BY 8 DESC NULLS FIRST SEPARATOR 9) OVER (ORDER BY 10)",
+            "my_agg(7 SEPARATOR 8 ENCODING 9) OVER (ORDER BY 10)"})
+    void visitsAggregateArgumentsBeforeFilterAndWindow(String sql) throws Exception {
+        Object context = new Object();
+        List<Long> seen = new ArrayList<>();
+        StringBuilder output = new StringBuilder();
+        CCJSqlParserUtil.parseExpression(sql).accept(visitor(output, seen, context), context);
+
+        assertEquals(List.of(7L, 8L, 9L, 10L), seen);
+        assertEquals(sql, output.toString());
+    }
+
     @Test
     void visitsBothPeriodsOfOverlapsInOrder() throws Exception {
         String sql = "(7, 8) OVERLAPS (9, 10)";

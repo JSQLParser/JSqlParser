@@ -9,8 +9,6 @@
  */
 package net.sf.jsqlparser.util.deparser;
 
-import static java.util.stream.Collectors.joining;
-
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -146,6 +144,7 @@ import net.sf.jsqlparser.statement.piped.FromQuery;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
 import net.sf.jsqlparser.statement.select.FunctionAllColumns;
+import net.sf.jsqlparser.statement.select.Limit;
 import net.sf.jsqlparser.statement.select.OrderByElement;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.Select;
@@ -937,6 +936,28 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
         return builder;
     }
 
+    /** The clauses inside the function call, before any FILTER or OVER clause. */
+    private <S> void deparseAggregateModifiers(List<OrderByElement> orderBy, String overflow,
+            Limit limit, List<Function.KeywordArgument> keywordArguments, S context) {
+        if (orderBy != null) {
+            orderByDeParser.setExpressionVisitor(this);
+            orderByDeParser.setBuilder(builder);
+            orderByDeParser.deParse(false, orderBy, context);
+        }
+        if (overflow != null) {
+            builder.append(" ON OVERFLOW ").append(overflow);
+        }
+        if (limit != null) {
+            new LimitDeparser(this, builder).deParse(limit, context);
+        }
+        if (keywordArguments != null) {
+            for (Function.KeywordArgument argument : keywordArguments) {
+                builder.append(" ").append(argument.getKeyword()).append(" ");
+                argument.getExpression().accept(this, context);
+            }
+        }
+    }
+
     private <S> void deParseOrderByElement(OrderByDeParser deParser,
             OrderByElement element, S context) {
         if (context == null) {
@@ -994,36 +1015,9 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
                         break;
                 }
             }
-            if (function.getOrderByElements() != null) {
-                builder.append(" ORDER BY ");
-                boolean comma = false;
-                orderByDeParser.setExpressionVisitor(this);
-                orderByDeParser.setBuilder(builder);
-                for (OrderByElement orderByElement : function.getOrderByElements()) {
-                    if (comma) {
-                        builder.append(", ");
-                    } else {
-                        comma = true;
-                    }
-                    deParseOrderByElement(orderByDeParser, orderByElement, context);
-                }
-            }
-
-            if (function.getOnOverflowTruncate() != null) {
-                builder.append(" ON OVERFLOW ").append(function.getOnOverflowTruncate());
-            }
-
-            if (function.getLimit() != null) {
-                new LimitDeparser(this, builder).deParse(function.getLimit(), context);
-            }
-
-            // Generic keyword arguments (e.g. SEPARATOR ',', USING utf8)
-            if (function.getKeywordArguments() != null) {
-                for (Function.KeywordArgument ka : function.getKeywordArguments()) {
-                    builder.append(" ").append(ka.getKeyword()).append(" ");
-                    ka.getExpression().accept(this, context);
-                }
-            }
+            deparseAggregateModifiers(function.getOrderByElements(),
+                    function.getOnOverflowTruncate(),
+                    function.getLimit(), function.getKeywordArguments(), context);
 
             builder.append(")");
         }
@@ -1297,20 +1291,9 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
                     break;
             }
         }
-        if (analyticExpression.getFuncOrderBy() != null) {
-            builder.append(" ORDER BY ");
-            builder.append(
-                    analyticExpression.getFuncOrderBy().stream().map(OrderByElement::toString)
-                            .collect(joining(", ")));
-        }
-
-        if (analyticExpression.getOnOverflowTruncate() != null) {
-            builder.append(" ON OVERFLOW ").append(analyticExpression.getOnOverflowTruncate());
-        }
-
-        if (analyticExpression.getLimit() != null) {
-            new LimitDeparser(this, builder).deParse(analyticExpression.getLimit(), context);
-        }
+        deparseAggregateModifiers(analyticExpression.getFuncOrderBy(),
+                analyticExpression.getOnOverflowTruncate(), analyticExpression.getLimit(),
+                analyticExpression.getKeywordArguments(), context);
 
         builder.append(") ");
         if (keep != null) {
