@@ -20,6 +20,7 @@ import net.sf.jsqlparser.expression.OracleHint;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.schema.MultiPartName;
 import net.sf.jsqlparser.schema.Partition;
 import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.OutputClause;
@@ -471,7 +472,7 @@ public class Insert extends ASTNodeAccessImpl implements Statement {
         }
         if (columns != null) {
             builder.append(" ");
-            appendColumnNamesTo(builder, columns);
+            appendColumnNamesTo(builder, table, columns);
         }
         if (columnMatching != null) {
             builder.append(" ").append(columnMatching);
@@ -521,16 +522,45 @@ public class Insert extends ASTNodeAccessImpl implements Statement {
         }
     }
 
-    /** Appends {@code (a, b)} with the plain column names, as INSERT column lists allow. */
-    static StringBuilder appendColumnNamesTo(StringBuilder builder, List<Column> columns) {
+    /**
+     * Appends {@code (a, b)}. A column qualified with the target table is written without it, as
+     * most databases do not allow {@code INSERT INTO t (t.a)}. Any other qualifier belongs to the
+     * column and is kept, as in PostgreSQL's {@code INSERT INTO t (address.city)}.
+     */
+    static StringBuilder appendColumnNamesTo(StringBuilder builder, Table target,
+            List<Column> columns) {
         builder.append("(");
         for (int i = 0; i < columns.size(); i++) {
             if (i > 0) {
                 builder.append(", ");
             }
-            builder.append(columns.get(i).getColumnName());
+            Column column = columns.get(i);
+            if (column.getTable() == null || isTarget(column.getTable(), target)) {
+                builder.append(column.getColumnName());
+                if (column.getArrayConstructor() != null) {
+                    builder.append(column.getArrayConstructor());
+                }
+            } else {
+                builder.append(column);
+            }
         }
         return builder.append(")");
+    }
+
+    /** Whether a column qualifier names the target table or its alias. */
+    private static boolean isTarget(Table qualifier, Table target) {
+        String name = qualifier.getUnquotedName();
+        String schema = qualifier.getUnquotedSchemaName();
+        if (name == null || target == null) {
+            return false;
+        }
+        if (schema == null && target.getAlias() != null
+                && name.equalsIgnoreCase(MultiPartName.unquote(target.getAlias().getName()))) {
+            return true;
+        }
+        return name.equalsIgnoreCase(target.getUnquotedName())
+                && (schema == null || target.getSchemaName() == null
+                        || schema.equalsIgnoreCase(target.getUnquotedSchemaName()));
     }
 
     /**
