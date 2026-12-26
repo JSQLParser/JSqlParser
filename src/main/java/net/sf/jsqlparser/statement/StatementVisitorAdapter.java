@@ -332,6 +332,9 @@ public class StatementVisitorAdapter<T> implements StatementVisitor<T> {
     @Override
     public <S> T visit(Delete delete, S context) {
         visitWithItems(delete.getWithItemsList(), context);
+        if (delete.getTop() != null) {
+            expressionVisitor.visitExpression(delete.getTop().getExpression(), context);
+        }
         fromItemVisitor.visitTables(delete.getTables(), context);
         selectVisitor.visitOutputClause(delete.getOutputClause(), context);
         fromItemVisitor.visitFromItem(delete.getTable(), context);
@@ -380,6 +383,9 @@ public class StatementVisitorAdapter<T> implements StatementVisitor<T> {
     @Override
     public <S> T visit(Update update, S context) {
         visitWithItems(update.getWithItemsList(), context);
+        if (update.getTop() != null) {
+            expressionVisitor.visitExpression(update.getTop().getExpression(), context);
+        }
         fromItemVisitor.visitFromItem(update.getTable(), context);
         fromItemVisitor.visitJoins(update.getStartJoins(), context);
         expressionVisitor.visitUpdateSets(update.getUpdateSets(), context);

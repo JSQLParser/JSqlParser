@@ -1571,6 +1571,9 @@ public class TablesNamesFinder<Void>
     @Override
     public <S> Void visit(Delete delete, S context) {
         visitWithItems(delete.getWithItemsList(), context);
+        if (delete.getTop() != null) {
+            visitExpression(delete.getTop().getExpression(), context);
+        }
         visitTargetTable(delete.getTable(), context);
         visitDeleteTargets(delete, context);
 
@@ -1615,6 +1618,9 @@ public class TablesNamesFinder<Void>
     @Override
     public <S> Void visit(Update update, S context) {
         visitWithItems(update.getWithItemsList(), context);
+        if (update.getTop() != null) {
+            visitExpression(update.getTop().getExpression(), context);
+        }
 
         if (!update.isTargetTableAlias()) {
             visitTargetTable(update.getTable(), context);

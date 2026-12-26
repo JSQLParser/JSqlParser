@@ -27,6 +27,7 @@ public class DeleteValidator extends AbstractValidator<Delete> {
 
             validateOptionalFeature(c, delete.getTables(), Feature.deleteTables);
             validateOptionalFeature(c, delete.getJoins(), Feature.deleteJoin);
+            validateOptionalFeature(c, delete.getTop(), Feature.top);
             validateOptionalFeature(c, delete.getLimit(), Feature.deleteLimit);
             validateOptionalFeature(c, delete.getOrderByElements(), Feature.deleteOrderBy);
             validateOptionalFeature(c, delete.getReturningClause(),
@@ -48,6 +49,8 @@ public class DeleteValidator extends AbstractValidator<Delete> {
 
         v.validateOptionalJoins(delete.getJoins());
         v.validateOptionalJoins(delete.getUsingJoins());
+
+        validateOptional(delete.getTop(), top -> validateOptionalExpression(top.getExpression()));
 
         if (delete.getLimit() != null) {
             getValidator(LimitValidator.class).validate(delete.getLimit());

@@ -27,6 +27,7 @@ public class UpdateValidator extends AbstractValidator<Update> {
             validateOptionalFeature(c, update.getFromItem(), Feature.updateFrom);
             validateOptionalFeature(c, update.getStartJoins(), Feature.updateJoins);
             validateOptionalFeature(c, update.getOrderByElements(), Feature.updateOrderBy);
+            validateOptionalFeature(c, update.getTop(), Feature.top);
             validateOptionalFeature(c, update.getLimit(), Feature.updateLimit);
             validateOptionalFeature(c, update.getReturningClause(),
                     Feature.updateReturning);
@@ -52,6 +53,8 @@ public class UpdateValidator extends AbstractValidator<Update> {
         validateOptionalForPortionClause(update.getForPortionClause());
         validateOptionalExpression(update.getWhere());
         validateOptionalOrderByElements(update.getOrderByElements());
+
+        validateOptional(update.getTop(), top -> validateOptionalExpression(top.getExpression()));
 
         if (update.getLimit() != null) {
             getValidator(LimitValidator.class).validate(update.getLimit());

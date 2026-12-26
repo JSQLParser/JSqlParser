@@ -11,6 +11,7 @@ package net.sf.jsqlparser.statement.delete;
 
 import java.io.StringReader;
 import java.util.List;
+import java.util.Set;
 
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.LongValue;
@@ -22,6 +23,8 @@ import static net.sf.jsqlparser.test.TestUtils.assertOracleHintExists;
 import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -32,6 +35,12 @@ import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.statement.update.Update;
+import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
+import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.statement.select.Top;
+import net.sf.jsqlparser.util.TablesNamesFinder;
+import net.sf.jsqlparser.util.deparser.DeleteDeParser;
+import net.sf.jsqlparser.util.deparser.ExpressionDeParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -443,5 +452,65 @@ public class DeleteTest {
                         .getFromItem()).getFullyQualifiedName());
         assertEquals("p",
                 delete.getUsingFromItemList().get(1).getAlias().getName());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "DELETE TOP (1000) FROM logs WHERE created < '2026-01-01'",
+            "DELETE TOP (5) logs",
+            "DELETE TOP (10) PERCENT FROM logs",
+            "DELETE TOP (@n * 2) FROM logs OUTPUT DELETED.id WHERE state = 0",
+            "DELETE TOP (?) l FROM logs l INNER JOIN old o ON l.id = o.id",
+            "WITH old AS (SELECT * FROM logs) DELETE TOP (5) FROM old"
+    })
+    public void testDeleteTop(String sqlStr) throws JSQLParserException {
+        Delete delete = (Delete) assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+        assertTrue(delete.getTop().hasParenthesis());
+        assertEquals(sqlStr.contains("PERCENT"), delete.getTop().isPercentage());
+        assertEquals(delete.toString(), CCJSqlParserUtil
+                .parse(sqlStr, parser -> parser.withDialect(Dialect.SQLSERVER)).toString());
+    }
+
+    @Test
+    public void testDeleteTopExpression() throws JSQLParserException {
+        String sqlStr = "DELETE TOP ((SELECT count(*) FROM batches)) FROM logs";
+        Delete delete = (Delete) assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+        assertInstanceOf(ParenthesedSelect.class, delete.getTop().getExpression());
+        assertEquals(Set.of("logs", "batches"), TablesNamesFinder.findTables(sqlStr));
+
+        assertEquals("DELETE TOP (3) FROM logs", new Delete().withTable(new Table("logs"))
+                .withTop(topOf(3)).toString());
+    }
+
+    private static Top topOf(long rows) {
+        Top top = new Top().withExpression(new LongValue(rows));
+        top.setParenthesis(true);
+        return top;
+    }
+
+    @Test
+    public void testDeleteTopDeparsesItsExpression() throws JSQLParserException {
+        Delete delete = (Delete) CCJSqlParserUtil.parse("DELETE TOP (5) FROM logs WHERE a = 6");
+        StringBuilder builder = new StringBuilder();
+        ExpressionDeParser masking = new ExpressionDeParser() {
+            @Override
+            public <S> StringBuilder visit(LongValue longValue, S context) {
+                return builder.append('?');
+            }
+        };
+        masking.setBuilder(builder);
+        new DeleteDeParser(masking, builder).deParse(delete);
+        assertEquals("DELETE TOP (?) FROM logs WHERE a = ?", builder.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DELETE FROM top WHERE a = 1", "DELETE top FROM top WHERE a = 1",
+            "DELETE top WHERE a = 1"})
+    public void testDeleteFromTableNamedTop(String sqlStr) throws JSQLParserException {
+        Delete delete = (Delete) CCJSqlParserUtil.parse(sqlStr,
+                parser -> parser.withDialect(Dialect.MYSQL));
+        assertNull(delete.getTop());
+        assertEquals("top", delete.getTable().getName());
+        assertEquals(sqlStr, delete.toString());
     }
 }
