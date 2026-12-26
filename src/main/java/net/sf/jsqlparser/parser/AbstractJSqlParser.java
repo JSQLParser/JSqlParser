@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Arrays;
 import java.util.EnumSet;
+import java.util.Locale;
 import java.util.List;
 import java.util.Set;
 
@@ -282,7 +283,7 @@ public abstract class AbstractJSqlParser<P> {
         if (!Dialect.SQLITE.name().equals(getAsString(Feature.dialect))) {
             throw new ParseException("INSERT OR " + algorithm + " needs Dialect.SQLITE");
         }
-        switch (algorithm.toUpperCase()) {
+        switch (algorithm.toUpperCase(Locale.ROOT)) {
             case "IGNORE":
                 return UpsertType.INSERT_OR_IGNORE;
             case "ROLLBACK":
