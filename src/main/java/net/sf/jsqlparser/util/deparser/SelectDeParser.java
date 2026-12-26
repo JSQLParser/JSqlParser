@@ -420,6 +420,8 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
     @Override
     public <S> StringBuilder visit(UnPivotQuery unPivotQuery, S context) {
+        new DmlDeParserSupport(expressionVisitor, this, builder)
+                .deparseWithItems(unPivotQuery.getWithItemsList(), context);
         unPivotQuery.appendSelectBodyTo(builder);
         return builder;
     }
