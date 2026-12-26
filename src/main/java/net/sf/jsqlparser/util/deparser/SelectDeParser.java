@@ -394,13 +394,6 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
                 builder.append("ONLY ");
             }
             plainSelect.getFromItem().accept(this, context);
-
-            if (plainSelect.getFromItem() instanceof Table) {
-                Table table = (Table) plainSelect.getFromItem();
-                if (table.getSampleClause() != null) {
-                    table.getSampleClause().appendTo(builder);
-                }
-            }
         }
 
         if (plainSelect.getLateralViews() != null) {
@@ -620,6 +613,9 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         }
         if (table.getTimeTravelStrAfterAlias() != null) {
             builder.append(" ").append(table.getTimeTravelStrAfterAlias());
+        }
+        if (table.getSampleClause() != null) {
+            table.getSampleClause().appendTo(builder);
         }
         Pivot pivot = table.getPivot();
         if (pivot != null) {
