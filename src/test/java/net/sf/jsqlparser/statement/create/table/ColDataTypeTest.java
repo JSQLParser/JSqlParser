@@ -15,6 +15,11 @@ import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.test.TestUtils;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigInteger;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
 import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -22,6 +27,151 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class ColDataTypeTest {
+    @Test
+    void testBigIntegerDimensions() throws JSQLParserException {
+        BigInteger large = new BigInteger("9223372036854775808");
+        for (String sql : List.of("integer[99999999999]", "integer ARRAY[" + large + "]",
+                "integer[2][][" + large + "]")) {
+            ColDataType type = CCJSqlParserUtil.parseColDataType(sql);
+            assertEquals(sql, type.toString());
+            assertEquals(type, CCJSqlParserUtil.parseColDataType(type.toString()));
+        }
+        String cast = "SELECT CAST(1 AS integer ARRAY[" + large + "])";
+        TestUtils.assertDeparse(assertSqlCanBeParsedAndDeparsed(cast), cast);
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void testIntegerDimensionViewChecksBeforeMutating() throws JSQLParserException {
+        ColDataType type = CCJSqlParserUtil.parseColDataType("integer[2][][2147483648]");
+        List<Integer> view = type.getArrayData();
+        assertEquals(2, view.get(0));
+        assertNull(view.get(1));
+        assertThrows(ArithmeticException.class, () -> view.get(2));
+        assertThrows(ArithmeticException.class, () -> view.set(2, 4));
+        assertThrows(ArithmeticException.class, () -> view.remove(2));
+        assertEquals("integer[2][][2147483648]", type.toString());
+        assertEquals(2, view.set(0, 6));
+        assertNull(view.remove(1));
+        view.add(0, null);
+        assertEquals("integer[][6][2147483648]", type.toString());
+        view.clear();
+        assertEquals("integer", type.toString());
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void testClearDimensionRangeDoesNotNarrowValues() throws JSQLParserException {
+        ColDataType type = CCJSqlParserUtil.parseColDataType("integer[1][2147483648][3]");
+        List<Integer> view = type.getArrayData();
+        view.subList(0, 2).clear();
+        assertEquals(List.of(3), view);
+        assertEquals("integer[3]", type.toString());
+
+        ColDataType keyword = CCJSqlParserUtil.parseColDataType("integer ARRAY[2147483648]");
+        keyword.getArrayData().clear();
+        assertEquals("integer", keyword.toString());
+
+        List<Integer> supplied = new ArrayList<>(Arrays.asList(1, null, 3));
+        type.setArrayData(supplied);
+        type.getArrayData().subList(1, 3).clear();
+        assertEquals(List.of(1), supplied);
+        type.addBigIntegerArrayData(BigInteger.TEN.pow(24));
+        type.getArrayData().subList(0, 2).clear();
+        assertEquals("integer", type.toString());
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void testInsertFromOverlappingDimensionViews() throws JSQLParserException {
+        ColDataType type = CCJSqlParserUtil.parseColDataType("integer[1][2][3]");
+        type.getArrayData().addAll(1, type.getArrayData().subList(0, 2));
+        assertEquals("integer[1][1][2][2][3]", type.toString());
+
+        type.setArrayData(new ArrayList<>(List.of(1, 2, 3)));
+        List<BigInteger> exact = type.getBigIntegerArrayData();
+        exact.addAll(1, exact.subList(0, 2));
+        assertEquals("integer[1][1][2][2][3]", type.toString());
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void testArrayAdditionsUseLegacyAccessors() {
+        List<Integer> dimensions = new ArrayList<>();
+        ColDataType type = new ColDataType("int") {
+            @Override
+            public List<Integer> getArrayData() {
+                return new ArrayList<>(dimensions);
+            }
+
+            @Override
+            public void setArrayData(List<Integer> values) {
+                dimensions.clear();
+                dimensions.addAll(values);
+            }
+        };
+        type.addArrayData(1, 2).addArrayData(List.of(3));
+        assertEquals(List.of(1, 2, 3), dimensions);
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void testNullAndUnspecifiedArrayDimensions() {
+        ColDataType type = new ColDataType("int").withArrayData(null);
+        assertNull(type.getBigIntegerArrayData());
+        type.addBigIntegerArrayData(BigInteger.TEN);
+        assertEquals(List.of(10), type.getArrayData());
+        type.withBigIntegerArrayData(null);
+        assertNull(type.getArrayData());
+        assertEquals("int", type.toString());
+        type.addArrayData(2);
+        assertEquals(List.of(BigInteger.TWO), type.getBigIntegerArrayData());
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void testLegacyDimensionListStaysLiveUntilWidened() {
+        List<Integer> supplied = new ArrayList<>(Arrays.asList(1, null));
+        ColDataType type = new ColDataType("int").withArrayData(supplied);
+        List<Integer> oldView = type.getArrayData();
+        List<BigInteger> exact = type.getBigIntegerArrayData();
+        BigInteger large = new BigInteger("2147483648");
+        assertThrows(IndexOutOfBoundsException.class, () -> exact.set(2, large));
+        assertThrows(IndexOutOfBoundsException.class, () -> exact.add(3, large));
+        supplied.set(0, 2);
+        assertEquals(BigInteger.TWO, exact.get(0));
+        assertNull(exact.remove(1));
+        assertEquals(List.of(2), supplied);
+        exact.add(null);
+        assertNull(supplied.get(1));
+        assertNull(exact.set(1, BigInteger.TEN));
+        type.addArrayData(3);
+        assertEquals(List.of(2, 10, 3), supplied);
+        type.addBigIntegerArrayData(large);
+        assertEquals(List.of(2, 10, 3), supplied);
+        assertEquals(large, exact.get(3));
+        assertThrows(ArithmeticException.class, () -> oldView.get(3));
+        oldView.set(0, 5);
+        assertEquals("int[5][10][3][2147483648]", type.toString());
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void testDimensionViewsCanBePassedBackToTheType() {
+        ColDataType type = new ColDataType("int").withArrayData(new ArrayList<>(List.of(2)));
+        type.addArrayData(type.getArrayData());
+        assertEquals(List.of(2, 2), type.getArrayData());
+        type.setArrayData(type.getArrayData());
+        List<BigInteger> dimensions = type.getBigIntegerArrayData();
+        BigInteger large = BigInteger.TEN.pow(24);
+        assertEquals(BigInteger.TWO, dimensions.set(0, large));
+        assertEquals(BigInteger.TWO, dimensions.remove(1));
+        type.addBigIntegerArrayData(dimensions);
+        assertEquals(List.of(large, large), dimensions);
+        type.getArrayData().clear();
+        assertEquals(List.of(), dimensions);
+    }
+
     @Test
     void testPublicType() throws JSQLParserException {
         String sqlStr = "select 1::public.integer";

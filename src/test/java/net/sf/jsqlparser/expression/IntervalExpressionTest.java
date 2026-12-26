@@ -15,6 +15,8 @@ import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.test.TestUtils;
 import org.junit.jupiter.api.Test;
 
+import java.math.BigInteger;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -60,6 +62,32 @@ class IntervalExpressionTest {
     @Test
     void testIntervalSecondWithLeadingAndFractionalPrecisionRoundTrip() throws JSQLParserException {
         TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT INTERVAL '30.12345' SECOND(2, 4)", true);
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void testBigIntegerPrecisions() throws JSQLParserException {
+        BigInteger large = new BigInteger("9223372036854775808");
+        IntervalQualifier qualifier = CCJSqlParserUtil
+                .parseColDataType("INTERVAL DAY(" + large + ") TO SECOND(\n  2147483648)")
+                .getIntervalQualifier();
+        assertEquals(large, qualifier.getBigIntegerLeadingFieldPrecision());
+        assertEquals(new BigInteger("2147483648"),
+                qualifier.getBigIntegerFractionalSecondsPrecision());
+        assertThrows(ArithmeticException.class, qualifier::getLeadingFieldPrecision);
+        assertThrows(ArithmeticException.class, qualifier::getFractionalSecondsPrecision);
+        assertEquals("DAY(" + large + ") TO SECOND(3)",
+                qualifier.withFractionalSecondsPrecision(3).toString());
+        assertEquals("DAY(2) TO SECOND(2147483648)",
+                qualifier.withLeadingFieldPrecision(2).toString());
+
+        IntervalQualifier small = new IntervalQualifier("DAY", 2, "SECOND", 3);
+        IntervalQualifier copy = qualifier.withBigIntegerLeadingFieldPrecision(BigInteger.TWO)
+                .withBigIntegerFractionalSecondsPrecision(BigInteger.valueOf(3));
+        assertEquals(small, copy);
+        assertEquals(small.hashCode(), copy.hashCode());
+        assertNull(
+                IntervalQualifier.ofBigInteger("DAY", null, null, null).getLeadingFieldPrecision());
     }
 
     @Test

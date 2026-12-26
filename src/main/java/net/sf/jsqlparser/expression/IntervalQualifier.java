@@ -10,6 +10,7 @@
 package net.sf.jsqlparser.expression;
 
 import java.io.Serializable;
+import java.math.BigInteger;
 import java.util.Objects;
 
 /**
@@ -26,13 +27,31 @@ import java.util.Objects;
 public final class IntervalQualifier implements Serializable {
 
     private final String leadingField;
-    private final Integer leadingFieldPrecision;
+    private final BigInteger leadingFieldPrecision;
     private final String trailingField;
-    private final Integer fractionalSecondsPrecision;
+    private final BigInteger fractionalSecondsPrecision;
 
     public IntervalQualifier(
             String leadingField, Integer leadingFieldPrecision, String trailingField,
             Integer fractionalSecondsPrecision) {
+        this(leadingField, toBigInteger(leadingFieldPrecision), trailingField,
+                toBigInteger(fractionalSecondsPrecision));
+    }
+
+    private static BigInteger toBigInteger(Integer precision) {
+        return precision == null ? null : BigInteger.valueOf(precision);
+    }
+
+    /** Named factory to keep calls to the original constructor with null precisions unambiguous. */
+    public static IntervalQualifier ofBigInteger(String leadingField,
+            BigInteger leadingFieldPrecision,
+            String trailingField, BigInteger fractionalSecondsPrecision) {
+        return new IntervalQualifier(leadingField, leadingFieldPrecision, trailingField,
+                fractionalSecondsPrecision);
+    }
+
+    private IntervalQualifier(String leadingField, BigInteger leadingFieldPrecision,
+            String trailingField, BigInteger fractionalSecondsPrecision) {
         this.leadingField = leadingField;
         this.leadingFieldPrecision = leadingFieldPrecision;
         this.trailingField = trailingField;
@@ -43,7 +62,16 @@ public final class IntervalQualifier implements Serializable {
         return leadingField;
     }
 
+    /**
+     * @throws ArithmeticException if the precision does not fit in an int
+     * @deprecated Use {@link #getBigIntegerLeadingFieldPrecision()}.
+     */
+    @Deprecated
     public Integer getLeadingFieldPrecision() {
+        return leadingFieldPrecision == null ? null : leadingFieldPrecision.intValueExact();
+    }
+
+    public BigInteger getBigIntegerLeadingFieldPrecision() {
         return leadingFieldPrecision;
     }
 
@@ -51,7 +79,17 @@ public final class IntervalQualifier implements Serializable {
         return trailingField;
     }
 
+    /**
+     * @throws ArithmeticException if the precision does not fit in an int
+     * @deprecated Use {@link #getBigIntegerFractionalSecondsPrecision()}.
+     */
+    @Deprecated
     public Integer getFractionalSecondsPrecision() {
+        return fractionalSecondsPrecision == null ? null
+                : fractionalSecondsPrecision.intValueExact();
+    }
+
+    public BigInteger getBigIntegerFractionalSecondsPrecision() {
         return fractionalSecondsPrecision;
     }
 
@@ -61,6 +99,10 @@ public final class IntervalQualifier implements Serializable {
     }
 
     public IntervalQualifier withLeadingFieldPrecision(Integer leadingFieldPrecision) {
+        return withBigIntegerLeadingFieldPrecision(toBigInteger(leadingFieldPrecision));
+    }
+
+    public IntervalQualifier withBigIntegerLeadingFieldPrecision(BigInteger leadingFieldPrecision) {
         return new IntervalQualifier(
                 leadingField, leadingFieldPrecision, trailingField, fractionalSecondsPrecision);
     }
@@ -71,6 +113,11 @@ public final class IntervalQualifier implements Serializable {
     }
 
     public IntervalQualifier withFractionalSecondsPrecision(Integer fractionalSecondsPrecision) {
+        return withBigIntegerFractionalSecondsPrecision(toBigInteger(fractionalSecondsPrecision));
+    }
+
+    public IntervalQualifier withBigIntegerFractionalSecondsPrecision(
+            BigInteger fractionalSecondsPrecision) {
         return new IntervalQualifier(
                 leadingField, leadingFieldPrecision, trailingField, fractionalSecondsPrecision);
     }

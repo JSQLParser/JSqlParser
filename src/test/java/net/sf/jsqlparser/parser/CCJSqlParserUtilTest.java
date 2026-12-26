@@ -11,7 +11,9 @@ package net.sf.jsqlparser.parser;
 
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.JdbcParameter;
 import net.sf.jsqlparser.expression.LongValue;
+import net.sf.jsqlparser.expression.NumericBind;
 import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.operators.arithmetic.Addition;
 import net.sf.jsqlparser.expression.operators.arithmetic.BitwiseAnd;
@@ -30,9 +32,12 @@ import net.sf.jsqlparser.test.TestUtils;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.ByteArrayInputStream;
 import java.io.StringReader;
+import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -139,42 +144,68 @@ public class CCJSqlParserUtilTest {
                 () -> CCJSqlParserUtil.parseColDataType("varchar(255) NOT NULL"));
     }
 
-    private static void assertOverflowAt(int line, int column, Executable parse) {
-        JSQLParserException error = assertThrows(JSQLParserException.class, parse);
-        ParseException cause = assertInstanceOf(ParseException.class, error.getCause());
-        assertEquals("Integer out of range at line " + line + ", column " + column + ".",
-                cause.getMessage());
+    @ParameterizedTest
+    @ValueSource(strings = {"a = ?99999999999", "c = :99999999999", "a = $2147483648",
+            "INTERVAL '1' DAY(99999999999)", "INTERVAL '1' SECOND(2, 2147483648)",
+            "INTERVAL '1' DAY TO SECOND(9223372036854775808)", "CAST(1 AS integer[99999999999])"})
+    void testLargeIntegerFragments(String sql) throws JSQLParserException {
+        Expression parsed = CCJSqlParserUtil.parseExpression(sql, false);
+        assertEquals(sql, parsed.toString());
+        TestUtils.assertExpressionCanBeDeparsedAs(parsed, sql);
+        assertEquals(sql, CCJSqlParserUtil.parseExpression(parsed.toString()).toString());
     }
 
     @Test
-    void testParameterIndexOverflow() {
-        assertOverflowAt(1, 6, () -> CCJSqlParserUtil.parseExpression("a = ?99999999999"));
-        assertOverflowAt(1, 6, () -> CCJSqlParserUtil.parseExpression("c = :2147483648"));
+    @SuppressWarnings("deprecation")
+    void testLargeParameterIndices() throws JSQLParserException {
+        BigInteger large = new BigInteger("9223372036854775808");
+        for (String prefix : List.of("?", "$")) {
+            JdbcParameter parameter = assertInstanceOf(JdbcParameter.class,
+                    CCJSqlParserUtil.parseExpression(prefix + large));
+            assertTrue(parameter.isUseFixedIndex());
+            assertEquals(large, parameter.getBigIntegerIndex());
+            assertThrows(ArithmeticException.class, parameter::getIndex);
+            assertEquals(3, parameter.withIndex(3).getIndex());
+            assertEquals(prefix + large, parameter.withBigIntegerIndex(large).toString());
+        }
+        NumericBind bind = assertInstanceOf(NumericBind.class,
+                CCJSqlParserUtil.parseExpression(":" + large));
+        assertEquals(large, bind.getBigIntegerBindId());
+        assertThrows(ArithmeticException.class, bind::getBindId);
+        assertEquals(3, bind.withBindId(3).getBindId());
+        assertEquals(":" + large, bind.withBigIntegerBindId(large).toString());
     }
 
     @Test
-    void testIntervalPrecisionOverflow() {
-        assertOverflowAt(1, 18,
-                () -> CCJSqlParserUtil.parseExpression("INTERVAL '1' DAY(99999999999)"));
-        assertOverflowAt(1, 24,
-                () -> CCJSqlParserUtil.parseExpression("INTERVAL '1' SECOND(2, 2147483648)"));
-        assertOverflowAt(2, 3,
-                () -> CCJSqlParserUtil.parseColDataType("INTERVAL DAY TO SECOND(\n  2147483648)"));
+    @SuppressWarnings("deprecation")
+    void testFixedParameterUsingLegacyIndexOverride() {
+        JdbcParameter parameter = new JdbcParameter(null, true, "?") {
+            @Override
+            public Integer getIndex() {
+                return 42;
+            }
+        };
+        assertEquals(BigInteger.valueOf(42), parameter.getBigIntegerIndex());
+        assertEquals("?42", parameter.toString());
+        TestUtils.assertExpressionCanBeDeparsedAs(parameter, "?42");
     }
 
     @Test
-    void testArrayDimensionOverflow() {
-        assertOverflowAt(1, 9, () -> CCJSqlParserUtil.parseColDataType("integer[99999999999]"));
-        assertOverflowAt(1, 15,
-                () -> CCJSqlParserUtil.parseColDataType("integer ARRAY[2147483648]"));
-    }
-
-    @Test
+    @SuppressWarnings("deprecation")
     void testIntegerTokenBoundaries() throws JSQLParserException {
-        TestUtils.assertSqlCanBeParsedAndDeparsed(
-                "SELECT ?2147483647, :2147483647, INTERVAL '1' DAY(2147483647), 99999999999");
+        String sql = "SELECT ?2147483647, :2147483647, INTERVAL '1' DAY(2147483647), 99999999999";
+        TestUtils.assertDeparse(TestUtils.assertSqlCanBeParsedAndDeparsed(sql), sql);
         assertEquals(List.of(Integer.MAX_VALUE),
                 CCJSqlParserUtil.parseColDataType("integer[2147483647]").getArrayData());
+        assertEquals(Integer.MAX_VALUE, ((JdbcParameter) CCJSqlParserUtil
+                .parseExpression("?2147483647")).getIndex());
+        JdbcParameter parameter = new JdbcParameter(null, false, "?");
+        assertNull(parameter.getIndex());
+        parameter.withBigIntegerIndex(BigInteger.TEN).setIndex(null);
+        assertNull(parameter.getBigIntegerIndex());
+        assertEquals("?", parameter.toString());
+        assertEquals(0, new NumericBind().getBindId());
+        assertThrows(NullPointerException.class, () -> new NumericBind().setBigIntegerBindId(null));
     }
 
     @Test
