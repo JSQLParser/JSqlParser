@@ -26167,7 +26167,18 @@ Drop Drop():
             }
         )
     )*
-    [ <K_CASCADE> { behavior = CascadeBehavior.CASCADE; } | <K_RESTRICT> { behavior = CascadeBehavior.RESTRICT; } ]
+    [
+        // Oracle DROP TABLE t CASCADE CONSTRAINTS, kept as plain parameters like in ALTER TABLE
+        LOOKAHEAD(2) <K_CASCADE> <K_CONSTRAINTS> { dropArgs.add("CASCADE"); dropArgs.add("CONSTRAINTS"); }
+        | <K_CASCADE> { behavior = CascadeBehavior.CASCADE; }
+        | <K_RESTRICT> { behavior = CascadeBehavior.RESTRICT; }
+    ]
+    [
+        // Oracle DROP TABLE t [ CASCADE CONSTRAINTS ] PURGE
+        LOOKAHEAD({ getToken(1).kind == K_PURGE && behavior == null
+                && drop.getObjectType() == Drop.ObjectType.TABLE })
+        <K_PURGE> { dropArgs.add("PURGE"); }
+    ]
     {
         // a cast, transform or operator signature is followed by CASCADE or RESTRICT only
         requireDdlSyntax(!DropLookahead.hasSignatureTargets(drop)
