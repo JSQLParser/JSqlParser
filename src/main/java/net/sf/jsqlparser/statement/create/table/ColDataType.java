@@ -108,7 +108,7 @@ public class ColDataType extends ASTNodeAccessImpl {
     private CharacterSetSyntax characterSetSyntax = CharacterSetSyntax.CHARACTER_SET;
     private BinaryAttribute binaryAttribute;
     private IntervalQualifier intervalQualifier;
-    private List<Integer> arrayData = new ArrayList<Integer>();
+    private List<BigInteger> arrayData = new ArrayList<>();
     private boolean usingArrayKeyword;
 
     /** ARRAY or ARRAY[n] spelling; arrayData still contains the single dimension. */
@@ -566,11 +566,31 @@ public class ColDataType extends ASTNodeAccessImpl {
         this.intervalQualifier = intervalQualifier;
     }
 
+    /**
+     * A writable view of the dimensions. Reading a dimension outside the int range throws
+     * {@link ArithmeticException}. An unspecified dimension is still null.
+     *
+     * @deprecated Use {@link #getBigIntegerArrayData()} for the full dimensions.
+     */
+    @Deprecated
     public List<Integer> getArrayData() {
+        return ArrayDimensionViews.asIntegers(arrayData);
+    }
+
+    /**
+     * Keeps the supplied list live until a dimension too large for it is written through the
+     * BigInteger API.
+     */
+    public void setArrayData(List<Integer> arrayData) {
+        this.arrayData = ArrayDimensionViews.asBigIntegers(arrayData);
+    }
+
+    /** The array dimensions in order, with null for each unspecified dimension. */
+    public List<BigInteger> getBigIntegerArrayData() {
         return arrayData;
     }
 
-    public void setArrayData(List<Integer> arrayData) {
+    public void setBigIntegerArrayData(List<BigInteger> arrayData) {
         this.arrayData = arrayData;
     }
 
@@ -751,10 +771,11 @@ public class ColDataType extends ASTNodeAccessImpl {
     @Override
     public String toString() {
         StringBuilder arraySpec = new StringBuilder();
-        if (usingArrayKeyword && !arrayData.isEmpty()) {
+        List<BigInteger> dimensions = arrayData == null ? Collections.emptyList() : arrayData;
+        if (usingArrayKeyword && !dimensions.isEmpty()) {
             arraySpec.append(" ARRAY");
         }
-        for (Integer item : arrayData) {
+        for (BigInteger item : dimensions) {
             if (usingArrayKeyword && item == null) {
                 continue;
             }
@@ -852,6 +873,11 @@ public class ColDataType extends ASTNodeAccessImpl {
         return this;
     }
 
+    public ColDataType withBigIntegerArrayData(List<BigInteger> arrayData) {
+        this.setBigIntegerArrayData(arrayData);
+        return this;
+    }
+
     /** @deprecated Use {@link #withTypeModifiers(List)}. */
     @Deprecated
     public ColDataType withSignedness(Signedness signedness) {
@@ -914,6 +940,18 @@ public class ColDataType extends ASTNodeAccessImpl {
         List<Integer> collection = Optional.ofNullable(getArrayData()).orElseGet(ArrayList::new);
         collection.addAll(arrayData);
         return this.withArrayData(collection);
+    }
+
+    public ColDataType addBigIntegerArrayData(BigInteger... arrayData) {
+        return addBigIntegerArrayData(Arrays.asList(arrayData));
+    }
+
+    public ColDataType addBigIntegerArrayData(Collection<BigInteger> arrayData) {
+        if (this.arrayData == null) {
+            this.arrayData = new ArrayList<>();
+        }
+        this.arrayData.addAll(arrayData == this.arrayData ? new ArrayList<>(arrayData) : arrayData);
+        return this;
     }
 
     @Override
