@@ -160,6 +160,28 @@ public class SelectValidatorTest extends ValidationTestAsserts {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM (a JOIN b ON a.id = b.id AND b.n > ?) ab",
+            "SELECT * FROM a JOIN (b JOIN c ON b.id = c.id AND c.n > ?) ON a.id = b.id",
+            "SELECT * FROM (a JOIN (SELECT id FROM b WHERE n > ?) x ON a.id = x.id) ab"})
+    public void testParametersInParenthesizedJoins(String sql) {
+        validateNotAllowed(sql, 1, 1, FeaturesAllowed.SELECT, Feature.jdbcParameter);
+        validateNoErrors(sql, 1, DatabaseType.POSTGRESQL);
+    }
+
+    @Test
+    public void testParenthesizedJoinType() {
+        validateNotAllowed("SELECT * FROM (a LEFT JOIN b ON a.id = b.id) ab", 1, 1,
+                new FeaturesAllowed(Feature.values()).remove(Feature.joinLeft), Feature.joinLeft);
+    }
+
+    @Test
+    public void testUnpivotOnParenthesizedJoin() {
+        validateNotAllowed("SELECT * FROM (a JOIN b ON a.id = b.id) UNPIVOT (v FOR k IN (x, y))",
+                1, 1, FeaturesAllowed.SELECT, Feature.unpivot);
+    }
+
     @Test
     public void testValidationNaturalJoin() throws JSQLParserException {
         for (String sql : Arrays.asList(
@@ -286,6 +308,7 @@ public class SelectValidatorTest extends ValidationTestAsserts {
             "SELECT a FROM t FETCH FIRST upper(a) ROWS ONLY",
             "SELECT a FROM t UNION SELECT b FROM u LIMIT upper(a)",
             "SELECT * FROM t PIVOT (max(upper(a)) FOR b IN (1))",
+            "SELECT * FROM (a JOIN b ON a.id = b.id) PIVOT (sum(n) FOR k IN (1, 2))",
             "SELECT a FROM t LATERAL VIEW explode(b) v AS c",
             "SELECT a FROM t JOIN u APPROX NEAREST 2 BY SIMILARITY upper(a)"})
     public void testValidateFunctionOutsideWhere(String sql) {
