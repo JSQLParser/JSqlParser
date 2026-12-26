@@ -629,6 +629,7 @@ public class TablesNamesFinder<Void>
             for (WindowDefinition windowDefinition : plainSelect.getWindowDefinitions()) {
                 visitExpressions(windowDefinition.getPartitionExpressionList(), context);
                 visitOrderBy(windowDefinition.getOrderByElements(), context);
+                visitWindowElement(windowDefinition.getWindowElement(), context);
             }
         }
 

@@ -123,6 +123,11 @@ class TablesNamesFinderTraversalTest {
                         "t1", "t2", "t3"),
                 tables("SELECT JSON_ARRAYAGG(a) OVER (ORDER BY b ROWS (SELECT x FROM t2) PRECEDING) FROM t1",
                         "t1", "t2"),
+                tables("SELECT sum(a) OVER w FROM t1 WINDOW w AS (ORDER BY b ROWS " + SUBQUERY
+                        + " PRECEDING)", "t1", "t2"),
+                tables("SELECT sum(a) OVER w FROM t1 WINDOW w AS (ORDER BY b ROWS BETWEEN "
+                        + SUBQUERY + " PRECEDING AND (SELECT min(y) FROM t3) FOLLOWING)",
+                        "t1", "t2", "t3"),
                 tables("SELECT * FROM XMLTABLE('/r' PASSING (SELECT x FROM t2) COLUMNS a int PATH 'a') x",
                         "t2"),
                 tables("SELECT * FROM JSON_TABLE((SELECT x FROM t2), '$' COLUMNS (a int PATH '$.a')) j",
