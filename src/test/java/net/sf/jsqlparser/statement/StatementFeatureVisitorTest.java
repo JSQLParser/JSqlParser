@@ -856,5 +856,66 @@ class StatementFeatureVisitorTest {
             assertThat(f.is(StmtFeature.READS_DATA)).isFalse();
             assertThat(f.mayModifyData()).isFalse();
         }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "INSTALL PLUGIN x SONAME 'x.so'",
+                "INSTALL COMPONENT 'file://component_x'",
+                "LOAD 'x.so'",
+                "INSTALL httpfs",
+                "LOAD httpfs",
+                "ATTACH DATABASE 'other.db' AS other",
+                "PRAGMA user_version = 5",
+                "PRAGMA journal_mode = WAL",
+                "PRAGMA wal_checkpoint(TRUNCATE)",
+                "PRAGMA writable_schema = ON",
+                "START REPLICA",
+                "RESET REPLICA ALL",
+                "PURGE BINARY LOGS TO 'binlog.000010'",
+                "ALTER INSTANCE DISABLE INNODB REDO_LOG",
+                "SELECT s.\"NEXTVAL\" FROM dual",
+                "SELECT \"s\".\"NEXTVAL\" FROM dual",
+                "SELECT `s`.`NEXTVAL` FROM dual"})
+        void serverAndPersistentStateStatementsAreFlagged(String sql)
+                throws JSQLParserException {
+            StatementFeatures f = analyse(sql);
+            assertThat(f.mayModifyData() || f.isOpaque())
+                    .as("read-only guard must reject: %s", sql)
+                    .isTrue();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "SET GLOBAL max_connections = 1000",
+                "SET PERSIST max_connections = 1000",
+                "SET @@global.max_connections = 1000",
+                "RESET PERSIST"})
+        void persistentConfigurationStatementsMayModifySchema(String sql)
+                throws JSQLParserException {
+            StatementFeatures f = analyse(sql);
+            assertThat(f.may(StmtFeature.MODIFIES_SCHEMA)).isTrue();
+        }
+
+        @Test
+        void variableAssignmentModifiesSession() throws JSQLParserException {
+            StatementFeatures f = analyse("SELECT @x := 1");
+            assertThat(f.is(StmtFeature.MODIFIES_SESSION)).isTrue();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "SELECT * FROM t",
+                "SELECT s.CURRVAL FROM dual",
+                "PRAGMA foreign_keys = ON",
+                "SET SESSION max_connections = 1000",
+                "SET @x = 1",
+                "DETACH DATABASE other",
+                "SHOW TABLES"})
+        void readOnlyControlsStayClean(String sql) throws JSQLParserException {
+            StatementFeatures f = analyse(sql);
+            assertThat(f.mayModifyData()).isFalse();
+            assertThat(f.modifiesSchema()).isFalse();
+            assertThat(f.isOpaque()).isFalse();
+        }
     }
 }
