@@ -66,11 +66,16 @@ public interface FromItem extends ASTNodeAccess {
             builder.append(sampleClause);
         }
 
+        boolean unPivotFirst = unPivot != null && unPivot.isBeforePivot();
+        if (unPivotFirst) {
+            builder.append(" ").append(unPivot);
+        }
+
         if (pivot != null) {
             builder.append(" ").append(pivot);
         }
 
-        if (unPivot != null) {
+        if (unPivot != null && !unPivotFirst) {
             builder.append(" ").append(unPivot);
         }
 
