@@ -30171,7 +30171,7 @@ Statement Create():
         { requireReplicationSyntax(!isUsingOrReplace, "OR REPLACE is not supported for CREATE SUBSCRIPTION"); }
         statement = CreateSubscription()
         |
-        statement = CreateUser()
+        statement = CreateUser() { ((CreateUser) statement).setOrReplace(isUsingOrReplace); }
         |
         LOOKAHEAD({ isPostgreSqlEventTriggerAhead(false) })
         { requireDdlSyntax(!isUsingOrReplace, "CREATE EVENT TRIGGER does not support OR REPLACE"); }
@@ -30179,7 +30179,7 @@ Statement Create():
         |
         LOOKAHEAD([ MySqlRoutineDefiner() ] <K_EVENT>,
                 { getToken(1).kind == K_EVENT || isKeywordAhead("DEFINER") })
-        statement = CreateEvent()
+        statement = CreateEvent() { ((CreateEvent) statement).setOrReplace(isUsingOrReplace); }
         |
         LOOKAHEAD(MySqlViewPrefix() <K_VIEW>) statement = CreateView(isUsingOrReplace)
         |
@@ -30196,12 +30196,12 @@ Statement Create():
         LOOKAHEAD([ MySqlRoutineDefiner() ] ( <K_FUNCTION> | <K_PROCEDURE> ))
         statement = CreateFunctionStatement(isUsingOrReplace)
         |
-        statement = CreateSchema()
+        statement = CreateSchema() { ((CreateSchema) statement).setOrReplace(isUsingOrReplace); }
         |
-        statement = CreateDatabase()
+        statement = CreateDatabase() { ((CreateDatabase) statement).setOrReplace(isUsingOrReplace); }
         |
         LOOKAHEAD([ <K_UNLOGGED> | [ <K_LOCAL> | <K_GLOBAL> ] ( <K_TEMP> | <K_TEMPORARY> ) ] <K_SEQUENCE>)
-        statement = CreateSequence()
+        statement = CreateSequence() { ((CreateSequence) statement).setOrReplace(isUsingOrReplace); }
         |
         statement = CreateSynonym(isUsingOrReplace)
         |

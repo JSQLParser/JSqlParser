@@ -28,6 +28,7 @@ import net.sf.jsqlparser.statement.StatementVisitor;
 public class CreateDatabase extends ASTNodeAccessImpl implements Statement {
 
     private String databaseName;
+    private boolean orReplace = false;
     private boolean hasIfNotExists = false;
     private boolean useWith;
     private final List<DatabaseOption> options = new ArrayList<>();
@@ -48,6 +49,15 @@ public class CreateDatabase extends ASTNodeAccessImpl implements Statement {
 
     public CreateDatabase setDatabaseName(String databaseName) {
         this.databaseName = databaseName;
+        return this;
+    }
+
+    public boolean isOrReplace() {
+        return orReplace;
+    }
+
+    public CreateDatabase setOrReplace(boolean orReplace) {
+        this.orReplace = orReplace;
         return this;
     }
 
@@ -202,7 +212,8 @@ public class CreateDatabase extends ASTNodeAccessImpl implements Statement {
 
     @Override
     public String toString() {
-        StringBuilder sql = new StringBuilder("CREATE DATABASE");
+        StringBuilder sql =
+                new StringBuilder(orReplace ? "CREATE OR REPLACE DATABASE" : "CREATE DATABASE");
         if (hasIfNotExists) {
             sql.append(" IF NOT EXISTS");
         }

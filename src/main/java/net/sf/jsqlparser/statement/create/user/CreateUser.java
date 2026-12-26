@@ -25,9 +25,18 @@ import net.sf.jsqlparser.statement.StatementVisitor;
  */
 public class CreateUser extends ASTNodeAccessImpl implements Statement {
 
+    private boolean orReplace;
     private boolean ifNotExists;
     private final List<UserAccount> accounts = new ArrayList<>();
     private UserOptions options = new UserOptions();
+
+    public boolean isOrReplace() {
+        return orReplace;
+    }
+
+    public void setOrReplace(boolean orReplace) {
+        this.orReplace = orReplace;
+    }
 
     public boolean isIfNotExists() {
         return ifNotExists;
@@ -64,7 +73,8 @@ public class CreateUser extends ASTNodeAccessImpl implements Statement {
 
     @Override
     public String toString() {
-        StringBuilder builder = new StringBuilder("CREATE USER ");
+        StringBuilder builder =
+                new StringBuilder(orReplace ? "CREATE OR REPLACE USER " : "CREATE USER ");
         if (ifNotExists) {
             builder.append("IF NOT EXISTS ");
         }
