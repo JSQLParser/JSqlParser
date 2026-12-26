@@ -17274,6 +17274,10 @@ Expression InExpression(Expression leftExpression) #InExpression :
                                                 .withNot(usingNot)
                                                 .setGlobal(usingGlobal);
         linkAST(inExpression, jjtThis, leftExpression);
+        if (rightExpression instanceof ParenthesedExpressionList
+                || rightExpression instanceof ParenthesedSelect) {
+            return prattArithRest(inExpression, jjtThis.jjtGetFirstToken());
+        }
         return inExpression;
     }
 }
