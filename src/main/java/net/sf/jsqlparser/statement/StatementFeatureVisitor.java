@@ -24,6 +24,7 @@ import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.NextValExpression;
 import net.sf.jsqlparser.expression.TranscodingFunction;
+import net.sf.jsqlparser.expression.VariableAssignment;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.statement.alter.Alter;
@@ -233,6 +234,12 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
                     AlterOperation.EXCHANGE_PARTITION, AlterOperation.DISCARD_PARTITION,
                     AlterOperation.DISCARD_TABLESPACE, AlterOperation.IMPORT_PARTITION,
                     AlterOperation.IMPORT_TABLESPACE);
+
+    /** Pragmas that write the database, its header or a file, not just the session. */
+    private static final Set<String> WRITING_PRAGMAS = Set.of("user_version", "application_id",
+            "schema_version", "encoding", "journal_mode", "page_size", "auto_vacuum",
+            "wal_checkpoint", "optimize", "shrink_memory", "incremental_vacuum", "vacuum_into",
+            "force_checkpoint", "checkpoint", "writable_schema");
 
     private final Analysis analysis;
 
@@ -633,6 +640,22 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
     public <S> Void visit(PragmaStatement pragmaStatement, S context) {
         analysis.claimTopLevel();
         analysis.certain(StmtFeature.MODIFIES_SESSION);
+        // Some pragmas write the database header, checkpoint the WAL or write a
+        // file (PRAGMA user_version = 5, PRAGMA wal_checkpoint(TRUNCATE),
+        // PRAGMA vacuum_into('x.db')); they are not session-only.
+        String name = pragmaStatement.getName() == null ? ""
+                : pragmaStatement.getName().toLowerCase(Locale.ROOT);
+        if (WRITING_PRAGMAS.contains(name)) {
+            analysis.possible(StmtFeature.MODIFIES_DATA);
+        }
+        if (pragmaStatement.getValue() != null) {
+            pragmaStatement.getValue().accept(analysis.expressions, context);
+        }
+        if (pragmaStatement.getParameters() != null) {
+            for (Expression parameter : pragmaStatement.getParameters()) {
+                parameter.accept(analysis.expressions, context);
+            }
+        }
         return null;
     }
 
@@ -646,23 +669,31 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
 
     @Override
     public <S> Void visit(ExtensionStatement extensionStatement, S context) {
+        // INSTALL downloads and LOAD loads extension code into the server;
+        // what that code does is not knowable from the grammar.
         analysis.claimTopLevel();
         analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.opaque(String.valueOf(extensionStatement.getExtensionName()));
         return null;
     }
 
     @Override
     public <S> Void visit(PluginStatement statement, S context) {
-        // loads or unloads server code, like DuckDB's INSTALL; no data or schema changes
+        // INSTALL PLUGIN / COMPONENT loads server code from a library;
+        // what that code does is not knowable from the grammar.
         analysis.claimTopLevel();
         analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.opaque(String.valueOf(statement.getPluginName()));
         return null;
     }
 
     @Override
     public <S> Void visit(AttachStatement attachStatement, S context) {
+        // ATTACH creates the database file when it does not exist and makes
+        // another database writable through this connection.
         analysis.claimTopLevel();
         analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA, StmtFeature.MODIFIES_SCHEMA);
         return null;
     }
 
@@ -746,8 +777,11 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
     @Override
     public <S> Void visit(PurgeStatement purgeStatement, S context) {
         if (purgeStatement.getLogBound() != null) {
-            // removes binary log files, a server operation like the replication statements
-            return sessionOnly();
+            // PURGE BINARY LOGS deletes server files
+            analysis.claimTopLevel();
+            analysis.certain(StmtFeature.MODIFIES_SESSION);
+            analysis.possible(StmtFeature.MODIFIES_DATA);
+            return null;
         }
         analysis.claimTopLevel();
         analysis.certain(StmtFeature.MODIFIES_SCHEMA, StmtFeature.MODIFIES_DATA);
@@ -1085,27 +1119,52 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
     // the replication statements change server state, like ALTER SYSTEM, and no data or schema
     @Override
     public <S> Void visit(ChangeReplicationSourceStatement changeReplicationSource, S context) {
-        return sessionOnly();
+        // Replication control decides which writes are applied to this
+        // server; RESET also deletes relay logs and positions.
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA);
+        return null;
     }
 
     @Override
     public <S> Void visit(ChangeReplicationFilterStatement changeReplicationFilter, S context) {
-        return sessionOnly();
+        // Replication control decides which writes are applied to this
+        // server; RESET also deletes relay logs and positions.
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA);
+        return null;
     }
 
     @Override
     public <S> Void visit(StartReplicaStatement startReplica, S context) {
-        return sessionOnly();
+        // Replication control decides which writes are applied to this
+        // server; RESET also deletes relay logs and positions.
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA);
+        return null;
     }
 
     @Override
     public <S> Void visit(StopReplicaStatement stopReplica, S context) {
-        return sessionOnly();
+        // Replication control decides which writes are applied to this
+        // server; RESET also deletes relay logs and positions.
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA);
+        return null;
     }
 
     @Override
     public <S> Void visit(ResetReplicationStatement resetReplication, S context) {
-        return sessionOnly();
+        // Replication control decides which writes are applied to this
+        // server; RESET also deletes relay logs and positions.
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA);
+        return null;
     }
 
     private Void transactionOnly() {
@@ -1117,13 +1176,29 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
     @Override
     public <S> Void visit(SetStatement set, S context) {
         sessionOnly();
+        // SET GLOBAL changes the server-wide default and SET PERSIST also
+        // writes the persisted configuration file; @@global./@@persist.
+        // assignments do the same without the scope keyword.
+        SetScope scope = set.getScope();
+        String setName = String.valueOf(set.getName()).toLowerCase(Locale.ROOT);
+        if (scope == SetScope.GLOBAL || scope == SetScope.PERSIST
+                || scope == SetScope.PERSIST_ONLY || setName.contains("@@global.")
+                || setName.contains("@@persist.") || setName.equals("global")
+                || setName.equals("persist") || setName.equals("persist_only")) {
+            analysis.possible(StmtFeature.MODIFIES_SCHEMA);
+        }
         // the assigned values are evaluated, as in SET @x = f()
         return super.visit(set, context);
     }
 
     @Override
     public <S> Void visit(ResetStatement reset, S context) {
-        return sessionOnly();
+        sessionOnly();
+        // RESET PERSIST deletes persisted configuration
+        if (reset.isPersist() || "persist".equalsIgnoreCase(reset.getName())) {
+            analysis.possible(StmtFeature.MODIFIES_SCHEMA);
+        }
+        return null;
     }
 
     @Override
@@ -1406,10 +1481,33 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
         /** So does Oracle's s.NEXTVAL, which the grammar keeps as a column. */
         @Override
         public <S> Void visit(Column column, S context) {
-            if (column.getTable() != null && "nextval".equalsIgnoreCase(column.getColumnName())) {
+            if (column.getTable() != null
+                    && "nextval".equalsIgnoreCase(unquote(column.getColumnName()))) {
                 analyseFunction("nextval");
             }
             return super.visit(column, context);
+        }
+
+        /** Quoting does not change the pseudo-column: s."NEXTVAL" advances s too. */
+        private static String unquote(String name) {
+            if (name == null || name.length() < 2) {
+                return name;
+            }
+            char first = name.charAt(0);
+            char last = name.charAt(name.length() - 1);
+            if ((first == '"' && last == '"') || (first == '`' && last == '`')
+                    || (first == '[' && last == ']')) {
+                return name.substring(1, name.length() - 1)
+                        .replace(String.valueOf(first) + first, String.valueOf(first));
+            }
+            return name;
+        }
+
+        /** MySQL's SELECT @x := 1 assigns a session variable. */
+        @Override
+        public <S> Void visit(VariableAssignment variableAssignment, S context) {
+            analysis.certain(StmtFeature.MODIFIES_SESSION);
+            return super.visit(variableAssignment, context);
         }
     }
 
@@ -1621,7 +1719,12 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
     /** A server operation, like ALTER SYSTEM. */
     @Override
     public <S> Void visit(AlterInstance statement, S context) {
-        return sessionOnly();
+        // ALTER INSTANCE ROTATE INNODB MASTER KEY / DISABLE INNODB REDO_LOG
+        // change server state beyond the session
+        analysis.claimTopLevel();
+        analysis.certain(StmtFeature.MODIFIES_SESSION);
+        analysis.possible(StmtFeature.MODIFIES_DATA, StmtFeature.MODIFIES_SCHEMA);
+        return null;
     }
 
     @Override
