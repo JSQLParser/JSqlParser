@@ -12,9 +12,14 @@ package net.sf.jsqlparser.expression;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.test.TestUtils;
+import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -55,6 +60,53 @@ class FunctionTest {
         TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
     }
 
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT corr4(a, b, c, d) OVER (PARTITION BY e) FROM t",
+            "SELECT corr4(a, b, c, d) FILTER (WHERE e > 1) FROM t",
+            "SELECT corr5(a, b, c, d, e) FILTER (WHERE f > 1) OVER (ORDER BY g) FROM t",
+            "SELECT rank(1, 2, 3, 4) WITHIN GROUP (ORDER BY a, b, c, d) FROM t",
+            "SELECT count((a, b)) OVER (PARTITION BY c) FROM t",
+            "SELECT count(DISTINCT (a, b)) FILTER (WHERE c > 1) FROM t",
+            "SELECT f((a, b, c, d)) OVER (), f((a, b), c) OVER (), f(()) OVER () FROM t"})
+    void testParametersOfAnalyticFunction(String sqlStr) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+    }
+
+    @Test
+    void testParametersOfAnalyticFunctionAreVisited() throws JSQLParserException {
+        AnalyticExpression expression = (AnalyticExpression) CCJSqlParserUtil
+                .parseExpression("f(1, 2, 3, (SELECT a FROM t1), 5)((SELECT b FROM t2)) OVER ()");
+
+        assertEquals("(SELECT a FROM t1), 5", expression.getAdditionalParameters().toString());
+        assertEquals("(SELECT b FROM t2)", expression.getChainedParameters().toString());
+        assertEquals(Set.of("t1", "t2"),
+                new TablesNamesFinder<Void>().getTables((Expression) expression));
+
+        List<Long> values = new ArrayList<>();
+        expression.accept(new ExpressionVisitorAdapter<Void>() {
+            @Override
+            public <S> Void visit(LongValue value, S context) {
+                values.add(value.getValue());
+                return super.visit(value, context);
+            }
+        }, null);
+        assertEquals(List.of(1L, 2L, 3L, 5L), values);
+    }
+
+    @Test
+    void testAnalyticExpressionWithoutParameters() {
+        assertEquals("row_number() OVER ()",
+                new AnalyticExpression(new Function("row_number")).toString());
+
+        AnalyticExpression expression = new AnalyticExpression().withName("f")
+                .withExpression(new LongValue(1)).withOffset(new LongValue(2))
+                .withDefaultValue(new LongValue(3))
+                .withAdditionalParameters(new ExpressionList<>());
+        assertEquals("f(1, 2, 3) OVER ()", expression.toString());
+        TestUtils.assertExpressionCanBeDeparsedAs(expression, "f(1, 2, 3) OVER ()");
+    }
 
     @Test
     void testDatetimeParameter() throws JSQLParserException {

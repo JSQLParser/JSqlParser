@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Set;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Alias;
+import net.sf.jsqlparser.expression.AnalyticExpression;
 import net.sf.jsqlparser.expression.ColumnsExpression;
 import net.sf.jsqlparser.expression.ColumnsTransformer;
 import net.sf.jsqlparser.expression.ExpressionVisitorAdapter;
@@ -171,6 +172,24 @@ public class ClickHouseTest {
         Assertions.assertNotNull(function.getChainedParameters());
         Assertions.assertEquals(1, function.getParameters().size());
         Assertions.assertEquals(1, function.getChainedParameters().size());
+    }
+
+    @Test
+    public void testParameterizedAggregateFunctionWithOverAndFilter() throws JSQLParserException {
+        String sql = "SELECT quantile(0.95)(cost) OVER (PARTITION BY service) FROM apm_log_event";
+        Select select = (Select) assertSqlCanBeParsedAndDeparsed(sql, true);
+
+        AnalyticExpression function = ((PlainSelect) select.getSelectBody())
+                .getSelectItem(0)
+                .getExpression(AnalyticExpression.class);
+        Assertions.assertEquals("0.95", function.getExpression().toString());
+        Assertions.assertEquals("cost", function.getChainedParameters().toString());
+
+        assertSqlCanBeParsedAndDeparsed(
+                "SELECT quantile(0.95)(cost) FILTER (WHERE cost > 0) FROM apm_log_event", true);
+        assertSqlCanBeParsedAndDeparsed(
+                "SELECT windowFunnel(3600)(ts, e = 1, e = 2, e = 3) OVER (PARTITION BY id) FROM t",
+                true);
     }
 
     @Test
