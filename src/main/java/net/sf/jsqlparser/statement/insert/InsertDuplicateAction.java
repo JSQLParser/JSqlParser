@@ -68,7 +68,7 @@ public class InsertDuplicateAction implements Serializable {
     }
 
     public InsertDuplicateAction addUpdateSet(Column column, Expression expression) {
-        return this.addUpdateSet(new UpdateSet());
+        return this.addUpdateSet(new UpdateSet(column, expression));
     }
 
     public InsertDuplicateAction addUpdateSet(UpdateSet updateSet) {
