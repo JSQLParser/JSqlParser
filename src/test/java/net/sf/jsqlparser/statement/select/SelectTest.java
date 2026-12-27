@@ -78,6 +78,8 @@ import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.update.Update;
 import net.sf.jsqlparser.test.TestUtils;
+import net.sf.jsqlparser.util.deparser.ExpressionDeParser;
+import net.sf.jsqlparser.util.deparser.SelectDeParser;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.SerializationUtils;
 import org.junit.jupiter.api.Assertions;
@@ -89,6 +91,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -5028,6 +5031,9 @@ public class SelectTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT SKIP ? FIRST ? id FROM t",
+            "SELECT FIRST ? id FROM t WHERE a = ?",
+            "SELECT LIMIT ? id FROM t WHERE a = ?",
             "SELECT * FROM dual OFFSET ? LIMIT ?",
             "SELECT * FROM t OFFSET (? + 1) LIMIT ?",
             "SELECT 1 UNION ALL SELECT 2 OFFSET ? LIMIT ?",
@@ -5046,6 +5052,44 @@ public class SelectTest {
             }
         }), null);
         assertEquals(List.of(1, 2), indexes);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "TOP ? | TOP 10",
+            "TOP (? + 1) PERCENT WITH TIES | TOP (10 + 1) PERCENT WITH TIES",
+            "SKIP ? FIRST ? | SKIP 10 FIRST 20",
+            "SKIP 2 LIMIT ? | SKIP 2 LIMIT 10"
+    })
+    void deparsesLeadingRowCountsThroughTheExpressionVisitor(String counts, String rewritten)
+            throws JSQLParserException {
+        String sql = "SELECT " + counts + " id FROM t ORDER BY id";
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sql);
+        String expected = "SELECT " + rewritten + " id FROM t ORDER BY id";
+        for (Object caller : new Object[] {null, new Object()}) {
+            StringBuilder output = new StringBuilder();
+            ExpressionDeParser expressions = new ExpressionDeParser() {
+                @Override
+                public <S> StringBuilder visit(JdbcParameter parameter, S context) {
+                    assertSame(caller, context);
+                    return getBuilder().append(10 * parameter.getIndex());
+                }
+            };
+            expressions.setBuilder(output);
+            List<Top> visited = new ArrayList<>();
+            SelectVisitor<StringBuilder> visitor = new SelectDeParser(expressions, output) {
+                @Override
+                public void visit(Top top) {
+                    visited.add(top);
+                    super.visit(top);
+                }
+            };
+            select.accept(visitor, caller);
+            assertEquals(select.getTop() == null ? List.of() : List.of(select.getTop()), visited);
+            assertEquals(expected, output.toString());
+            assertEquals(expected, CCJSqlParserUtil.parse(output.toString()).toString());
+        }
+        assertEquals(sql, select.toString());
     }
 
     @Test
