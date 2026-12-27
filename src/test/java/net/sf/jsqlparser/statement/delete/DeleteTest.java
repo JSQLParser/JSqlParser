@@ -513,4 +513,19 @@ public class DeleteTest {
         assertEquals("top", delete.getTable().getName());
         assertEquals(sqlStr, delete.toString());
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "DELETE FROM emp WHERE id = 1 WITH RR",
+            "DELETE FROM emp WHERE id = 1 WITH RS",
+            "DELETE FROM emp WHERE id = 1 WITH CS",
+            "DELETE FROM emp WHERE id = 1 WITH UR",
+            "DELETE FROM emp WITH UR",
+            "DELETE FROM emp e WITH CS"
+    })
+    public void testDeleteWithIsolation(String sql) throws JSQLParserException {
+        Delete delete = (Delete) assertSqlCanBeParsedAndDeparsed(sql);
+
+        assertEquals(sql.substring(sql.length() - 2), delete.getIsolation().getIsolation());
+    }
 }

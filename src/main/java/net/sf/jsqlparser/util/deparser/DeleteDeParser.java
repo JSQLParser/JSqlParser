@@ -107,6 +107,9 @@ public class DeleteDeParser extends AbstractDeParser<Delete> {
 
         deparseReturningClause(delete.getReturningClause(), expressionVisitor);
 
+        if (delete.getIsolation() != null) {
+            builder.append(delete.getIsolation());
+        }
     }
 
     protected void deparseWhereClause(Delete delete) {
