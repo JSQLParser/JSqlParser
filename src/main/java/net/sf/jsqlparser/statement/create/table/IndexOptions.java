@@ -33,6 +33,7 @@ public class IndexOptions implements Serializable {
     private List<String> includeColumns;
     private List<IndexOption> storageParameters;
     private String tableSpace;
+    private boolean usingIndex;
 
     public String getUsing() {
         return using;
@@ -154,6 +155,18 @@ public class IndexOptions implements Serializable {
         this.tableSpace = tableSpace;
     }
 
+    /**
+     * Whether a key has a USING INDEX clause that names no index properties. A clause with a
+     * tablespace is {@link #getTableSpace()} instead.
+     */
+    public boolean isUsingIndex() {
+        return usingIndex;
+    }
+
+    public void setUsingIndex(boolean usingIndex) {
+        this.usingIndex = usingIndex;
+    }
+
     public String nullsDistinctClause() {
         return nullsDistinct == null ? ""
                 : nullsDistinct ? " NULLS DISTINCT" : " NULLS NOT DISTINCT";
@@ -173,6 +186,8 @@ public class IndexOptions implements Serializable {
         }
         if (tableSpace != null) {
             sql.append(" USING INDEX TABLESPACE ").append(tableSpace);
+        } else if (usingIndex) {
+            sql.append(" USING INDEX");
         }
     }
 }

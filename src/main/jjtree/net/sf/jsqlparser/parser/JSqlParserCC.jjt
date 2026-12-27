@@ -4085,7 +4085,8 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         /**
          * Whether the action starting at {@code first} is an unnamed CHECK, a FOREIGN KEY,
          * EXCLUDE, or uses a constraint attribute (INITIALLY IMMEDIATE|DEFERRED, NOT VALID, or
-         * ENFORCED outside CHECK) before the end of the action.
+         * ENFORCED outside CHECK) before the end of the action. The same holds for an Oracle state
+         * that the generic branches do not read.
          */
         static boolean needsSharedTableConstraint(Token first, CCJSqlParserTokenManager source) {
             Token second = next(first, source);
@@ -4118,6 +4119,8 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         private static boolean hasConstraintAttribute(Token first, boolean check,
                 CCJSqlParserTokenManager source) {
             int depth = 0;
+            boolean afterList = false;
+            Token previous = first;
             for (Token token = first; token.kind != EOF; token = next(token, source)) {
                 if (token.kind == OPENING_BRACKET) {
                     depth++;
@@ -4125,16 +4128,64 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                     if (depth-- == 0) {
                         return false;
                     }
+                    afterList = true;
                 } else if (depth == 0) {
                     if (token.kind == ST_SEMICOLON || token.kind == K_COMMA) {
                         return false;
                     }
-                    if (isConstraintAttribute(token, next(token, source), check)) {
+                    if (isConstraintAttribute(token, next(token, source), check)
+                            || afterList && isSharedOnlyState(previous, token, check, source)) {
                         return true;
                     }
                 }
+                previous = token;
             }
             return false;
+        }
+
+        /**
+         * Whether an Oracle constraint state starts at {@code token} that only the shared
+         * production reads: RELY or NORELY, any state of a CHECK, or USING INDEX with a state after
+         * it or without index properties. The token has to follow the constraint's columns or
+         * condition, since a constraint or index name before them can be a state word.
+         */
+        private static boolean isSharedOnlyState(Token previous, Token token, boolean check,
+                CCJSqlParserTokenManager source) {
+            Token next = next(token, source);
+            if (token.kind == K_USING && next.kind == K_INDEX) {
+                Token property = next(next, source);
+                return endsBareUsingIndex(property, source) || property.kind == K_TABLESPACE
+                        && isEnableOrValidateState(next(next(property, source), source).kind);
+            }
+            if (previous.kind == K_REFERENCES || previous.kind == K_INDEX
+                    || previous.kind == K_TABLESPACE
+                    || ".".equals(previous.image) || ".".equals(next.image)) {
+                return false;
+            }
+            return isRely(token)
+                    || check && (isEnableOrValidateState(token.kind) || token.kind == K_DEFERRABLE);
+        }
+
+        /** The kind is checked because an EOF token carries the image of the token before it. */
+        static boolean isRely(Token token) {
+            return token.kind == S_IDENTIFIER && ("RELY".equalsIgnoreCase(token.image)
+                    || "NORELY".equalsIgnoreCase(token.image));
+        }
+
+        private static boolean isEnableOrValidateState(int kind) {
+            return kind == K_ENABLE || kind == K_DISABLE || kind == K_VALIDATE
+                    || kind == K_NOVALIDATE;
+        }
+
+        /**
+         * Whether {@code token} after USING INDEX shows that the clause names no index properties.
+         * A state word is an index's name when TABLESPACE follows it.
+         */
+        static boolean endsBareUsingIndex(Token token, CCJSqlParserTokenManager source) {
+            return token.kind == K_COMMA || token.kind == CLOSING_BRACKET
+                    || token.kind == ST_SEMICOLON || token.kind == EOF
+                    || isEnableOrValidateState(token.kind)
+                            && next(token, source).kind != K_TABLESPACE;
         }
 
         private static boolean isConstraintAttribute(Token token, Token next, boolean check) {
@@ -23329,7 +23380,8 @@ TableElement TableIndexSpec(boolean createContext):
 
 /**
  * Index options after the key list, shared by CREATE TABLE and ALTER TABLE key definitions.
- * CREATE TABLE also retains other accepted tokens as opaque options.
+ * CREATE TABLE also retains other accepted tokens as opaque options. ALTER TABLE does so only for
+ * Oracle's RELY or NORELY before USING INDEX, which keeps their order.
  */
 void TableIndexOptions(boolean createContext, List<IndexSpecOption> options):
 {
@@ -23352,6 +23404,9 @@ void TableIndexOptions(boolean createContext, List<IndexSpecOption> options):
             LOOKAHEAD(IndexSpecOption(), { !(getToken(1).kind == K_USING && getToken(2).kind == K_INDEX) })
             option=IndexSpecOption() { options.add(option); }
         )*
+        [ LOOKAHEAD({ AlterConstraintLookahead.isRely(getToken(1))
+                && getToken(2).kind == K_USING && getToken(3).kind == K_INDEX })
+            <S_IDENTIFIER> { options.add(IndexSpecOption.raw(Arrays.asList(token.image))); } ]
     )
 }
 
@@ -23375,6 +23430,10 @@ void PostgreSqlIndexStorageOptions(IndexOptionSource index):
     [ LOOKAHEAD(3) <K_USING> <K_INDEX> <K_TABLESPACE> tableSpace=ObjectName() {
         index.setTableSpace(tableSpace);
     } ]
+    [ LOOKAHEAD({ index.getTableSpace() == null
+            && getToken(1).kind == K_USING && getToken(2).kind == K_INDEX
+            && AlterConstraintLookahead.endsBareUsingIndex(getToken(3), token_source) })
+        <K_USING> <K_INDEX> { index.setUsingIndex(true); } ]
 }
 
 void PostgreSqlConstraintAttributes(TableElement element):
@@ -23526,7 +23585,43 @@ TableElement TableConstraint(boolean createContext):
         index=PostgreSqlNotNullConstraint()
     )
     PostgreSqlConstraintAttributes(index)
+    OracleConstraintState(index)
     { return index; }
+}
+
+/**
+ * The states of Oracle's constraint_state that follow a table constraint's USING INDEX clause and
+ * deferrability. RELY before USING INDEX is read by {@link #TableIndexOptions}.
+ */
+void OracleConstraintState(TableElement element):
+{
+    NamedConstraint constraint;
+    ConstraintAttributes attributes;
+    Boolean rely = null;
+    Boolean enabled = null;
+    Boolean validated = null;
+}
+{
+    [ LOOKAHEAD({ AlterConstraintLookahead.isRely(getToken(1)) }) <S_IDENTIFIER>
+        { rely = "RELY".equalsIgnoreCase(token.image); } ]
+    [ <K_ENABLE> { enabled = true; } | <K_DISABLE> { enabled = false; } ]
+    [ <K_VALIDATE> { validated = true; } | <K_NOVALIDATE> { validated = false; } ]
+    {
+        if (rely != null || enabled != null || validated != null) {
+            requireDdlSyntax(element instanceof KeyConstraint
+                    || element instanceof ForeignKeyConstraint || element instanceof CheckConstraint,
+                    "Constraint states require a key, foreign key or CHECK constraint");
+            constraint = (NamedConstraint) element;
+            attributes = constraint.getConstraintAttributes();
+            if (attributes == null) {
+                attributes = new ConstraintAttributes();
+                constraint.setConstraintAttributes(attributes);
+            }
+            attributes.setRely(rely);
+            attributes.setEnabled(enabled);
+            attributes.setValidated(validated);
+        }
+    }
 }
 
 /** PostgreSQL 18 adds a table-level NOT NULL with a named target column. */
