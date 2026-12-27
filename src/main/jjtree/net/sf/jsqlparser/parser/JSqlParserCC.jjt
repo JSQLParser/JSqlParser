@@ -11181,10 +11181,18 @@ SetIdentityInsertStatement SetIdentityInsert(): {
 
 UseStatement Use(): {
     String name;
+    String schema;
     boolean hasSchemaKeyword = false;
 }
 {
-    <K_USE> [ LOOKAHEAD(2) <K_SCHEMA> { hasSchemaKeyword = true; } ] name = ObjectName()
+    <K_USE>
+    [ LOOKAHEAD({ getToken(1).kind == K_SCHEMA && !".".equals(getToken(2).image) })
+        <K_SCHEMA> { hasSchemaKeyword = true; }
+    ]
+    name = ObjectName()
+    [ LOOKAHEAD(".", { getAsString(Feature.dialect) == null || isSnowflakeDialect() })
+        "." schema = NamePart() { name += "." + schema; }
+    ]
     {
         return new UseStatement(name, hasSchemaKeyword);
     }
