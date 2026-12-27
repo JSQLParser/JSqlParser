@@ -107,6 +107,11 @@ public class InsertValidator extends AbstractValidator<Insert> {
             insert.getConflictTarget().accept(getValidator(ExpressionValidator.class), null);
         }
 
+        validateOptional(insert.getConflictAction(), action -> {
+            validateOptionalUpdateSets(action.getUpdateSets());
+            validateOptionalExpression(action.getWhereExpression());
+        });
+
         if (insert.getReturningClause() != null) {
             SelectValidator v = getValidator(SelectValidator.class);
             insert.getReturningClause().forEach(c -> c.accept(v, null));

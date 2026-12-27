@@ -61,6 +61,32 @@ public class InsertValidatorTest extends ValidationTestAsserts {
     }
 
     @Test
+    public void testValidateConflictAssignmentsAndPredicate() {
+        String sql = "INSERT INTO t (id, name) VALUES (1, 'A') ON CONFLICT (id) "
+                + "DO UPDATE SET active = 1, name = LOWER(excluded.name) WHERE t.active = ?";
+        validateNotAllowed(sql, 1, 1,
+                FeaturesAllowed.INSERT.copy().add(Feature.values).remove(Feature.function),
+                Feature.function, Feature.jdbcParameter);
+        validateNoErrors(sql, 1, PostgresqlVersion.V14);
+    }
+
+    @Test
+    public void testValidateConflictSubquery() {
+        String sql = "INSERT INTO t (id) SELECT 1 ON CONFLICT ON CONSTRAINT t_pkey "
+                + "DO UPDATE SET (a, b) = (SELECT x, y FROM s WHERE s.id = t.id FOR UPDATE)";
+        validateNotAllowed(sql, 1, 1, FeaturesAllowed.INSERT, Feature.selectForUpdate);
+        validateNoErrors(sql, 1, PostgresqlVersion.V14);
+    }
+
+    @Test
+    public void testValidateConflictWithoutTarget() {
+        String prefix = "INSERT INTO t (id) VALUES (1) ON CONFLICT ";
+        FeaturesAllowed allowed = FeaturesAllowed.INSERT.copy().add(Feature.values);
+        validateNotAllowed(prefix + "DO UPDATE SET a = ?", 1, 1, allowed, Feature.jdbcParameter);
+        validateNoErrors(prefix + "DO NOTHING", 1, allowed);
+    }
+
+    @Test
     public void testInsertSetInDeparsing() {
         String sql = "INSERT INTO mytable SET col1 = 12, col2 = name1 * name2;";
         validateNoErrors(sql, 1, DatabaseType.MARIADB, DatabaseType.MYSQL);
