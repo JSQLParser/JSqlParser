@@ -2720,6 +2720,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return false;
         }
 
+        // DB2's OPTIMIZE FOR n ROWS clause, not an alias
+        if (kind == K_OPTIMIZE && getToken(2).kind == K_FOR && getToken(3).kind == S_LONG) {
+            return false;
+        }
+
         // GRANT after a CREATE SCHEMA element starts the next element
         if (kind == K_GRANT && schemaElementDepth > 0) {
             return false;

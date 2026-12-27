@@ -4583,6 +4583,32 @@ public class SelectTest {
                 "SELECT * FROM EMP ORDER BY SALARY DESC OPTIMIZE FOR 20 ROWS");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM emp OPTIMIZE FOR 10 ROWS",
+            "SELECT id FROM hr.emp OPTIMIZE FOR 10 ROWS",
+            "SELECT id FROM emp CROSS JOIN dept OPTIMIZE FOR 10 ROWS",
+            "SELECT id FROM (SELECT id FROM emp) OPTIMIZE FOR 10 ROWS"
+    })
+    public void testOptimizeForAfterTableWithoutAlias(String sql) throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sql);
+
+        assertEquals(10, select.getOptimizeFor().getRowCount());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM emp optimize",
+            "SELECT id FROM emp optimize WHERE optimize.id = 1",
+            "SELECT id FROM emp optimize FOR UPDATE"
+    })
+    public void testOptimizeStaysATableAlias(String sql) throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sql);
+
+        assertEquals("optimize", select.getFromItem().getAlias().getName());
+        assertNull(select.getOptimizeFor());
+    }
+
     @Test
     public void testFuncConditionParameter() throws JSQLParserException {
         assertSqlCanBeParsedAndDeparsed("SELECT if(a < b)");
