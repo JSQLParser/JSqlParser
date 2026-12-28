@@ -14,7 +14,13 @@ import java.io.Serializable;
 
 public class WithIsolation implements Serializable {
 
+    /** The locks DB2 takes and holds: USE AND KEEP ... LOCKS */
+    public enum LockRequest {
+        SHARE, UPDATE, EXCLUSIVE
+    }
+
     private String isolation = "UR";
+    private LockRequest lockRequest;
 
     public String getIsolation() {
         return this.isolation;
@@ -24,8 +30,22 @@ public class WithIsolation implements Serializable {
         this.isolation = s;
     }
 
+    public LockRequest getLockRequest() {
+        return lockRequest;
+    }
+
+    public void setLockRequest(LockRequest lockRequest) {
+        this.lockRequest = lockRequest;
+    }
+
+    public WithIsolation withLockRequest(LockRequest lockRequest) {
+        this.setLockRequest(lockRequest);
+        return this;
+    }
+
     @Override
     public String toString() {
-        return " WITH " + this.isolation;
+        return " WITH " + this.isolation
+                + (lockRequest == null ? "" : " USE AND KEEP " + lockRequest + " LOCKS");
     }
 }
