@@ -276,7 +276,7 @@ class MySqlHandlerStatementTest {
         String sql = "HANDLER db1.t OPEN AS h";
         HandlerStatement open = parse(sql);
         assertEquals(sql, text(sql, open));
-        assertEquals("db1.t", text(sql, open.getTable()));
+        assertEquals("db1.t OPEN AS h", text(sql, open.getTable()));
 
         sql = "HANDLER h READ i1 >= (1, 2) WHERE a > 0 LIMIT 3";
         HandlerStatement read = parse(sql);

@@ -287,7 +287,7 @@ class MySqlLockTablesTest {
         assertFalse(keyword.isTablesKeyword());
 
         String sql = "LOCK TABLES only t WRITE";
-        assertEquals("only", text(sql, parse(sql, MYSQL).getTable()));
+        assertEquals("only t", text(sql, parse(sql, MYSQL).getTable()));
     }
 
     @Test
@@ -393,7 +393,7 @@ class MySqlLockTablesTest {
         String sql = "LOCK TABLES db.t AS a READ LOCAL, u WRITE";
         LockStatement lock = parse(sql, MYSQL);
         assertEquals(sql, text(sql, lock));
-        assertEquals("db.t", text(sql, lock.getTargets().get(0).getTable()));
+        assertEquals("db.t AS a", text(sql, lock.getTargets().get(0).getTable()));
         assertEquals("u", text(sql, lock.getTargets().get(1).getTable()));
 
         for (String other : new String[] {"UNLOCK TABLES", "LOCK INSTANCE FOR BACKUP",

@@ -405,6 +405,12 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return access;
     }
 
+    private Alias.AliasColumn aliasColumn(String name, Token token) {
+        Alias.AliasColumn column = new Alias.AliasColumn(name);
+        linkAST(column, token, token);
+        return column;
+    }
+
     /**
      * Widens an object's range to text it has taken in beyond its node, from {@code first} or to
      * {@code last} where given. A tree node keeps its own range, and the object moves to a
@@ -8302,7 +8308,7 @@ LockStatement.Target MySqlLockTarget():
     )
     [
         LOOKAHEAD({ getToken(1).kind == K_AS || !isMySqlLockTypeAhead(1) && isMySqlLockTypeAhead(2) })
-        alias=Alias() { table.setAlias(alias); }
+        alias=Alias() { table.setAlias(alias); widen(table, null, getToken(0)); }
     ]
     lockType=MySqlTableLockType()
     { return new LockStatement.Target(table).withLockType(lockType); }
@@ -12210,7 +12216,8 @@ TableReference DmlTarget():
     (
         LOOKAHEAD({ isScopedDmlTargetAhead() })
         target=RelationTarget()
-        [ LOOKAHEAD({ isAliasAhead() }) alias=Alias() { target.getTable().setAlias(alias); } ]
+        [ LOOKAHEAD({ isAliasAhead() }) alias=Alias()
+            { target.getTable().setAlias(alias); widen(target.getTable(), null, getToken(0)); } ]
         |
         table=TableWithAlias() { target = new TableReference(table); }
     )
@@ -12355,6 +12362,7 @@ Insert Insert():
 
     String name = null;
     boolean useAs = false;
+    Token aliasFirst;
     boolean useSet = false;
     Alias rowAlias = null;
     OutputClause outputClause = null;
@@ -12453,12 +12461,16 @@ Insert Insert():
             [ LOOKAHEAD({ isAliasAhead() && !isColumnMatchingAhead() && !isInsertTableSourceAhead()
                     && !(getToken(1).kind == K_OVERRIDING
                     && (getToken(2).kind == K_SYSTEM || getToken(2).kind == K_USER)) })
-                [<K_AS> { useAs = true; } ] name=AliasName() { table.setAlias(new Alias(name,useAs)); }]
+                { aliasFirst = getToken(1); }
+                [<K_AS> { useAs = true; } ] name=AliasName() {
+                    table.setAlias(linked(new Alias(name,useAs), aliasFirst));
+                    widen(table, null, getToken(0));
+                } ]
 
             // T-SQL: INSERT INTO t WITH ( <table_hint_limited> ) [ ( column_list ) ] ...
             // ClickHouse's WITH (expression) AS name SELECT ... still starts the query
             [ LOOKAHEAD(SQLServerHints() ( "(" | <K_SELECT> | <K_VALUES> | <K_DEFAULT> | <K_OUTPUT> ))
-                sqlServerHints=SQLServerHints() { table.setSqlServerHints(sqlServerHints); } ]
+                sqlServerHints=SQLServerHints() { table.setSqlServerHints(sqlServerHints); widen(table, null, getToken(0)); } ]
 
             [ LOOKAHEAD(2) columns=InsertColumnList() ]
 
@@ -13317,13 +13329,13 @@ String AliasName() :
  * SELECT 1 AS from, though not as the alias of a table; otherwise it is an Alias().
  */
 Alias SelectItemAlias() :
-{ Token tk; Alias alias; }
+{ Token first; Token tk; Alias alias; }
 {
     (
         LOOKAHEAD({ !isKeywordSelectItemAliasAhead() }) alias = Alias()
         |
-        LOOKAHEAD({ isKeywordSelectItemAliasAhead() }) <K_AS> tk=ReservedKeyword()
-        { alias = new Alias(tk.image, true); }
+        LOOKAHEAD({ isKeywordSelectItemAliasAhead() }) first=<K_AS> tk=ReservedKeyword()
+        { alias = linked(new Alias(tk.image, true), first); }
     )
     { return alias; }
 }
@@ -13391,8 +13403,10 @@ Table TableWithAlias():
 }
 {
     table=TableReference()
-    [ LOOKAHEAD({ !isSqliteIndexSelectionAhead() && isAliasAhead() }) alias=Alias() { table.setAlias(alias); }]
-    [ LOOKAHEAD(<K_WITH> "(") sqlServerHints=SQLServerHints() { table.setSqlServerHints(sqlServerHints); } ]
+    [ LOOKAHEAD({ !isSqliteIndexSelectionAhead() && isAliasAhead() }) alias=Alias()
+        { table.setAlias(alias); widen(table, null, getToken(0)); } ]
+    [ LOOKAHEAD(<K_WITH> "(") sqlServerHints=SQLServerHints()
+        { table.setSqlServerHints(sqlServerHints); widen(table, null, getToken(0)); } ]
     { return table; }
 }
 
@@ -14091,6 +14105,8 @@ LateralView LateralView() #LateralView:
     String columnName = null;
     Alias tableAlias = null;
     Alias columnAlias = null;
+    Token first;
+    Token nameToken;
 }
 {
     // OUTER may also name a function with PostgreSQL, but here it is the keyword
@@ -14099,21 +14115,22 @@ LateralView LateralView() #LateralView:
     [ LOOKAHEAD(2)
         tableName=AliasName()
         {
-            tableAlias = new Alias(tableName, false);
+            tableAlias = linked(new Alias(tableName, false), getToken(0));
         }
     ]
-    <K_AS> columnName = AliasName() { columnAlias = new Alias(columnName, true); }
+    first=<K_AS> columnName = AliasName() { nameToken = getToken(0); columnAlias = new Alias(columnName, true); }
 
     // Spark SQL supports multiple Alias Columns: https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-lateral-view.html
     // we simulate this by setting the alias name to null and then just adding the columns
     [
-        LOOKAHEAD(2) ","  { columnAlias.setName(null);  columnAlias.addAliasColumns( columnName); }
-        columnName = AliasName() { columnAlias.addAliasColumns( columnName); }
+        LOOKAHEAD(2) ","  { columnAlias.setName(null);  columnAlias.addAliasColumns( aliasColumn(columnName, nameToken)); }
+        columnName = AliasName() { columnAlias.addAliasColumns( aliasColumn(columnName, getToken(0))); }
         (
-            LOOKAHEAD(2) "," columnName = AliasName() { columnAlias.addAliasColumns( columnName); }
+            LOOKAHEAD(2) "," columnName = AliasName() { columnAlias.addAliasColumns( aliasColumn(columnName, getToken(0))); }
         )*
     ]
     {
+        linkAST(columnAlias, first);
         return new LateralView(
             useOuter
             , generatorFunction
@@ -14686,6 +14703,8 @@ WithItem<?> WithItem() #WithItem:
     WithCycleClause withCycleClause = null;
     ExpressionList<Expression> usingKeyExpressions = null;
     WithItem<?> withItem;
+    Token nameFirst;
+    Token nameLast;
 }
 {
     (
@@ -14698,7 +14717,8 @@ WithItem<?> WithItem() #WithItem:
          LOOKAHEAD({ !isWithExpressionAliasAhead() })
          (
              [ LOOKAHEAD(2) <K_RECURSIVE>  { recursive = true; } ]
-             name=ObjectName()
+             { nameFirst = getToken(1); }
+             name=ObjectName() { nameLast = getToken(0); }
              [ "(" selectItems=SelectItemsList() ")" ]
              // DuckDB 2.0: WITH RECURSIVE tbl (a, b) USING KEY (a, avg(b)) AS (...)
              [ LOOKAHEAD(2) <K_USING> <K_KEY> "(" usingKeyExpressions=ExpressionList() ")" ]
@@ -14714,7 +14734,9 @@ WithItem<?> WithItem() #WithItem:
                  LOOKAHEAD(2) statement = ParenthesedDelete()
              )
              {
-                withItem = new WithItem(statement, new Alias(name, false))
+                Alias alias = new Alias(name, false);
+                linkAST(alias, nameFirst, nameLast);
+                withItem = new WithItem(statement, alias)
                     .withRecursive(recursive, usingNot, materialized)
                     .withWithItemList(selectItems);
                 withItem.setUsingKeyExpressions(usingKeyExpressions);
@@ -14727,7 +14749,8 @@ WithItem<?> WithItem() #WithItem:
              <K_AS>
              name = AliasName()
              {
-                withItem = new WithItem().withExpression(expr).withAlias(new Alias(name, false));
+                withItem = new WithItem().withExpression(expr)
+                    .withAlias(linked(new Alias(name, false), getToken(0)));
              }
          )
      )
@@ -15169,6 +15192,7 @@ Alias Alias():
   boolean useAs = false;
   Alias alias;
   List<Alias.AliasColumn> aliasColumns;
+  Token first = getToken(1);
 }
 {
     (
@@ -15198,7 +15222,7 @@ Alias Alias():
 
         )
     )
-    { return alias; }
+    { return linked(alias, first); }
 }
 
 List<Alias.AliasColumn> AliasColumns():
@@ -15206,13 +15230,14 @@ List<Alias.AliasColumn> AliasColumns():
     List<Alias.AliasColumn> columns = new ArrayList<Alias.AliasColumn>();
     String name;
     ColDataType type = null;
+    Token first;
 }
 {
-    "(" name = ObjectName() [ type = ColDataType() ]
-    { columns.add(new Alias.AliasColumn(name, type)); }
+    "(" { first = getToken(1); } name = ObjectName() [ type = ColDataType() ]
+    { columns.add(linked(new Alias.AliasColumn(name, type), first)); }
     (
-        "," { type = null; } name = ObjectName() [ type = ColDataType() ]
-        { columns.add(new Alias.AliasColumn(name, type)); }
+        "," { type = null; first = getToken(1); } name = ObjectName() [ type = ColDataType() ]
+        { columns.add(linked(new Alias.AliasColumn(name, type), first)); }
     )*
     ")"
     { return columns; }
@@ -15785,7 +15810,8 @@ FromItem FromItem() #FromItem:
         { ((Table) fromItem).setTimeTravelStrAfterAlias(timeTravelStr); }
     ]
     (
-        LOOKAHEAD({ isMatchRecognizeAhead() }) fromItem=MatchRecognize(fromItem)
+        LOOKAHEAD({ isMatchRecognizeAhead() }) { widen(fromItem, null, getToken(0)); }
+        fromItem=MatchRecognize(fromItem)
         [ LOOKAHEAD(2) ( LOOKAHEAD(2) pivot=PivotXml() | pivot=Pivot() ) { fromItem.setPivot(pivot); } ]
         [ LOOKAHEAD(2) unpivot=UnPivot() { fromItem.setUnPivot(unpivot); } ]
         [ LOOKAHEAD({ isAliasAhead() }) alias=Alias() { fromItem.setAlias(alias); } ]
@@ -16162,6 +16188,7 @@ Join JoinerExpression() #JoinerExpression:
     KSQLJoinWindow joinWindow = null;
     JoinHint joinHint = null;
     Token tk = null;
+    Token usingAs;
     String usingAlias;
 }
 {
@@ -16237,12 +16264,12 @@ Join JoinerExpression() #JoinerExpression:
                         <K_USING> (
                             "(" columns=ColumnList() ")"
                             // PostgreSQL join_using_alias: a qualified join only, AS is required
-                            [ LOOKAHEAD(2) <K_AS> usingAlias=AliasName() {
+                            [ LOOKAHEAD(2) usingAs=<K_AS> usingAlias=AliasName() {
                                 requireSyntax(!join.isNatural() && !join.isCross()
                                         && !join.isSimple() && hasUnqualifiedColumns(columns),
                                         "An alias of the USING columns requires a qualified join"
                                         + " and plain column names");
-                                join.setUsingAlias(new Alias(usingAlias, true));
+                                join.setUsingAlias(linked(new Alias(usingAlias, true), usingAs));
                             } ]
                             |
                             columns=ColumnList()
@@ -20785,13 +20812,14 @@ Expression XmlForestArgument():
 {
     Expression expression;
     String name;
+    Token as;
     Token first = getToken(1);
 }
 {
     expression=Expression()
-    [ <K_AS> name=RelObjectName() {
+    [ as=<K_AS> name=RelObjectName() {
         first = firstToken(expression, first);
-        expression = linked(new AliasedExpression(expression, new Alias(name, true)), first);
+        expression = linked(new AliasedExpression(expression, linked(new Alias(name, true), as)), first);
     } ]
     { return expression; }
 }
@@ -25009,6 +25037,7 @@ HandlerStatement HandlerStatement():
     Table table;
     String name;
     boolean useAs = false;
+    Token first;
 }
 {
     <K_HANDLER>
@@ -25016,8 +25045,12 @@ HandlerStatement HandlerStatement():
         LOOKAHEAD({ getToken(2).kind != K_READ && getToken(2).kind != K_CLOSE })
         table=Table() <K_OPEN>
         [
+            { first = getToken(1); }
             [ <K_AS> { useAs = true; } ]
-            name=AliasName() { table.setAlias(new Alias(name, useAs)); }
+            name=AliasName() {
+                table.setAlias(linked(new Alias(name, useAs), first));
+                widen(table, null, getToken(0));
+            }
         ]
         |
         name=ObjectName() { table = linkToLastToken(createTable(Arrays.asList(name))); }
