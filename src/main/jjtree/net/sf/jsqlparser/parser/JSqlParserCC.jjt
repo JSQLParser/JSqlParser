@@ -24377,6 +24377,8 @@ ColDataType DataType():
     int nameArguments = 0;
     ColDataType arrayType;
     Token first = getToken(1);
+    // x::long raw is a cast to LONG with the alias raw
+    boolean castOperator = "::".equals(getToken(0).image);
 }
 {
     (
@@ -24402,6 +24404,11 @@ ColDataType DataType():
                     | tk=<K_CHARACTER>  | tk=<K_BIT> | tk=<K_BYTES> | tk=<K_BINARY> | tk=<K_BOOLEAN>
                     | tk=<K_CHAR> | tk=<K_JSON>  | tk=<K_STRING> ) { type += " " + tk.image; }
             )*
+            [
+                LOOKAHEAD({ !castOperator && getToken(1).kind == K_RAW
+                        && "LONG".equalsIgnoreCase(type) })
+                tk=<K_RAW> { type += " " + tk.image; }
+            ]
             {
                 if (zoned) {
                     setZonedTypeName(colDataType, type);

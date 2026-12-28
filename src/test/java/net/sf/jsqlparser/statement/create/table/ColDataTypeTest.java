@@ -12,6 +12,7 @@ package net.sf.jsqlparser.statement.create.table;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.IntervalQualifier;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.test.TestUtils;
 import org.junit.jupiter.api.Test;
 
@@ -172,6 +173,27 @@ class ColDataTypeTest {
 
         assertSqlCanBeParsedAndDeparsed("ALTER TABLE t ADD payload RAW(2000)", true);
         assertSqlCanBeParsedAndDeparsed("SELECT CAST(HEXTORAW('AB') AS RAW(16)) FROM dual", true);
+    }
+
+    @Test
+    void testOracleLongRawType() throws JSQLParserException {
+        CreateTable create = (CreateTable) assertSqlCanBeParsedAndDeparsed(
+                "CREATE TABLE t (payload LONG RAW NOT NULL, long RAW(10), raw LONG)", true);
+
+        ColumnDefinition payload = create.getColumnDefinitions().get(0);
+        assertEquals("LONG RAW", payload.getColDataType().getDataType());
+        assertEquals(1, payload.getColumnOptions().size());
+        assertEquals(false, payload.getColumnOptions().get(0).getNullable());
+        assertEquals("RAW", create.getColumnDefinitions().get(1).getColDataType().getDataType());
+        assertEquals("LONG", create.getColumnDefinitions().get(2).getColDataType().getDataType());
+    }
+
+    @Test
+    void testRawAfterCastOperatorToLongIsAnAlias() throws JSQLParserException {
+        PlainSelect select =
+                (PlainSelect) assertSqlCanBeParsedAndDeparsed("SELECT a::long raw FROM t", true);
+
+        assertEquals("raw", select.getSelectItem(0).getAlias().getName());
     }
 
     private ColDataType parseColumnType(String sqlStr) throws JSQLParserException {
