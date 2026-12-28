@@ -885,6 +885,29 @@ public class InsertTest {
     }
 
     @Test
+    void addUpdateSetExtendsParsedConflictAction() throws JSQLParserException {
+        String sql = "INSERT INTO t (id, a) VALUES (1, 2)"
+                + " ON CONFLICT (id) DO UPDATE SET a = excluded.a";
+        Insert insert = (Insert) CCJSqlParserUtil.parse(sql + " WHERE t.a > 0 RETURNING id");
+        insert.getConflictAction().addUpdateSet(new Column("b"), new JdbcParameter());
+
+        assertStatementCanBeDeparsedAs(insert, sql + ", b = ? WHERE t.a > 0 RETURNING id");
+        assertSqlCanBeParsedAndDeparsed(insert.toString(), false);
+    }
+
+    @Test
+    void addUpdateSetBuildsDuplicateKeyAssignmentsInOrder() throws JSQLParserException {
+        String sql = "INSERT INTO t (id) VALUES (1)";
+        Insert insert = (Insert) CCJSqlParserUtil.parse(sql);
+        insert.setDuplicateAction(new InsertDuplicateAction(ConflictActionType.DO_UPDATE)
+                .addUpdateSet(new Column("a"), new LongValue(2))
+                .addUpdateSet(new Column("b"), new Column("a")));
+
+        assertStatementCanBeDeparsedAs(insert, sql + " ON DUPLICATE KEY UPDATE a = 2, b = a");
+        assertSqlCanBeParsedAndDeparsed(insert.toString(), false);
+    }
+
+    @Test
     void testMultiColumnConflictTargetIssue1749() throws JSQLParserException {
         String sqlStr =
                 "INSERT INTO re_rule_mapping ( id, created_time, last_modified_time, rule_item_id, department_id, scene, operation )\n"

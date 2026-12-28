@@ -73,7 +73,7 @@ public class InsertConflictAction implements Serializable {
     }
 
     public InsertConflictAction addUpdateSet(Column column, Expression expression) {
-        return this.addUpdateSet(new UpdateSet());
+        return this.addUpdateSet(new UpdateSet(column, expression));
     }
 
     public InsertConflictAction addUpdateSet(UpdateSet updateSet) {
