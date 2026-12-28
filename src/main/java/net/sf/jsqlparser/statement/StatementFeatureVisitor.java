@@ -1495,8 +1495,8 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
             }
             char first = name.charAt(0);
             char last = name.charAt(name.length() - 1);
-            if ((first == '"' && last == '"') || (first == '`' && last == '`')
-                    || (first == '[' && last == ']')) {
+            if (first == '"' && last == '"' || first == '`' && last == '`'
+                    || first == '[' && last == ']') {
                 return name.substring(1, name.length() - 1)
                         .replace(String.valueOf(first) + first, String.valueOf(first));
             }
