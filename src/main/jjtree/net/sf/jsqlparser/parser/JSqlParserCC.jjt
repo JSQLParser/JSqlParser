@@ -14657,6 +14657,30 @@ Select SetOperationList(Select select) #SetOperationList: {
                 list.setIsolation(ps.getIsolation());
                 ps.setIsolation(null);
             }
+            if (ps.getForClause() != null) {
+                list.setForClause(ps.getForClause());
+                ps.setForClause(null);
+            }
+            if (ps.getForMode() != null) {
+                // The locking clause follows ORDER BY and LIMIT, so it has to move with them.
+                list.setForMode(ps.getForMode());
+                list.setForUpdateTables(ps.getForUpdateTables());
+                list.setWait(ps.getWait());
+                list.setNoWait(ps.isNoWait());
+                list.setSkipLocked(ps.isSkipLocked());
+                list.setAdditionalForUpdateClauses(ps.getAdditionalForUpdateClauses());
+                // Keep FOR UPDATE ORDER BY as written, unless a clause follows that is
+                // printed before the locking clause.
+                list.setForUpdateBeforeOrderBy(ps.isForUpdateBeforeOrderBy() && limit == null
+                        && offset == null && fetch == null && withIsolation == null);
+                ps.setForMode(null);
+                ps.setForUpdateTables(null);
+                ps.setWait(null);
+                ps.setNoWait(false);
+                ps.setSkipLocked(false);
+                ps.setAdditionalForUpdateClauses(null);
+                ps.setForUpdateBeforeOrderBy(false);
+            }
         } else if (last instanceof TableStatement) {
             TableStatement table = (TableStatement) last;
             if (table.getOrderByElements() != null) {

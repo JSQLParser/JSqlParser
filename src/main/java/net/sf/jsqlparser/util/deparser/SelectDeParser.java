@@ -270,35 +270,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (plainSelect.getIsolation() != null) {
             builder.append(plainSelect.getIsolation().toString());
         }
-        if (plainSelect.getForMode() != null) {
-            builder.append(" ").append(plainSelect.getForMode().getClause());
-
-            List<Table> forUpdateTables = plainSelect.getForUpdateTables();
-            if (forUpdateTables != null && !forUpdateTables.isEmpty()) {
-                builder.append(" OF ");
-                for (int i = 0; i < forUpdateTables.size(); i++) {
-                    if (i > 0) {
-                        builder.append(", ");
-                    }
-                    builder.append(forUpdateTables.get(i));
-                }
-            }
-            if (plainSelect.getWait() != null) {
-                // wait's toString will do the formatting for us
-                builder.append(plainSelect.getWait());
-            }
-            if (plainSelect.isNoWait()) {
-                builder.append(" NOWAIT");
-            } else if (plainSelect.isSkipLocked()) {
-                builder.append(" SKIP LOCKED");
-            }
-            if (plainSelect.getAdditionalForUpdateClauses() != null) {
-                for (ForUpdateClause forUpdateClause : plainSelect
-                        .getAdditionalForUpdateClauses()) {
-                    forUpdateClause.appendTo(builder);
-                }
-            }
-        }
+        deparseForUpdate(plainSelect);
 
         if (plainSelect.isForUpdateBeforeOrderBy()) {
             deparseOrderByElementsClause(plainSelect, plainSelect.getOrderByElements());
@@ -322,6 +294,45 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
 
         return builder;
+    }
+
+    private void deparseOrderBy(SetOperationList list) {
+        if (list.getOrderByElements() != null) {
+            new OrderByDeParser(expressionVisitor, builder).deParse(list.getOrderByElements());
+            deParseInterpolate(list.getInterpolate());
+        }
+    }
+
+    private void deparseForUpdate(Select select) {
+        if (select.getForMode() != null) {
+            builder.append(" ").append(select.getForMode().getClause());
+
+            List<Table> forUpdateTables = select.getForUpdateTables();
+            if (forUpdateTables != null && !forUpdateTables.isEmpty()) {
+                builder.append(" OF ");
+                for (int i = 0; i < forUpdateTables.size(); i++) {
+                    if (i > 0) {
+                        builder.append(", ");
+                    }
+                    builder.append(forUpdateTables.get(i));
+                }
+            }
+            if (select.getWait() != null) {
+                // wait's toString will do the formatting for us
+                builder.append(select.getWait());
+            }
+            if (select.isNoWait()) {
+                builder.append(" NOWAIT");
+            } else if (select.isSkipLocked()) {
+                builder.append(" SKIP LOCKED");
+            }
+            if (select.getAdditionalForUpdateClauses() != null) {
+                for (ForUpdateClause forUpdateClause : select
+                        .getAdditionalForUpdateClauses()) {
+                    forUpdateClause.appendTo(builder);
+                }
+            }
+        }
     }
 
     private <S> void deparseSelectClause(PlainSelect plainSelect, S context) {
@@ -841,9 +852,12 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
             }
             list.getSelects().get(i).accept((SelectVisitor<StringBuilder>) this, context);
         }
-        if (list.getOrderByElements() != null) {
-            new OrderByDeParser(expressionVisitor, builder).deParse(list.getOrderByElements());
-            deParseInterpolate(list.getInterpolate());
+        if (!list.isForUpdateBeforeOrderBy()) {
+            deparseOrderBy(list);
+        }
+
+        if (list.getForClause() != null) {
+            list.getForClause().appendTo(builder);
         }
 
         if (list.getOption() != null) {
@@ -856,6 +870,10 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         }
         if (list.getIsolation() != null) {
             builder.append(list.getIsolation().toString());
+        }
+        deparseForUpdate(list);
+        if (list.isForUpdateBeforeOrderBy()) {
+            deparseOrderBy(list);
         }
 
         Alias alias = list.getAlias();
