@@ -42,6 +42,15 @@ class SetOperationForUpdateTest {
         assertSqlCanBeParsedAndDeparsed(sql, true);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT a FROM t UNION SELECT a FROM u FOR UPDATE OPTIMIZE FOR 10 ROWS",
+            "SELECT a FROM t UNION SELECT a FROM u FOR UPDATE SETTINGS max_threads = 1",
+            "SELECT a FROM t UNION SELECT a FROM u FOR UPDATE INTO OUTFILE '/tmp/x'"})
+    void lockingClauseStaysBeforeTheClausesThatFollowIt(String sql) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sql, true);
+    }
+
     @Test
     void lockingClauseBeforeOrderByAndLimitIsPrintedLast() throws JSQLParserException {
         assertEquals("SELECT a FROM t UNION SELECT a FROM u ORDER BY a LIMIT 3 FOR UPDATE",
