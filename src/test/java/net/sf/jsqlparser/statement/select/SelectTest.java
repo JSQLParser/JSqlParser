@@ -4646,6 +4646,38 @@ public class SelectTest {
         assertNull(select.getOptimizeFor());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM emp WITH RS USE AND KEEP SHARE LOCKS",
+            "SELECT id FROM emp WITH RS USE AND KEEP UPDATE LOCKS",
+            "SELECT id FROM emp WHERE id = 1 ORDER BY id WITH RR USE AND KEEP EXCLUSIVE LOCKS",
+            "SELECT id FROM a UNION SELECT id FROM b WITH RR USE AND KEEP SHARE LOCKS",
+            "SELECT * FROM (SELECT id FROM emp WITH RS USE AND KEEP SHARE LOCKS) t"
+    })
+    public void testWithIsolationLockRequest(String sql) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sql);
+    }
+
+    @Test
+    public void testWithIsolationLockRequestValues() throws JSQLParserException {
+        Select select = (Select) CCJSqlParserUtil
+                .parse("SELECT id FROM emp WITH RS USE AND KEEP UPDATE LOCKS");
+
+        assertEquals("RS", select.getIsolation().getIsolation());
+        assertEquals(WithIsolation.LockRequest.UPDATE, select.getIsolation().getLockRequest());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM emp WITH UR USE AND KEEP SHARE LOCKS",
+            "SELECT id FROM emp WITH CS USE AND KEEP SHARE LOCKS",
+            "SELECT id FROM emp WITH RS USE AND KEEP SHARE TABLES",
+            "UPDATE emp SET a = 1 WITH RS USE AND KEEP SHARE LOCKS"
+    })
+    public void testWithIsolationLockRequestRejected(String sql) {
+        Assertions.assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(sql));
+    }
+
     @Test
     public void testFuncConditionParameter() throws JSQLParserException {
         assertSqlCanBeParsedAndDeparsed("SELECT if(a < b)");

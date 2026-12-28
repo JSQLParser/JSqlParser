@@ -2673,6 +2673,13 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 && getToken(3).kind == K_INTO;
     }
 
+    // DB2 takes a lock request clause after RR and RS only
+    private boolean isLockRequestAhead() {
+        String isolation = getToken(0).image;
+        return getToken(1).kind == K_USE && getToken(2).kind == K_AND
+                && ("RR".equalsIgnoreCase(isolation) || "RS".equalsIgnoreCase(isolation));
+    }
+
     private boolean isAliasAhead() {
         if (isAsOfJoinAhead() || isSemiAntiJoinAhead() || isApproxNearestAhead()
                 || isBulkCollectIntoAhead()) {
@@ -13544,7 +13551,7 @@ Select Select() #Select:
             [ LOOKAHEAD(1, <K_LIMIT>) limit=LimitWithOffset() {select.setLimit(limit);} ]
             [ LOOKAHEAD(1, <K_OFFSET>) offset = Offset() { select.setOffset(offset);} ]
             [ LOOKAHEAD(1, <K_FETCH>) fetch = Fetch() { select.setFetch(fetch);} ]
-            [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { select.setIsolation(withIsolation);} ]
+            [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = QueryIsolation() { select.setIsolation(withIsolation);} ]
         )
     )
     {
@@ -14456,7 +14463,7 @@ PlainSelect PlainSelect() #PlainSelect:
         { plainSelect.setMySqlProcedureAnalyse(mySqlProcedureAnalyse); }
     ]
     [ LOOKAHEAD(1, <K_FETCH>) fetch = Fetch() { plainSelect.setFetch(fetch);    } ]
-    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { plainSelect.setIsolation(withIsolation); } ]
+    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = QueryIsolation() { plainSelect.setIsolation(withIsolation); } ]
     [ LOOKAHEAD(2)
         <K_FOR>
             (
@@ -14587,7 +14594,7 @@ Select SetOperationList(Select select) #SetOperationList: {
     [ LOOKAHEAD(1, <K_OFFSET>) offset = Offset() { list.setOffset(offset);    } ]
     [ LOOKAHEAD(<K_LIMIT>, { limit==null }) limit = LimitWithOffset() { list.setLimit(limit);    } ]
     [ LOOKAHEAD(1, <K_FETCH>) fetch = Fetch() { list.setFetch(fetch);    } ]
-    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { list.setIsolation(withIsolation);    } ]
+    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = QueryIsolation() { list.setIsolation(withIsolation);    } ]
 
     {
         // ClickHouse applies ORDER BY and LIMIT to each operand. Moving ORDER BY
@@ -16931,6 +16938,29 @@ WithIsolation WithIsolation():
     { withIsolation.setIsolation(token.image);
         return withIsolation;
     }
+}
+
+// The isolation clause of a query, which DB2 lets end with USE AND KEEP ... LOCKS
+WithIsolation QueryIsolation():
+{
+    WithIsolation withIsolation;
+    WithIsolation.LockRequest lockRequest;
+    Token locks;
+}
+{
+    withIsolation = WithIsolation()
+    [ LOOKAHEAD({ isLockRequestAhead() })
+        <K_USE> <K_AND> <K_KEEP>
+        ( <K_SHARE> { lockRequest = WithIsolation.LockRequest.SHARE; }
+          | <K_UPDATE> { lockRequest = WithIsolation.LockRequest.UPDATE; }
+          | <K_EXCLUSIVE> { lockRequest = WithIsolation.LockRequest.EXCLUSIVE; } )
+        locks=<S_IDENTIFIER>
+        {
+            requireSyntax("LOCKS".equalsIgnoreCase(locks.image), "Expected LOCKS");
+            withIsolation.setLockRequest(lockRequest);
+        }
+    ]
+    { return withIsolation; }
 }
 
 OptimizeFor OptimizeFor():
