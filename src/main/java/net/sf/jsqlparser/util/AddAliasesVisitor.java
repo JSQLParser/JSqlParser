@@ -81,7 +81,8 @@ public class AddAliasesVisitor<T> implements SelectVisitor<T>, SelectItemVisitor
     public <S> T visit(SelectItem<?> selectExpressionItem, S context) {
         if (firstRun) {
             if (selectExpressionItem.getAlias() != null) {
-                aliases.add(selectExpressionItem.getAlias().getName().toUpperCase(Locale.ROOT));
+                aliases.add(selectExpressionItem.getAlias().getUnquotedName()
+                        .toUpperCase(Locale.ROOT));
             }
         } else {
             if (selectExpressionItem.getAlias() == null
