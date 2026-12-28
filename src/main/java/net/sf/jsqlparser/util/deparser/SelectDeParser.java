@@ -159,14 +159,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
             builder.append(sampleClause);
         }
 
-        Pivot pivot = select.getPivot();
-        if (pivot != null) {
-            pivot.accept(this, context);
-        }
-        UnPivot unpivot = select.getUnPivot();
-        if (unpivot != null) {
-            unpivot.accept(this, context);
-        }
+        deparsePivots(select.getPivot(), select.getUnPivot(), context);
 
         deparseLimitOffset(select);
         if (select.getFetch() != null) {
@@ -248,14 +241,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (alias != null) {
             builder.append(alias);
         }
-        Pivot pivot = plainSelect.getPivot();
-        if (pivot != null) {
-            pivot.accept(this, context);
-        }
-        UnPivot unpivot = plainSelect.getUnPivot();
-        if (unpivot != null) {
-            unpivot.accept(this, context);
-        }
+        deparsePivots(plainSelect.getPivot(), plainSelect.getUnPivot(), context);
 
         if (!plainSelect.isForUpdateBeforeOrderBy()) {
             deparseOrderByElementsClause(plainSelect, plainSelect.getOrderByElements());
@@ -482,14 +468,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (alias != null) {
             builder.append(alias);
         }
-        Pivot pivot = pivotQuery.getPivot();
-        if (pivot != null) {
-            pivot.accept(this, context);
-        }
-        UnPivot unpivot = pivotQuery.getUnPivot();
-        if (unpivot != null) {
-            unpivot.accept(this, context);
-        }
+        deparsePivots(pivotQuery.getPivot(), pivotQuery.getUnPivot(), context);
 
         if (pivotQuery.getOrderByElements() != null) {
             new OrderByDeParser(expressionVisitor, builder).deParse(pivotQuery.isOracleSiblings(),
@@ -629,20 +608,27 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (table.getSampleClause() != null) {
             table.getSampleClause().appendTo(builder);
         }
-        Pivot pivot = table.getPivot();
-        if (pivot != null) {
-            pivot.accept(this, context);
-        }
-        UnPivot unpivot = table.getUnPivot();
-        if (unpivot != null) {
-            unpivot.accept(this, context);
-        }
+        deparsePivots(table.getPivot(), table.getUnPivot(), context);
         table.appendIndexHintsTo(builder);
         SQLServerHints sqlServerHints = table.getSqlServerHints();
         if (sqlServerHints != null) {
             builder.append(sqlServerHints);
         }
         return builder;
+    }
+
+    /** Appends the PIVOT and UNPIVOT clauses of a FROM item in the order they are applied. */
+    private <S> void deparsePivots(Pivot pivot, UnPivot unpivot, S context) {
+        boolean unpivotFirst = unpivot != null && unpivot.isBeforePivot();
+        if (unpivotFirst) {
+            unpivot.accept(this, context);
+        }
+        if (pivot != null) {
+            pivot.accept(this, context);
+        }
+        if (unpivot != null && !unpivotFirst) {
+            unpivot.accept(this, context);
+        }
     }
 
     @Override
@@ -858,14 +844,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (alias != null) {
             builder.append(alias);
         }
-        Pivot pivot = list.getPivot();
-        if (pivot != null) {
-            pivot.accept(this, context);
-        }
-        UnPivot unpivot = list.getUnPivot();
-        if (unpivot != null) {
-            unpivot.accept(this, context);
-        }
+        deparsePivots(list.getPivot(), list.getUnPivot(), context);
 
         return builder;
     }
@@ -918,13 +897,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
             builder.append(fromItem.getAlias().toString());
         }
 
-        if (fromItem.getPivot() != null) {
-            visit(fromItem.getPivot(), context);
-        }
-
-        if (fromItem.getUnPivot() != null) {
-            visit(fromItem.getUnPivot(), context);
-        }
+        deparsePivots(fromItem.getPivot(), fromItem.getUnPivot(), context);
         return builder;
     }
 

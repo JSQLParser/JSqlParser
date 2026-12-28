@@ -601,17 +601,7 @@ public class Table extends ASTNodeAccessImpl
             builder.append(" ").append(timeTravelStrAfterAlias);
         }
 
-        if (sampleClause != null) {
-            sampleClause.appendTo(builder);
-        }
-
-        if (pivot != null) {
-            builder.append(" ").append(pivot);
-        }
-
-        if (unpivot != null) {
-            builder.append(" ").append(unpivot);
-        }
+        appendTo(builder, null, sampleClause, pivot, unpivot);
 
         appendIndexHintsTo(builder);
 
