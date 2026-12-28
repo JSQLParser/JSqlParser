@@ -11,6 +11,7 @@ package net.sf.jsqlparser.util.deparser;
 
 import java.util.List;
 import net.sf.jsqlparser.expression.ExpressionVisitor;
+import net.sf.jsqlparser.statement.ParenthesedStatement;
 import net.sf.jsqlparser.statement.StatementVisitorAdapter;
 import net.sf.jsqlparser.statement.delete.ParenthesedDelete;
 import net.sf.jsqlparser.statement.insert.ParenthesedInsert;
@@ -114,7 +115,13 @@ final class DmlDeParserSupport {
         if (item.isMaterialized()) {
             builder.append(item.isUsingNot() ? "NOT MATERIALIZED " : "MATERIALIZED ");
         }
-        item.getParenthesedStatement().accept(new StatementVisitorAdapter<StringBuilder>() {
+        deparseStatement(item.getParenthesedStatement(), context);
+        return item.appendRecursiveClausesTo(builder,
+                expression -> expression.accept(expressions, context));
+    }
+
+    <S> void deparseStatement(ParenthesedStatement statement, S context) {
+        statement.accept(new StatementVisitorAdapter<StringBuilder>() {
             @Override
             public <T> StringBuilder visit(Select select, T nestedContext) {
                 return select.accept((SelectVisitor<StringBuilder>) selects, nestedContext);
@@ -144,7 +151,5 @@ final class DmlDeParserSupport {
                 return builder.append(')');
             }
         }, context);
-        return item.appendRecursiveClausesTo(builder,
-                expression -> expression.accept(expressions, context));
     }
 }

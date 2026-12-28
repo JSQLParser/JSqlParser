@@ -130,6 +130,12 @@ public class FromItemVisitorAdapter<T> implements FromItemVisitor<T> {
     }
 
     @Override
+    public <S> T visit(DataChangeTable dataChangeTable, S context) {
+        visitPivots(dataChangeTable, context);
+        return null;
+    }
+
+    @Override
     public <S> T visit(TableFunction tableFunction, S context) {
         if (tableFunction.getFunctions() != null) {
             for (Function function : tableFunction.getFunctions()) {
