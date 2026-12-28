@@ -6374,11 +6374,11 @@ TOKEN_MGR_DECLS : {
         return -1;
     }
 
-    // Like closingQuote for a single-quoted literal after its optional prefix. Oracle q'..'
-    // literals have their own delimiters and PostgreSQL U&'..' strings their own lexing, so
-    // both are left unchanged.
+    // Like closingQuote for a single-quoted literal after its optional prefix. Oracle q'..' and
+    // nq'..' literals have their own delimiters and PostgreSQL U&'..' strings their own lexing,
+    // so they are left unchanged.
     public static int closingSingleQuote(String s, boolean backslashEscapes) {
-        if (s.length() > 1 && (s.charAt(0) == 'q' || s.charAt(0) == 'Q') && s.charAt(1) == '\''
+        if (s.regionMatches(true, 0, "Q'", 0, 2) || s.regionMatches(true, 0, "NQ'", 0, 3)
                 || isUnicodeEscapeString(s)) {
             return -1;
         }

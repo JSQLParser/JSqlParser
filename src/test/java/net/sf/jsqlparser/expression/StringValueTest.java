@@ -410,7 +410,7 @@ public class StringValueTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"q'{a}'", "q'(a)'", "q'[a]'", "q''a''", "Q'[a]'"})
+    @ValueSource(strings = {"q'{a}'", "q'(a)'", "q'[a]'", "q''a''", "Q'[a]'", "nq'[a]'"})
     void testOracleAlternativeQuotingEndsAtFirstDelimiter(String literal)
             throws JSQLParserException {
         String sqlStr =
@@ -452,6 +452,22 @@ public class StringValueTest {
                 .assertSqlCanBeParsedAndDeparsed("SELECT " + literal + " FROM dual", true);
 
         assertEquals(value, ((StringValue) select.getSelectItem(0).getExpression()).getValue());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '"', value = {
+            "nq'{it's}'|{it's}",
+            "NQ'(it's)'|(it's)",
+            "Nq'[a]b]'|[a]b]",
+            "nQ''a'b''|'a'b'"})
+    void testOracleNationalAlternativeQuoting(String literal, String value)
+            throws JSQLParserException {
+        PlainSelect select = (PlainSelect) TestUtils
+                .assertSqlCanBeParsedAndDeparsed("SELECT " + literal + " FROM dual", true);
+
+        StringValue string = (StringValue) select.getSelectItem(0).getExpression();
+        assertEquals("NQ", string.getPrefix());
+        assertEquals(value, string.getValue());
     }
 
     @Test

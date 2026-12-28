@@ -23,7 +23,7 @@ import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 public final class StringValue extends ASTNodeAccessImpl implements Expression {
 
     public static final List<String> ALLOWED_PREFIXES =
-            Arrays.asList("N", "U", "E", "R", "B", "RB", "_utf8", "Q");
+            Arrays.asList("N", "U", "E", "R", "B", "RB", "_utf8", "Q", "NQ");
 
     /** The prefix of a PostgreSQL Unicode escape string, as in {@code U&'\0041'}. */
     private static final String UNICODE_ESCAPE_PREFIX = "U&";
