@@ -480,7 +480,7 @@ public class TablesNamesFinder<Void>
     }
 
     /**
-     * The target of a DML statement is a table even if a WITH item in scope has the same name.
+     * A write target is a table even if a WITH item in scope has the same name.
      */
     private <S> void visitTargetTable(Table table, S context) {
         Map<String, Integer> scope = withItemsInScope;
@@ -601,7 +601,11 @@ public class TablesNamesFinder<Void>
         if (plainSelect.getTop() != null) {
             visitExpression(plainSelect.getTop().getExpression(), context);
         }
-        visitTables(plainSelect.getIntoTables(), context);
+        if (plainSelect.getIntoTables() != null) {
+            for (Table target : plainSelect.getIntoTables()) {
+                visitTargetTable(target, context);
+            }
+        }
 
         visitSelectItems(plainSelect.getSelectItems(), context);
         visitFromItem(plainSelect.getFromItem(), context);
@@ -644,7 +648,9 @@ public class TablesNamesFinder<Void>
         visitLimit(plainSelect.getLimitBy(), context);
         visitSelectPagination(plainSelect, context);
         visitUpdateSets(plainSelect.getSettings(), context);
-        visitFromItem(plainSelect.getIntoTempTable(), context);
+        if (plainSelect.getIntoTempTable() != null) {
+            visitTargetTable(plainSelect.getIntoTempTable(), context);
+        }
         leaveWithItems(plainSelect.getWithItemsList());
         return null;
     }
@@ -1736,7 +1742,7 @@ public class TablesNamesFinder<Void>
                 }
             }
             if (outputClause.getOutputTable() != null) {
-                visit(outputClause.getOutputTable(), context);
+                visitTargetTable(outputClause.getOutputTable(), context);
             }
             if (outputClause.getTableVariable() != null) {
                 outputClause.getTableVariable().accept(this, context);
