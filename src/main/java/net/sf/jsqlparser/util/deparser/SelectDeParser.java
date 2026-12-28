@@ -91,6 +91,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         PipeOperatorVisitor<StringBuilder, Void> {
 
     private ExpressionVisitor<StringBuilder> expressionVisitor;
+    private Object topContext;
 
     public SelectDeParser() {
         this(new StringBuilder());
@@ -178,7 +179,8 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
     }
 
     public void visit(Top top) {
-        builder.append(top).append(" ");
+        top.appendTo(builder, expression -> expression.accept(expressionVisitor, topContext))
+                .append(" ");
     }
 
     @Override
@@ -345,12 +347,14 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
         Skip skip = plainSelect.getSkip();
         if (skip != null) {
-            builder.append(skip).append(" ");
+            skip.appendTo(builder, parameter -> parameter.accept(expressionVisitor, context))
+                    .append(" ");
         }
 
         First first = plainSelect.getFirst();
         if (first != null) {
-            builder.append(first).append(" ");
+            first.appendTo(builder, parameter -> parameter.accept(expressionVisitor, context))
+                    .append(" ");
         }
 
         deparseDistinctClause(plainSelect.getDistinct());
@@ -368,7 +372,14 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
         Top top = plainSelect.getTop();
         if (top != null) {
-            visit(top);
+            // Keep dispatching to overrides of visit(Top), including in nested queries.
+            Object previous = topContext;
+            try {
+                topContext = context;
+                visit(top);
+            } finally {
+                topContext = previous;
+            }
         }
 
         plainSelect.appendMySqlSelectModifiersTo(builder);

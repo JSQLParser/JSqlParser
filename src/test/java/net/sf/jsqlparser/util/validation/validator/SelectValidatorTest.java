@@ -72,6 +72,15 @@ public class SelectValidatorTest extends ValidationTestAsserts {
         validateNoErrors(sql, 1, DatabaseType.ORACLE, MariaDbVersion.ORACLE_MODE);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"SELECT SKIP ? id FROM t", "SELECT FIRST ? id FROM t",
+            "SELECT LIMIT ? id FROM t"})
+    void validatesLeadingRowCountParameters(String sql) {
+        validateNotAllowed(sql, 1, 1, FeaturesAllowed.SELECT, Feature.jdbcParameter);
+        validateNoErrors(sql, 1, new FeaturesAllowed("SELECT with parameters")
+                .add(FeaturesAllowed.SELECT, FeaturesAllowed.JDBC));
+    }
+
     @Test
     public void testValidationFetchAndOffset() throws JSQLParserException {
         for (String sql : Arrays.asList(

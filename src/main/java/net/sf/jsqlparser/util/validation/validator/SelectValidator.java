@@ -203,6 +203,10 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
             plainSelect.getDistinct().getOnSelectItems()
                     .forEach(item -> item.accept(this, context));
         }
+        validateOptional(plainSelect.getSkip(),
+                skip -> validateOptionalExpression(skip.getJdbcParameter()));
+        validateOptional(plainSelect.getFirst(),
+                first -> validateOptionalExpression(first.getJdbcParameter()));
         validateOptional(plainSelect.getTop(),
                 top -> validateOptionalExpression(top.getExpression()));
         if (isNotEmpty(plainSelect.getSelectItems())) {
