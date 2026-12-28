@@ -14379,14 +14379,17 @@ PlainSelect PlainSelect() #PlainSelect:
     // expression avoids a numeric LOOKAHEAD, which cannot see past a long parenthesized
     // subquery and would wrongly commit to LIMIT BY (issue #2359).
     [ LOOKAHEAD(1, <K_LIMIT>) limit = LimitWithOffset()
-        [ LOOKAHEAD(1, <K_BY>) <K_BY> expressionList = ExpressionList() { limit.setByExpressions(expressionList); widen(limit, null, getToken(0)); } ]
-        {
-            if (limit.getByExpressions() != null) {
+        [ LOOKAHEAD(1, <K_BY>) <K_BY> expressionList = ExpressionList()
+            {
+                limit.setByExpressions(expressionList);
+                widen(limit, null, getToken(0));
                 plainSelect.setLimitBy(limit);
-            } else {
-                plainSelect.setLimit(limit);
+                limit = null;
             }
-        } ]
+            // ClickHouse can also cap the result after limiting the rows per key.
+            [ LOOKAHEAD(1, <K_LIMIT>) limit = LimitWithOffset() ]
+        ]
+        { plainSelect.setLimit(limit); } ]
     [ LOOKAHEAD(1, <K_OFFSET>) offset = Offset() { plainSelect.setOffset(offset);    } ]
 	[ LOOKAHEAD(<K_LIMIT>, { limit==null }) limit = LimitWithOffset() { plainSelect.setLimit(limit);    } ]
     [ LOOKAHEAD(<K_PROCEDURE> <K_ANALYSE>)
@@ -14528,8 +14531,11 @@ Select SetOperationList(Select select) #SetOperationList: {
     [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { list.setIsolation(withIsolation);    } ]
 
     {
-        if ( selects.get(selects.size()-1) instanceof PlainSelect ) {
-            PlainSelect ps = (PlainSelect)selects.get(selects.size()-1);
+        // ClickHouse applies ORDER BY and LIMIT to each operand. Moving ORDER BY
+        // past LIMIT BY would change which rows are selected for each key.
+        Select last = selects.get(selects.size() - 1);
+        if (last instanceof PlainSelect && last.getLimitBy() == null) {
+            PlainSelect ps = (PlainSelect) last;
             if (ps.getOrderByElements() != null) {
                 list.setOrderByElements(ps.getOrderByElements());
                 ps.setOrderByElements(null);
@@ -14558,8 +14564,8 @@ Select SetOperationList(Select select) #SetOperationList: {
                 list.setIsolation(ps.getIsolation());
                 ps.setIsolation(null);
             }
-        } else if (selects.get(selects.size() - 1) instanceof TableStatement) {
-            TableStatement table = (TableStatement) selects.get(selects.size() - 1);
+        } else if (last instanceof TableStatement) {
+            TableStatement table = (TableStatement) last;
             if (table.getOrderByElements() != null) {
                 list.setOrderByElements(table.getOrderByElements());
                 table.setOrderByElements(null);
