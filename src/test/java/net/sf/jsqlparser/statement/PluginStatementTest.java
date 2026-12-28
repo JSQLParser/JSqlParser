@@ -64,8 +64,11 @@ class PluginStatementTest {
         statement.accept(new StatementDeParser(output), null);
         assertEquals(sql, output.toString());
         assertEquals(sql, parse(output.toString(), dialect).toString());
-        assertEquals(Set.of(StmtFeature.MODIFIES_SESSION), statement.getFeatures().getCertain());
-        assertTrue(statement.getFeatures().getUncertain().isEmpty());
+        assertEquals(Set.of(StmtFeature.MODIFIES_SESSION, StmtFeature.OPAQUE),
+                statement.getFeatures().getCertain());
+        assertEquals(Set.of(StmtFeature.READS_DATA, StmtFeature.RETURNS_RESULT_SET,
+                StmtFeature.MODIFIES_DATA, StmtFeature.MODIFIES_SCHEMA),
+                statement.getFeatures().getUncertain());
         assertTrue(new TablesNamesFinder<>().getTables((Statement) statement).isEmpty());
         return statement;
     }
