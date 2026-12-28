@@ -11967,6 +11967,7 @@ Update Update():
     List<OrderByElement> orderByElements;
     boolean useColumnsBrackets = false;
     ReturningClause returningClause;
+    WithIsolation withIsolation = null;
     Token tk = null;
     UpdateModifierPriority modifierPriority = null;
     boolean modifierIgnore = false;
@@ -12009,6 +12010,7 @@ Update Update():
     [ limit = PlainLimit() { update.setLimit(limit); } ]
     [ LOOKAHEAD(2) optionClause = OptionClause() { update.setOption(optionClause); } ]
     [ returningClause = ReturningClause() { update.setReturningClause(returningClause); } ]
+    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { update.setIsolation(withIsolation); } ]
 
     {
         return update.withWithItemsList(with)
@@ -12747,6 +12749,7 @@ Delete Delete():
     boolean modifierQuick = false;
 
     ReturningClause returningClause;
+    WithIsolation withIsolation = null;
     OutputClause outputClause;
 }
 {
@@ -12786,6 +12789,7 @@ Delete Delete():
     [ LOOKAHEAD(2) optionClause = OptionClause() { delete.setOption(optionClause); } ]
 
     [ returningClause = ReturningClause() { delete.setReturningClause(returningClause); } ]
+    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { delete.setIsolation(withIsolation); } ]
     {
         if (joins != null && joins.size() > 0) {
             delete.setJoins(joins);

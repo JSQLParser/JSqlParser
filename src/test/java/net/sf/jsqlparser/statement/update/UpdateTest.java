@@ -628,4 +628,19 @@ public class UpdateTest {
         new UpdateDeParser(masking, builder).deParse(update);
         assertEquals("UPDATE TOP (?) queue SET a = b", builder.toString());
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "UPDATE emp SET salary = 1 WHERE id = 1 WITH RR",
+            "UPDATE emp SET salary = 1 WHERE id = 1 WITH RS",
+            "UPDATE emp SET salary = 1 WHERE id = 1 WITH CS",
+            "UPDATE emp SET salary = 1 WHERE id = 1 WITH UR",
+            "UPDATE emp SET salary = 1 WITH UR",
+            "UPDATE emp SET salary = 1 ORDER BY id WITH CS"
+    })
+    public void testUpdateWithIsolation(String sql) throws JSQLParserException {
+        Update update = (Update) assertSqlCanBeParsedAndDeparsed(sql);
+
+        assertEquals(sql.substring(sql.length() - 2), update.getIsolation().getIsolation());
+    }
 }

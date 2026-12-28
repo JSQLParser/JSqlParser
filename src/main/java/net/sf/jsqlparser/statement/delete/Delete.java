@@ -27,6 +27,7 @@ import net.sf.jsqlparser.statement.select.OptionClause;
 import net.sf.jsqlparser.statement.select.OrderByElement;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Top;
+import net.sf.jsqlparser.statement.select.WithIsolation;
 import net.sf.jsqlparser.statement.select.WithItem;
 
 import java.util.ArrayList;
@@ -63,6 +64,7 @@ public class Delete extends ASTNodeAccessImpl implements Statement {
     private boolean modifierQuick;
 
     private ReturningClause returningClause;
+    private WithIsolation isolation;
     private OutputClause outputClause;
 
     public OutputClause getOutputClause() {
@@ -79,6 +81,19 @@ public class Delete extends ASTNodeAccessImpl implements Statement {
 
     public Delete setReturningClause(ReturningClause returningClause) {
         this.returningClause = returningClause;
+        return this;
+    }
+
+    public WithIsolation getIsolation() {
+        return isolation;
+    }
+
+    public void setIsolation(WithIsolation isolation) {
+        this.isolation = isolation;
+    }
+
+    public Delete withIsolation(WithIsolation isolation) {
+        this.setIsolation(isolation);
         return this;
     }
 
@@ -382,6 +397,10 @@ public class Delete extends ASTNodeAccessImpl implements Statement {
 
         if (returningClause != null) {
             returningClause.appendTo(b);
+        }
+
+        if (isolation != null) {
+            b.append(isolation);
         }
 
         return b.toString();
