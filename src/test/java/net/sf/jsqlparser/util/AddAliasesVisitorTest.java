@@ -13,6 +13,8 @@ import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.parser.CCJSqlParserManager;
 import net.sf.jsqlparser.statement.select.Select;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.StringReader;
 import java.time.Duration;
@@ -46,6 +48,34 @@ public class AddAliasesVisitorTest {
         select.accept(instance, null);
 
         assertEquals("SELECT a AS A2, b AS a1, c AS A3 FROM test", select.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"A1", "\"A1\"", "`A1`"})
+    public void testExistingAliasIsReserved(String alias) throws JSQLParserException {
+        Select select = (Select) assertSqlCanBeParsedAndDeparsed(
+                "SELECT a, b AS " + alias + " FROM t");
+        select.accept(new AddAliasesVisitor<Void>(), null);
+
+        assertEquals("SELECT a AS A2, b AS " + alias + " FROM t", select.toString());
+    }
+
+    @Test
+    public void testQuotedAliasIsReservedIgnoringCase() throws JSQLParserException {
+        Select select = (Select) assertSqlCanBeParsedAndDeparsed("SELECT a, b AS \"a1\", c FROM t");
+        select.accept(new AddAliasesVisitor<Void>(), null);
+
+        assertEquals("SELECT a AS A2, b AS \"a1\", c AS A3 FROM t", select.toString());
+    }
+
+    @Test
+    public void testQuotedAliasWithCustomPrefix() throws JSQLParserException {
+        Select select = (Select) assertSqlCanBeParsedAndDeparsed("SELECT a, b AS \"col1\" FROM t");
+        final AddAliasesVisitor<Void> instance = new AddAliasesVisitor<>();
+        instance.setPrefix("col");
+        select.accept(instance, null);
+
+        assertEquals("SELECT a AS COL2, b AS \"col1\" FROM t", select.toString());
     }
 
     @Test
