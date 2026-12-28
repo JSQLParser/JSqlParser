@@ -18,6 +18,8 @@ import net.sf.jsqlparser.util.validation.feature.FeaturesAllowed;
 import net.sf.jsqlparser.util.validation.feature.PostgresqlVersion;
 import org.junit.jupiter.api.Test;
 
+import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
+
 public class UpdateValidatorTest extends ValidationTestAsserts {
 
     @Test
@@ -37,6 +39,23 @@ public class UpdateValidatorTest extends ValidationTestAsserts {
     public void testUpdateWithFrom() throws JSQLParserException {
         String sql = "UPDATE table1 SET columna = 5 FROM table1 LEFT JOIN table2 ON col1 = col2";
         validateNoErrors(sql, 1, DatabaseType.SQLSERVER);
+    }
+
+    @Test
+    public void testPostgresqlUpdateFrom() throws JSQLParserException {
+        String sql = "UPDATE inventory AS i SET quantity = u.quantity "
+                + "FROM stock_updates AS u WHERE i.id = u.id";
+        assertSqlCanBeParsedAndDeparsed(sql);
+        validateNoErrors(sql, 1, PostgresqlVersion.values());
+        validateNotSupported(sql, 1, 1, DatabaseType.MYSQL, Feature.updateFrom);
+    }
+
+    @Test
+    public void testPostgresqlUpdateFromInWithItem() {
+        String sql = "WITH updated AS (UPDATE inventory AS i SET quantity = u.quantity "
+                + "FROM stock_updates AS u WHERE i.id = u.id RETURNING i.id, i.quantity) "
+                + "SELECT id, quantity FROM updated";
+        validateNoErrors(sql, 1, DatabaseType.POSTGRESQL);
     }
 
     @Test

@@ -208,6 +208,7 @@ public enum PostgresqlVersion implements Version {
                     Feature.insertReturningAll,
                     Feature.insertReturningExpressionList, // https://www.postgresql.org/docs/current/sql-update.html
                     Feature.update,
+                    Feature.updateFrom,
                     Feature.updateReturning, // https://www.postgresql.org/docs/current/sql-delete.html
                     Feature.delete,
                     Feature.deleteReturningExpressionList, // https://www.postgresql.org/docs/current/sql-truncate.html
