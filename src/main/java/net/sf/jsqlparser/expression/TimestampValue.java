@@ -47,6 +47,7 @@ public final class TimestampValue extends ASTNodeAccessImpl implements Expressio
 
     public void setValue(Timestamp d) {
         value = d;
+        rawValue = null;
     }
 
     public String getRawValue() {
@@ -64,7 +65,12 @@ public final class TimestampValue extends ASTNodeAccessImpl implements Expressio
 
     @Override
     public String toString() {
-        return "{ts '" + value + "'}";
+        // The Timestamp depends on the time zone of the JVM, so print the text of the statement
+        if (rawValue == null) {
+            return "{ts '" + value + "'}";
+        }
+        return rawValue.charAt(0) == QUOTATION ? "{ts " + rawValue + "}"
+                : "{ts '" + rawValue + "'}";
     }
 
     public TimestampValue withValue(Timestamp value) {
