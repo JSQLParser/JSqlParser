@@ -11,7 +11,7 @@ package net.sf.jsqlparser.statement.create.table;
 
 import java.io.Serializable;
 
-/** Shared PostgreSQL constraint attributes; null values preserve omitted clauses. */
+/** The attributes and states written after a constraint; null values preserve omitted clauses. */
 public class ConstraintAttributes implements Serializable {
     public enum Initially {
         IMMEDIATE, DEFERRED
@@ -21,6 +21,9 @@ public class ConstraintAttributes implements Serializable {
     private Initially initially;
     private boolean notValid;
     private Boolean enforced;
+    private Boolean rely;
+    private Boolean enabled;
+    private Boolean validated;
 
     public Boolean getDeferrable() {
         return deferrable;
@@ -55,6 +58,37 @@ public class ConstraintAttributes implements Serializable {
         this.enforced = enforced;
     }
 
+    /**
+     * Oracle's RELY or NORELY state. Directly after the columns of a key in CREATE TABLE, or before
+     * USING INDEX in ALTER TABLE, the word is one of the key's
+     * {@link IndexOptions#getSpecOptions()} instead.
+     */
+    public Boolean getRely() {
+        return rely;
+    }
+
+    public void setRely(Boolean rely) {
+        this.rely = rely;
+    }
+
+    /** Oracle's ENABLE or DISABLE state. */
+    public Boolean getEnabled() {
+        return enabled;
+    }
+
+    public void setEnabled(Boolean enabled) {
+        this.enabled = enabled;
+    }
+
+    /** Oracle's VALIDATE or NOVALIDATE state. */
+    public Boolean getValidated() {
+        return validated;
+    }
+
+    public void setValidated(Boolean validated) {
+        this.validated = validated;
+    }
+
     public void appendTo(StringBuilder sql) {
         if (deferrable != null) {
             sql.append(deferrable ? " DEFERRABLE" : " NOT DEFERRABLE");
@@ -67,6 +101,15 @@ public class ConstraintAttributes implements Serializable {
         }
         if (notValid) {
             sql.append(" NOT VALID");
+        }
+        if (rely != null) {
+            sql.append(rely ? " RELY" : " NORELY");
+        }
+        if (enabled != null) {
+            sql.append(enabled ? " ENABLE" : " DISABLE");
+        }
+        if (validated != null) {
+            sql.append(validated ? " VALIDATE" : " NOVALIDATE");
         }
     }
 

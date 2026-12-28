@@ -96,6 +96,14 @@ public interface IndexOptionSource {
         getIndexOptions().setTableSpace(value);
     }
 
+    default boolean isUsingIndex() {
+        return getIndexOptions().isUsingIndex();
+    }
+
+    default void setUsingIndex(boolean value) {
+        getIndexOptions().setUsingIndex(value);
+    }
+
     default String nullsDistinctClause() {
         return getIndexOptions().nullsDistinctClause();
     }

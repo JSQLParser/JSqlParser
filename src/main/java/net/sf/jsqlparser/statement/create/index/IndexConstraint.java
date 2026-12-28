@@ -61,12 +61,15 @@ public final class IndexConstraint implements Serializable {
         return initially;
     }
 
-    /** FALSE for NOT ENFORCED: the constraint is declared but duplicates are not rejected. */
+    /**
+     * FALSE for NOT ENFORCED or DISABLE: the constraint is declared but duplicates are not
+     * rejected.
+     */
     public Boolean getEnforced() {
         return enforced;
     }
 
-    /** FALSE for NOT VALID: existing rows were not checked. */
+    /** FALSE for NOT VALID or NOVALIDATE: existing rows were not checked. */
     public Boolean getValidated() {
         return validated;
     }

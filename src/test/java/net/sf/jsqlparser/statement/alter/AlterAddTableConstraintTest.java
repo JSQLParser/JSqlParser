@@ -53,6 +53,13 @@ class AlterAddTableConstraintTest {
             "CONSTRAINT fk FOREIGN KEY (id) REFERENCES parent (id) NOT VALID",
             "CONSTRAINT pk PRIMARY KEY (id) DEFERRABLE INITIALLY DEFERRED",
             "CONSTRAINT uq UNIQUE (id) DEFERRABLE INITIALLY IMMEDIATE",
+            "CONSTRAINT fk FOREIGN KEY (id) REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED ENABLE NOVALIDATE",
+            "CONSTRAINT fk FOREIGN KEY (id) REFERENCES parent (id) RELY DISABLE NOVALIDATE",
+            "CONSTRAINT ck CHECK (id > 0) DISABLE",
+            "CONSTRAINT pk PRIMARY KEY (id) USING INDEX",
+            "CONSTRAINT pk PRIMARY KEY (id) USING INDEX ENABLE VALIDATE",
+            "CONSTRAINT pk PRIMARY KEY (id) USING INDEX TABLESPACE ts ENABLE",
+            "CONSTRAINT pk PRIMARY KEY (id) RELY USING INDEX ENABLE",
             "CONSTRAINT ex EXCLUDE USING gist (id WITH =)"})
     void createAndAlterExposeTheSameConstraintInEveryDialect(String definition)
             throws JSQLParserException {
@@ -95,7 +102,32 @@ class AlterAddTableConstraintTest {
     }
 
     @Test
+    void tableNamedRelyEndsTheStatement() throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(
+                "ALTER TABLE t ADD CONSTRAINT fk FOREIGN KEY (id) REFERENCES rely", true,
+                parser -> parser.withDialect(Dialect.POSTGRESQL));
+    }
+
+    @Test
     void formsThatAlreadyParsedKeepTheGenericRepresentation() throws JSQLParserException {
+        for (String definition : List.of("CONSTRAINT pk PRIMARY KEY (id) ENABLE",
+                "CONSTRAINT rely UNIQUE (id) ENABLE",
+                "CONSTRAINT fk FOREIGN KEY (id) REFERENCES rely (id) ENABLE",
+                "PRIMARY KEY rely (id) ENABLE USING INDEX TABLESPACE ts",
+                "CONSTRAINT pk PRIMARY KEY (id) ENABLE USING INDEX TABLESPACE ts")) {
+            AlterExpression enabled =
+                    ((Alter) CCJSqlParserUtil.parse("ALTER TABLE t ADD " + definition))
+                            .getAlterExpressions().get(0);
+            assertThat(enabled.getConstraints()).as(definition).hasSize(1);
+            assertInstanceOf(EnableConstraint.class, enabled.getConstraints().get(0));
+        }
+
+        AlterExpression indexNamedEnable = ((Alter) CCJSqlParserUtil.parse(
+                "ALTER TABLE t ADD CONSTRAINT pk PRIMARY KEY (id) USING INDEX enable TABLESPACE ts"))
+                .getAlterExpressions().get(0);
+        assertThat(indexNamedEnable.getParameters())
+                .containsExactly("USING", "INDEX", "enable", "TABLESPACE", "ts");
+
         AlterExpression deferrable = ((Alter) CCJSqlParserUtil
                 .parse("ALTER TABLE t ADD CONSTRAINT pk PRIMARY KEY (id) DEFERRABLE"))
                 .getAlterExpressions().get(0);

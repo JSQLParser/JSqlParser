@@ -37,6 +37,7 @@ import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.create.table.ColDataType;
 import net.sf.jsqlparser.statement.create.table.ColDataType.Signedness;
 import net.sf.jsqlparser.statement.create.table.ColumnDefinition;
+import net.sf.jsqlparser.statement.create.table.ConstraintAttributes;
 import net.sf.jsqlparser.statement.create.table.CreateTable;
 import net.sf.jsqlparser.statement.create.table.ExcludeConstraint;
 import net.sf.jsqlparser.statement.create.table.ForeignKeyConstraint;
@@ -1245,6 +1246,37 @@ public class CreateTableTest {
                 createTable.getColumnDefinitions().get(0).getColumnSpecs());
         assertEquals(Arrays.asList("DEFAULT", "1", "NOT", "NULL", "ENABLE"),
                 createTable.getColumnDefinitions().get(5).getColumnSpecs());
+    }
+
+    @Test
+    void testOracleTableConstraintState() throws JSQLParserException {
+        CreateTable createTable = (CreateTable) assertSqlCanBeParsedAndDeparsed(
+                "CREATE TABLE t (id NUMBER PRIMARY KEY USING INDEX ENABLE, a NUMBER, "
+                        + "CONSTRAINT uq UNIQUE (a) ENABLE, "
+                        + "CONSTRAINT uq2 UNIQUE (id, a) USING INDEX DISABLE NOVALIDATE, "
+                        + "CONSTRAINT fk FOREIGN KEY (a) REFERENCES b (a) "
+                        + "DEFERRABLE INITIALLY DEFERRED NORELY ENABLE VALIDATE, "
+                        + "CHECK (a > 0))",
+                true);
+
+        List<NamedConstraint> constraints = createTable.getTableConstraints();
+        ConstraintAttributes unique = constraints.get(0).getConstraintAttributes();
+        assertEquals(true, unique.getEnabled());
+        assertNull(unique.getValidated());
+        assertFalse(((KeyConstraint) constraints.get(0)).isUsingIndex());
+
+        ConstraintAttributes disabled = constraints.get(1).getConstraintAttributes();
+        assertEquals(false, disabled.getEnabled());
+        assertEquals(false, disabled.getValidated());
+        assertTrue(((KeyConstraint) constraints.get(1)).isUsingIndex());
+
+        ConstraintAttributes foreignKey = constraints.get(2).getConstraintAttributes();
+        assertEquals(true, foreignKey.getDeferrable());
+        assertEquals(false, foreignKey.getRely());
+        assertEquals(true, foreignKey.getEnabled());
+        assertEquals(true, foreignKey.getValidated());
+
+        assertNull(constraints.get(3).getConstraintAttributes());
     }
 
     @Test
