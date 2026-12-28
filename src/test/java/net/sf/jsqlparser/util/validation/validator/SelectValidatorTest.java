@@ -357,4 +357,12 @@ public class SelectValidatorTest extends ValidationTestAsserts {
     public void testValidateSubSelectInPipeQuery(String sql) {
         validateNotAllowed(sql, 1, 1, FeaturesAllowed.SELECT, Feature.selectForUpdate);
     }
+
+    @Test
+    public void testValidateDb2DataChangeTableReference() {
+        String sql = "SELECT id FROM FINAL TABLE (INSERT INTO emp (name) VALUES ('a'))";
+        validateNoErrors(sql, 1, DatabaseType.values());
+        validateNotAllowed(sql, 1, 1, FeaturesAllowed.SELECT, Feature.insert,
+                Feature.insertValues, Feature.insertFromSelect, Feature.values);
+    }
 }

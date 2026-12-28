@@ -1335,4 +1335,11 @@ public class TablesNamesFinderTest {
         assertEquals(n, tables.size());
     }
 
+    @Test
+    public void testDb2DataChangeTableReference() throws JSQLParserException {
+        assertEquals(Set.of("emp", "person"), TablesNamesFinder.findTables(
+                "SELECT e.id FROM FINAL TABLE (INSERT INTO emp (name) SELECT name FROM person) AS e"));
+        assertEquals(Set.of("emp", "dept"), TablesNamesFinder.findTables(
+                "SELECT id FROM OLD TABLE (DELETE FROM emp WHERE dept IN (SELECT id FROM dept))"));
+    }
 }

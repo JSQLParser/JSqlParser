@@ -289,6 +289,7 @@ import net.sf.jsqlparser.statement.role.CreateRole;
 import net.sf.jsqlparser.statement.role.ReassignOwned;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
+import net.sf.jsqlparser.statement.select.DataChangeTable;
 import net.sf.jsqlparser.statement.select.FromItem;
 import net.sf.jsqlparser.statement.select.FromItemVisitor;
 import net.sf.jsqlparser.statement.select.FunctionAllColumns;
@@ -550,6 +551,21 @@ public class TablesNamesFinder<Void>
     @Override
     public void visit(WithItem<?> withItem) {
         SelectVisitor.super.visit(withItem);
+    }
+
+    @Override
+    public <S> Void visit(DataChangeTable dataChangeTable, S context) {
+        if (dataChangeTable.getAlias() != null) {
+            otherItemNames.add(dataChangeTable.getAlias().getName());
+        }
+        dataChangeTable.getStatement().accept((StatementVisitor<?>) this, context);
+        if (dataChangeTable.getPivot() != null) {
+            dataChangeTable.getPivot().accept(this, context);
+        }
+        if (dataChangeTable.getUnPivot() != null) {
+            dataChangeTable.getUnPivot().accept(this, context);
+        }
+        return null;
     }
 
     @Override

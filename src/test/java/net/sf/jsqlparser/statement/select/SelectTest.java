@@ -71,6 +71,7 @@ import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Database;
 import net.sf.jsqlparser.schema.Server;
 import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.statement.insert.ParenthesedInsert;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.StatementVisitorAdapter;
 import net.sf.jsqlparser.statement.Statements;
@@ -7054,5 +7055,40 @@ public class SelectTest {
                 "SELECT SUBSTR(CASE WHEN x IN (1, 2) THEN 'a' END, 1, 2) FROM B", true);
         TestUtils.assertSqlCanBeParsedAndDeparsed(
                 "SELECT POSITION(CASE WHEN x IN (1, 2) THEN 'a' END IN y) FROM B", true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM FINAL TABLE (INSERT INTO emp (name) VALUES ('a'))",
+            "SELECT id FROM NEW TABLE (INSERT INTO emp (name) VALUES ('a'))",
+            "SELECT id FROM OLD TABLE (UPDATE emp SET salary = 1)",
+            "SELECT id FROM OLD TABLE (DELETE FROM emp WHERE id = 1)",
+            "SELECT e.id FROM FINAL TABLE (UPDATE emp SET salary = 1 WHERE id = 1) AS e",
+            "SELECT e.id FROM NEW TABLE (INSERT INTO emp (name) SELECT name FROM person) e (id)",
+            "SELECT e.id FROM dept d JOIN OLD TABLE (DELETE FROM emp) e ON e.dept = d.id",
+            "WITH x AS (SELECT id FROM FINAL TABLE (INSERT INTO emp (name) VALUES ('a'))) SELECT id FROM x",
+            "SELECT * FROM FINAL TABLE (INSERT INTO emp (dept) VALUES (1)) PIVOT (count(id) FOR dept IN (1, 2))"
+    })
+    public void testDb2DataChangeTableReference(String sql) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sql, true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM new n", "SELECT * FROM old AS o",
+            "SELECT * FROM emp FINAL", "SELECT * FROM emp new", "SELECT * FROM emp AS old"
+    })
+    public void testFinalNewAndOldRemainNames(String sql) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sql, true);
+    }
+
+    @Test
+    public void testDb2DataChangeTableItem() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil
+                .parse("SELECT id FROM final table (INSERT INTO emp (name) VALUES ('a')) e");
+        DataChangeTable table = (DataChangeTable) select.getFromItem();
+        assertEquals(DataChangeTable.ResultOption.FINAL, table.getResultOption());
+        assertInstanceOf(ParenthesedInsert.class, table.getStatement());
+        assertEquals("e", table.getAlias().getName());
     }
 }

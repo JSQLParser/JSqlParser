@@ -54,6 +54,17 @@ public interface FromItemVisitor<T> {
         visit(matchRecognize, null);
     }
 
+    /**
+     * The changed rows come from a statement, which only visitors of statements can walk.
+     */
+    default <S> T visit(DataChangeTable dataChangeTable, S context) {
+        return null;
+    }
+
+    default void visit(DataChangeTable dataChangeTable) {
+        visit(dataChangeTable, null);
+    }
+
     <S> T visit(Table tableName, S context);
 
     default void visit(Table tableName) {

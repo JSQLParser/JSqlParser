@@ -9,6 +9,7 @@
  */
 package net.sf.jsqlparser.util.deparser;
 
+import net.sf.jsqlparser.statement.select.DataChangeTable;
 import net.sf.jsqlparser.statement.select.MatchRecognize;
 
 import static java.util.stream.Collectors.joining;
@@ -582,6 +583,23 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         return builder;
     }
 
+
+    @Override
+    public <S> StringBuilder visit(DataChangeTable dataChangeTable, S context) {
+        builder.append(dataChangeTable.getResultOption()).append(" TABLE ");
+        new DmlDeParserSupport(expressionVisitor, this, builder)
+                .deparseStatement(dataChangeTable.getStatement(), context);
+        Alias alias = dataChangeTable.getAlias();
+        if (alias != null) {
+            builder.append(alias);
+        }
+        SampleClause sampleClause = dataChangeTable.getSampleClause();
+        if (sampleClause != null) {
+            builder.append(sampleClause);
+        }
+        deparsePivots(dataChangeTable.getPivot(), dataChangeTable.getUnPivot(), context);
+        return builder;
+    }
 
     @Override
     public <S> StringBuilder visit(MatchRecognize matchRecognize, S context) {

@@ -2445,6 +2445,16 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return isKeywordAhead("MATCH_RECOGNIZE") && getToken(2).kind == OPENING_BRACKET;
     }
 
+    /** FINAL, NEW and OLD remain names unless the words start a Db2 data change table. */
+    private boolean isDataChangeTableAhead() {
+        if (getToken(2).kind != K_TABLE || getToken(3).kind != OPENING_BRACKET) {
+            return false;
+        }
+        int statement = getToken(4).kind;
+        return (statement == K_INSERT || statement == K_UPDATE || statement == K_DELETE)
+                && (getToken(1).kind == K_FINAL || isKeywordAhead("NEW") || isKeywordAhead("OLD"));
+    }
+
     /** INDEXED remains an identifier unless the two words start a SQLite table clause. */
     private boolean isSqliteIndexSelectionAhead() {
         Token token = getToken(1);
@@ -15735,6 +15745,8 @@ FromItem FromItem() #FromItem:
             || (getToken(1).kind == K_LATERAL && getToken(2).kind != OPENING_BRACKET) })
         fromItem=TableFunction()
         |
+        LOOKAHEAD({ isDataChangeTableAhead() }) fromItem=DataChangeTable()
+        |
         LOOKAHEAD(3) fromItem=TableReference()
         |
         LOOKAHEAD({ isNestedSetOperationAhead() }) (
@@ -15809,6 +15821,27 @@ FromItem FromItem() #FromItem:
     }
 }
 
+
+DataChangeTable DataChangeTable():
+{
+    Token resultOption;
+    ParenthesedStatement statement;
+}
+{
+    ( resultOption=<K_FINAL> | resultOption=<S_IDENTIFIER> ) <K_TABLE>
+    (
+        LOOKAHEAD(2) statement=ParenthesedInsert()
+        |
+        LOOKAHEAD(2) statement=ParenthesedUpdate()
+        |
+        statement=ParenthesedDelete()
+    )
+    {
+        return new DataChangeTable(
+            DataChangeTable.ResultOption.valueOf(resultOption.image.toUpperCase(Locale.ROOT)),
+            statement);
+    }
+}
 
 MatchRecognize MatchRecognize(FromItem input) #MatchRecognize:
 {

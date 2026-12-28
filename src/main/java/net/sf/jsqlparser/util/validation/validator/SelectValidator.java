@@ -9,6 +9,7 @@
  */
 package net.sf.jsqlparser.util.validation.validator;
 
+import net.sf.jsqlparser.statement.select.DataChangeTable;
 import net.sf.jsqlparser.statement.select.MatchRecognize;
 
 import java.util.List;
@@ -84,6 +85,14 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
         PivotVisitor<Void> {
 
     @SuppressWarnings({"PMD.CyclomaticComplexity"})
+    @Override
+    public <S> Void visit(DataChangeTable dataChangeTable, S context) {
+        dataChangeTable.getStatement().accept(getValidator(StatementValidator.class), context);
+        validateOptional(dataChangeTable.getPivot(), p -> p.accept(this, context));
+        validateOptional(dataChangeTable.getUnPivot(), p -> p.accept(this, context));
+        return null;
+    }
+
     @Override
     public <S> Void visit(MatchRecognize matchRecognize, S context) {
         validateFeature(Feature.matchRecognize);
