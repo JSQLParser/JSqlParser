@@ -89,7 +89,16 @@ public class SetOperationList extends Select {
             builder.append(selects.get(i).toString());
         }
 
-        if (orderByElements != null) {
+        if (orderByElements != null && !isForUpdateBeforeOrderBy()) {
+            builder.append(PlainSelect.orderByToString(orderByElements));
+        }
+        return builder;
+    }
+
+    @Override
+    public StringBuilder appendTo(StringBuilder builder) {
+        super.appendTo(builder);
+        if (orderByElements != null && isForUpdateBeforeOrderBy()) {
             builder.append(PlainSelect.orderByToString(orderByElements));
         }
         return builder;

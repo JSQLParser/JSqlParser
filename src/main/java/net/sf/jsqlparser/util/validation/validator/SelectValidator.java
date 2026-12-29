@@ -63,6 +63,7 @@ import net.sf.jsqlparser.statement.select.UnPivotQuery;
 import net.sf.jsqlparser.statement.select.PivotVisitor;
 import net.sf.jsqlparser.statement.select.PivotXml;
 import net.sf.jsqlparser.statement.select.PlainSelect;
+import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.statement.select.SelectItemVisitor;
 import net.sf.jsqlparser.statement.select.SelectVisitor;
@@ -152,47 +153,7 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
                     isNotEmpty(plainSelect.getOrderByElements()) && plainSelect.isOracleSiblings(),
                     Feature.oracleOrderBySiblings);
 
-            if (plainSelect.getForMode() != null) {
-                validateFeature(c, Feature.selectForUpdate);
-                validateFeature(c, plainSelect.getForMode() == ForMode.KEY_SHARE,
-                        Feature.selectForKeyShare);
-                validateFeature(c, plainSelect.getForMode() == ForMode.NO_KEY_UPDATE,
-                        Feature.selectForNoKeyUpdate);
-                validateFeature(c, plainSelect.getForMode() == ForMode.SHARE,
-                        Feature.selectForShare);
-
-                if (plainSelect.getForUpdateTables() != null) {
-                    plainSelect.getForUpdateTables()
-                            .forEach(t -> validateOptionalFeature(c, t,
-                                    Feature.selectForUpdateOfTable));
-                }
-                validateOptionalFeature(c, plainSelect.getWait(), Feature.selectForUpdateWait);
-                validateFeature(c, plainSelect.isNoWait(), Feature.selectForUpdateNoWait);
-                validateFeature(c, plainSelect.isSkipLocked(), Feature.selectForUpdateSkipLocked);
-
-                if (plainSelect.getAdditionalForUpdateClauses() != null) {
-                    for (ForUpdateClause forUpdateClause : plainSelect
-                            .getAdditionalForUpdateClauses()) {
-                        validateFeature(c, forUpdateClause.getMode() == ForMode.KEY_SHARE,
-                                Feature.selectForKeyShare);
-                        validateFeature(c, forUpdateClause.getMode() == ForMode.NO_KEY_UPDATE,
-                                Feature.selectForNoKeyUpdate);
-                        validateFeature(c, forUpdateClause.getMode() == ForMode.SHARE,
-                                Feature.selectForShare);
-                        if (forUpdateClause.getTables() != null) {
-                            forUpdateClause.getTables()
-                                    .forEach(t -> validateOptionalFeature(c, t,
-                                            Feature.selectForUpdateOfTable));
-                        }
-                        validateOptionalFeature(c, forUpdateClause.getWait(),
-                                Feature.selectForUpdateWait);
-                        validateFeature(c, forUpdateClause.isNoWait(),
-                                Feature.selectForUpdateNoWait);
-                        validateFeature(c, forUpdateClause.isSkipLocked(),
-                                Feature.selectForUpdateSkipLocked);
-                    }
-                }
-            }
+            validateForUpdate(c, plainSelect);
 
             validateOptionalFeature(c, plainSelect.getForXmlPath(), Feature.selectForXmlPath);
             validateOptionalFeature(c, plainSelect.getOptimizeFor(), Feature.optimizeFor);
@@ -466,6 +427,50 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
         validateOptionalExpressions(join.getUsingColumns());
     }
 
+    private void validateForUpdate(ValidationCapability c, Select select) {
+        if (select.getForMode() != null) {
+            validateFeature(c, Feature.selectForUpdate);
+            validateFeature(c, select.getForMode() == ForMode.KEY_SHARE,
+                    Feature.selectForKeyShare);
+            validateFeature(c, select.getForMode() == ForMode.NO_KEY_UPDATE,
+                    Feature.selectForNoKeyUpdate);
+            validateFeature(c, select.getForMode() == ForMode.SHARE,
+                    Feature.selectForShare);
+
+            if (select.getForUpdateTables() != null) {
+                select.getForUpdateTables()
+                        .forEach(t -> validateOptionalFeature(c, t,
+                                Feature.selectForUpdateOfTable));
+            }
+            validateOptionalFeature(c, select.getWait(), Feature.selectForUpdateWait);
+            validateFeature(c, select.isNoWait(), Feature.selectForUpdateNoWait);
+            validateFeature(c, select.isSkipLocked(), Feature.selectForUpdateSkipLocked);
+
+            if (select.getAdditionalForUpdateClauses() != null) {
+                for (ForUpdateClause forUpdateClause : select
+                        .getAdditionalForUpdateClauses()) {
+                    validateFeature(c, forUpdateClause.getMode() == ForMode.KEY_SHARE,
+                            Feature.selectForKeyShare);
+                    validateFeature(c, forUpdateClause.getMode() == ForMode.NO_KEY_UPDATE,
+                            Feature.selectForNoKeyUpdate);
+                    validateFeature(c, forUpdateClause.getMode() == ForMode.SHARE,
+                            Feature.selectForShare);
+                    if (forUpdateClause.getTables() != null) {
+                        forUpdateClause.getTables()
+                                .forEach(t -> validateOptionalFeature(c, t,
+                                        Feature.selectForUpdateOfTable));
+                    }
+                    validateOptionalFeature(c, forUpdateClause.getWait(),
+                            Feature.selectForUpdateWait);
+                    validateFeature(c, forUpdateClause.isNoWait(),
+                            Feature.selectForUpdateNoWait);
+                    validateFeature(c, forUpdateClause.isSkipLocked(),
+                            Feature.selectForUpdateSkipLocked);
+                }
+            }
+        }
+    }
+
     @Override
     public <S> Void visit(SetOperationList setOperation, S context) {
         if (isNotEmpty(setOperation.getWithItemsList())) {
@@ -486,6 +491,7 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
             validateFeature(c,
                     setOperation.getOperations().stream().anyMatch(o -> o instanceof MinusOp),
                     Feature.setOperationMinus);
+            validateForUpdate(c, setOperation);
         }
 
         if (isNotEmpty(setOperation.getSelects())) {

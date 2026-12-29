@@ -170,6 +170,7 @@ import net.sf.jsqlparser.statement.select.SelectItemVisitor;
 import net.sf.jsqlparser.statement.select.SelectItemVisitorAdapter;
 import net.sf.jsqlparser.statement.select.SelectVisitor;
 import net.sf.jsqlparser.statement.select.SelectVisitorAdapter;
+import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.TableStatement;
 import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.statement.show.MySqlShowStatement;
@@ -1329,6 +1330,15 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
             }
 
             return super.visit(plainSelect, context);
+        }
+
+        @Override
+        public <S> Void visit(SetOperationList setOperationList, S context) {
+            if (setOperationList.getForMode() != null) {
+                // FOR UPDATE / FOR SHARE take row locks
+                analysis.certain(StmtFeature.MODIFIES_TRANSACTION);
+            }
+            return super.visit(setOperationList, context);
         }
 
         @Override
