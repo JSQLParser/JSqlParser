@@ -90,4 +90,15 @@ class TableFunctionTest {
         assertEquals("generate_series", tableFunction.getRowsFromFunctions().get(0).getName());
         assertEquals("generate_series", tableFunction.getRowsFromFunctions().get(1).getName());
     }
+
+    @Test
+    void testTableFunctionWithPivotAndUnPivot() throws JSQLParserException {
+        String pivotSql =
+                "SELECT p.* FROM STRING_SPLIT('red,green,blue', ',', 1) AS s PIVOT (MAX(value) FOR ordinal IN ([1], [2], [3])) AS p";
+        TestUtils.assertSqlCanBeParsedAndDeparsed(pivotSql, true);
+
+        String unpivotSql =
+                "SELECT u.quarter, u.amount FROM dbo.GetSales(2025) AS s UNPIVOT (amount FOR quarter IN (q1, q2)) AS u";
+        TestUtils.assertSqlCanBeParsedAndDeparsed(unpivotSql, true);
+    }
 }

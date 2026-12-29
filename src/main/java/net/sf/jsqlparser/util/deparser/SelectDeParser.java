@@ -890,6 +890,12 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
     public <S> StringBuilder visit(TableFunction tableFunction, S context) {
         tableFunction.appendTo(builder,
                 expression -> expression.accept(expressionVisitor, context));
+        if (tableFunction.getPivot() != null) {
+            visit(tableFunction.getPivot(), context);
+        }
+        if (tableFunction.getUnPivot() != null) {
+            visit(tableFunction.getUnPivot(), context);
+        }
         return builder;
     }
 
