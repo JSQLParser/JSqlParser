@@ -1204,14 +1204,14 @@ public class TablesNamesFinderTest {
                 "SELECT * FROM MY_TABLE1" + pivot,
                 "SELECT * FROM (SELECT X, Y FROM MY_TABLE1)" + pivot,
                 "SELECT * FROM LATERAL (SELECT X, Y FROM MY_TABLE1)" + pivot,
-             "SELECT * FROM (MY_TABLE1)" + pivot
+                "SELECT * FROM (MY_TABLE1)" + pivot
         };
         for (String sqlStr : sqlStrs) {
             assertThat(TablesNamesFinder.findTables(sqlStr))
-                            .containsExactlyInAnyOrder("MY_TABLE1", "MY_TABLE2");
+                    .containsExactlyInAnyOrder("MY_TABLE1", "MY_TABLE2");
         }
         assertThat(TablesNamesFinder.findTables("SELECT * FROM MY_FUNCTION() AS F" + pivot))
-                            .containsExactlyInAnyOrder("MY_TABLE2");
+                .containsExactlyInAnyOrder("MY_TABLE2");
     }
 
     @Test
