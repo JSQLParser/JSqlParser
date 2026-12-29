@@ -1200,10 +1200,12 @@ public class TablesNamesFinderTest {
     @Test
     void testPivotXmlInSubqueryOnAllCarriers() throws JSQLParserException {
         String pivot = " PIVOT XML (SUM(X) FOR Y IN (SELECT Z FROM MY_TABLE2))";
-        String[] sqlStrs = { "SELECT * FROM MY_TABLE1" + pivot,
-                                     "SELECT * FROM (SELECT X, Y FROM MY_TABLE1)" + pivot,
-                             "SELECT * FROM LATERAL (SELECT X, Y FROM MY_TABLE1)" + pivot,
-                             "SELECT * FROM (MY_TABLE1)" + pivot};
+        String[] sqlStrs = {
+            "SELECT * FROM MY_TABLE1" + pivot,
+            "SELECT * FROM (SELECT X, Y FROM MY_TABLE1)" + pivot,
+            "SELECT * FROM LATERAL (SELECT X, Y FROM MY_TABLE1)" + pivot,
+             "SELECT * FROM (MY_TABLE1)" + pivot
+        };
             for (String sqlStr : sqlStrs) {
                 assertThat(TablesNamesFinder.findTables(sqlStr))
                             .containsExactlyInAnyOrder("MY_TABLE1", "MY_TABLE2");
