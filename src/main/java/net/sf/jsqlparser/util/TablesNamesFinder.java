@@ -1254,15 +1254,15 @@ public class TablesNamesFinder<Void>
             otherItemNames.add(lateralSubSelect.getAlias().getName());
         }
         lateralSubSelect.getSelect().accept((SelectVisitor<?>) this, context);
-            visitOrderBy(lateralSubSelect.getOrderByElements(), context);
+        visitOrderBy(lateralSubSelect.getOrderByElements(), context);
         if (lateralSubSelect.getPivot() != null) {
-                lateralSubSelect.getPivot().accept(this, context);
+            lateralSubSelect.getPivot().accept(this, context);
         }
         if (lateralSubSelect.getUnPivot() != null) {
-                lateralSubSelect.getUnPivot().accept(this, context);
+            lateralSubSelect.getUnPivot().accept(this, context);
         }
-            visitLimit(lateralSubSelect.getLimit(), context);
-            visitSelectPagination(lateralSubSelect, context);
+        visitLimit(lateralSubSelect.getLimit(), context);
+        visitSelectPagination(lateralSubSelect, context);
         return null;
     }
 
@@ -2299,10 +2299,10 @@ public class TablesNamesFinder<Void>
             }
         }
         if (tableFunction.getPivot() != null) {
-                tableFunction.getPivot().accept(this, context);
+            tableFunction.getPivot().accept(this, context);
         }
         if (tableFunction.getUnPivot() != null) {
-                tableFunction.getUnPivot().accept(this, context);
+            tableFunction.getUnPivot().accept(this, context);
         }
         return null;
     }
@@ -2451,10 +2451,10 @@ public class TablesNamesFinder<Void>
         // support join keyword in fromItem
         visitJoins(parenthesis.getJoins(), context);
         if (parenthesis.getPivot() != null) {
-                parenthesis.getPivot().accept(this, context);
+            parenthesis.getPivot().accept(this, context);
         }
         if (parenthesis.getUnPivot() != null) {
-                parenthesis.getUnPivot().accept(this, context);
+            parenthesis.getUnPivot().accept(this, context);
         }
         return null;
     }
