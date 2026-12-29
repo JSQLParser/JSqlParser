@@ -1297,14 +1297,6 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
                 analyticExpression.getOnOverflowTruncate(), analyticExpression.getLimit(),
                 analyticExpression.getKeywordArguments(), context);
 
-        // Generic keyword arguments (e.g. SEPARATOR ',', USING utf8)
-        if (analyticExpression.getKeywordArguments() != null) {
-            for (Function.KeywordArgument ka : analyticExpression.getKeywordArguments()) {
-                builder.append(" ").append(ka.getKeyword()).append(" ");
-                ka.getExpression().accept(this, context);
-            }
-        }
-
         builder.append(")");
         if (analyticExpression.getChainedParameters() != null) {
             builder.append("(");
