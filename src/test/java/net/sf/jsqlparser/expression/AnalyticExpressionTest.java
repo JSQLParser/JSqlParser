@@ -62,4 +62,36 @@ class AnalyticExpressionTest {
         TestUtils.assertSqlCanBeParsedAndDeparsed(
                 "SELECT SUM(x) OVER (PARTITION BY (a, b), c) FROM t", true);
     }
+
+    @Test
+    void testUniqueAggregateWithWindowClause() throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT count(UNIQUE x) OVER (PARTITION BY g) FROM t", true);
+
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT count(UNIQUE x) FILTER (WHERE y > 1) FROM t", true);
+
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT count(UNIQUE x) WITHIN GROUP (ORDER BY x) FROM t", true);
+    }
+
+    @Test
+    void testKeywordArgumentsWithWindowClause() throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT group_concat(name SEPARATOR ';') OVER (PARTITION BY g) FROM t", true);
+
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT group_concat(DISTINCT name ORDER BY name SEPARATOR ';') OVER () FROM t",
+                true);
+
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT group_concat(name SEPARATOR ';') FILTER (WHERE y > 1) FROM t", true);
+
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT group_concat(name SEPARATOR ';') WITHIN GROUP (ORDER BY name) FROM t",
+                true);
+
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT PREDICTION(m USING a, b) OVER (PARTITION BY g) FROM t", true);
+    }
 }

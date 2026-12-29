@@ -1316,6 +1316,14 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
             new LimitDeparser(this, builder).deParse(analyticExpression.getLimit(), context);
         }
 
+        // Generic keyword arguments (e.g. SEPARATOR ',', USING utf8)
+        if (analyticExpression.getKeywordArguments() != null) {
+            for (Function.KeywordArgument ka : analyticExpression.getKeywordArguments()) {
+                builder.append(" ").append(ka.getKeyword()).append(" ");
+                ka.getExpression().accept(this, context);
+            }
+        }
+
         builder.append(")");
         if (analyticExpression.getChainedParameters() != null) {
             builder.append("(");

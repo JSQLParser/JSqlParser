@@ -320,6 +320,8 @@ public class AnalyticExpression extends ASTNodeAccessImpl implements Expression 
         b.append(name).append("(");
         if (isDistinct()) {
             b.append("DISTINCT ");
+        } else if (isUnique()) {
+            b.append("UNIQUE ");
         }
         if (expression != null) {
             b.append(expression);
