@@ -12,8 +12,6 @@ package net.sf.jsqlparser.util.deparser;
 import net.sf.jsqlparser.statement.select.DataChangeTable;
 import net.sf.jsqlparser.statement.select.MatchRecognize;
 
-import static java.util.stream.Collectors.joining;
-
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -231,8 +229,14 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         }
         if (plainSelect.getWindowDefinitions() != null) {
             builder.append(" WINDOW ");
-            builder.append(plainSelect.getWindowDefinitions().stream()
-                    .map(WindowDefinition::toString).collect(joining(", ")));
+            OrderByDeParser orderBy = new OrderByDeParser(expressionVisitor, builder);
+            String separator = "";
+            for (WindowDefinition window : plainSelect.getWindowDefinitions()) {
+                builder.append(separator);
+                window.appendTo(builder, part -> part.accept(expressionVisitor, context),
+                        element -> orderBy.deParseElement(element, context));
+                separator = ", ";
+            }
         }
         if (plainSelect.getQualify() != null && plainSelect.isQualifyAfterWindow()) {
             builder.append(" QUALIFY ");

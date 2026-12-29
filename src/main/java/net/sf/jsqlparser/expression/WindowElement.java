@@ -11,6 +11,7 @@ package net.sf.jsqlparser.expression;
 
 import java.io.Serializable;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 public class WindowElement implements Serializable {
 
@@ -53,19 +54,21 @@ public class WindowElement implements Serializable {
 
     @Override
     public String toString() {
-        StringBuilder buffer = new StringBuilder(type.toString());
+        StringBuilder buffer = new StringBuilder();
+        appendTo(buffer, buffer::append);
+        return buffer.toString();
+    }
 
+    void appendTo(StringBuilder buffer, Consumer<Expression> renderer) {
+        buffer.append(type);
         if (offset != null) {
-            buffer.append(offset.toString());
+            offset.appendTo(buffer, renderer);
         } else if (range != null) {
-            buffer.append(range.toString());
+            range.appendTo(buffer, renderer);
         }
-
         if (exclusion != null) {
             buffer.append(" EXCLUDE ").append(exclusion);
         }
-
-        return buffer.toString();
     }
 
     public WindowElement withType(Type type) {

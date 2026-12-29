@@ -13,6 +13,7 @@ import net.sf.jsqlparser.expression.AnalyticExpression;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.KeepExpression;
 import net.sf.jsqlparser.expression.WindowElement;
+import net.sf.jsqlparser.expression.WindowOffset;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
 import net.sf.jsqlparser.statement.select.OrderByElement;
 import net.sf.jsqlparser.statement.select.SelectVisitor;
@@ -28,7 +29,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.will;
 import static org.mockito.Mockito.mock;
 
@@ -192,7 +192,8 @@ public class ExpressionDeParserTest {
         List<OrderByElement> orderByElements = new ArrayList<OrderByElement>();
         OrderByElement orderByElement1 = mock(OrderByElement.class);
         OrderByElement orderByElement2 = mock(OrderByElement.class);
-        WindowElement windowElement = mock(WindowElement.class);
+        WindowElement windowElement = new WindowElement().withType(WindowElement.Type.ROWS)
+                .withOffset(new WindowOffset().withType(WindowOffset.Type.CURRENT));
 
         analyticExpression.setName("name");
         analyticExpression.setOrderByElements(orderByElements);
@@ -204,11 +205,11 @@ public class ExpressionDeParserTest {
                 .deParseElement(orderByElement1);
         will(appendToBuffer("order by element 2")).given(orderByDeParser)
                 .deParseElement(orderByElement2);
-        given(windowElement.toString()).willReturn("window element");
 
         expressionDeParser.visit(analyticExpression, null);
 
-        assertEquals("name() OVER (ORDER BY order by element 1, order by element 2 window element)",
+        assertEquals(
+                "name() OVER (ORDER BY order by element 1, order by element 2 ROWS CURRENT ROW)",
                 buffer.toString());
     }
 
