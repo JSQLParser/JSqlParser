@@ -74,7 +74,8 @@ class AlterInstanceTest {
         assertInstanceOf(AlterInstance.class, reparsed);
         assertEquals(expected, reparsed.toString());
         assertEquals(Set.of(StmtFeature.MODIFIES_SESSION), statement.getFeatures().getCertain());
-        assertTrue(statement.getFeatures().getUncertain().isEmpty());
+        assertEquals(Set.of(StmtFeature.MODIFIES_DATA, StmtFeature.MODIFIES_SCHEMA),
+                statement.getFeatures().getUncertain());
         assertTrue(new TablesNamesFinder<>().getTables(statement).isEmpty());
         return statement;
     }
