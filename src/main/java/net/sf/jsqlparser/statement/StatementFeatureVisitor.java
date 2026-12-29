@@ -260,7 +260,7 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
      */
     private static SelectVisitorAdapter<Void> wire(Analysis analysis) {
         FeatureExpressionVisitor expressions = new FeatureExpressionVisitor(analysis);
-        FromItemVisitorAdapter<Void> fromItems = new FromItemVisitorAdapter<>();
+        FeatureFromItemVisitor fromItems = new FeatureFromItemVisitor(analysis);
 
         FeatureSelectVisitor selects = new FeatureSelectVisitor(analysis, expressions,
                 new PivotVisitorAdapter<>(expressions),
