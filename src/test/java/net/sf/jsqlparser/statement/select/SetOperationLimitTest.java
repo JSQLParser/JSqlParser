@@ -110,6 +110,37 @@ class SetOperationLimitTest {
         assertNull(select.getSelects().get(1).getFetch());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ORDER BY score DESC LIMIT 2 BY team",
+            "ORDER BY score DESC, id LIMIT 1, 2 BY team, category LIMIT 10",
+            "ORDER BY score + ? DESC LIMIT ? BY team LIMIT ? OFFSET ?"
+    })
+    void clickHouseLimitByKeepsItsOrderingOnTheLastUnionBranch(String tail)
+            throws JSQLParserException {
+        String branch = "SELECT * FROM results " + tail;
+        String sql = "SELECT * FROM archive UNION ALL " + branch;
+        SetOperationList union = (SetOperationList) assertSqlCanBeParsedAndDeparsed(sql);
+        PlainSelect last = union.getSelect(1).getPlainSelect();
+        assertNotNull(last.getLimitBy());
+        assertNotNull(last.getOrderByElements());
+        assertEquals(branch, last.toString());
+        assertNull(union.getOrderByElements());
+        assertNull(union.getLimit());
+        assertNull(union.getOffset());
+        assertEquals(sql, CCJSqlParserUtil.parse(union.toString()).toString());
+    }
+
+    @Test
+    void clickHouseLimitAfterLimitByCanPrecedeAnotherUnionOperand() throws JSQLParserException {
+        String sql = "SELECT id FROM recent ORDER BY score DESC LIMIT 2 BY team LIMIT 10"
+                + " UNION ALL SELECT id FROM archive LIMIT 5 BY team LIMIT 20";
+        SetOperationList union = (SetOperationList) assertSqlCanBeParsedAndDeparsed(sql, false);
+        assertEquals(new LongValue(10), union.getSelect(0).getLimit().getRowCount());
+        assertEquals(new LongValue(20), union.getSelect(1).getLimit().getRowCount());
+        assertNull(union.getLimit());
+    }
+
     @Test
     void plainSelectKeepsItsLimitAndOffset() throws JSQLParserException {
         PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(

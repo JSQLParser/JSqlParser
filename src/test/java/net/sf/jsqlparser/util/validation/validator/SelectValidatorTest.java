@@ -72,6 +72,15 @@ public class SelectValidatorTest extends ValidationTestAsserts {
         validateNoErrors(sql, 1, DatabaseType.ORACLE, MariaDbVersion.ORACLE_MODE);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"SELECT SKIP ? id FROM t", "SELECT FIRST ? id FROM t",
+            "SELECT LIMIT ? id FROM t"})
+    void validatesLeadingRowCountParameters(String sql) {
+        validateNotAllowed(sql, 1, 1, FeaturesAllowed.SELECT, Feature.jdbcParameter);
+        validateNoErrors(sql, 1, new FeaturesAllowed("SELECT with parameters")
+                .add(FeaturesAllowed.SELECT, FeaturesAllowed.JDBC));
+    }
+
     @Test
     public void testValidationFetchAndOffset() throws JSQLParserException {
         for (String sql : Arrays.asList(
@@ -158,6 +167,28 @@ public class SelectValidatorTest extends ValidationTestAsserts {
                 "SELECT t1.col, t2.col, t1.id FROM tab1 t1 INNER JOIN tab2 t2 ON t1.id = t2.id")) {
             validateNoErrors(sql, 1, DatabaseType.DATABASES);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM (a JOIN b ON a.id = b.id AND b.n > ?) ab",
+            "SELECT * FROM a JOIN (b JOIN c ON b.id = c.id AND c.n > ?) ON a.id = b.id",
+            "SELECT * FROM (a JOIN (SELECT id FROM b WHERE n > ?) x ON a.id = x.id) ab"})
+    public void testParametersInParenthesizedJoins(String sql) {
+        validateNotAllowed(sql, 1, 1, FeaturesAllowed.SELECT, Feature.jdbcParameter);
+        validateNoErrors(sql, 1, DatabaseType.POSTGRESQL);
+    }
+
+    @Test
+    public void testParenthesizedJoinType() {
+        validateNotAllowed("SELECT * FROM (a LEFT JOIN b ON a.id = b.id) ab", 1, 1,
+                new FeaturesAllowed(Feature.values()).remove(Feature.joinLeft), Feature.joinLeft);
+    }
+
+    @Test
+    public void testUnpivotOnParenthesizedJoin() {
+        validateNotAllowed("SELECT * FROM (a JOIN b ON a.id = b.id) UNPIVOT (v FOR k IN (x, y))",
+                1, 1, FeaturesAllowed.SELECT, Feature.unpivot);
     }
 
     @Test
@@ -286,6 +317,7 @@ public class SelectValidatorTest extends ValidationTestAsserts {
             "SELECT a FROM t FETCH FIRST upper(a) ROWS ONLY",
             "SELECT a FROM t UNION SELECT b FROM u LIMIT upper(a)",
             "SELECT * FROM t PIVOT (max(upper(a)) FOR b IN (1))",
+            "SELECT * FROM (a JOIN b ON a.id = b.id) PIVOT (sum(n) FOR k IN (1, 2))",
             "SELECT a FROM t LATERAL VIEW explode(b) v AS c",
             "SELECT a FROM t JOIN u APPROX NEAREST 2 BY SIMILARITY upper(a)"})
     public void testValidateFunctionOutsideWhere(String sql) {
@@ -347,5 +379,13 @@ public class SelectValidatorTest extends ValidationTestAsserts {
             "SELECT * FROM t |> UNION ALL (SELECT x FROM s FOR UPDATE)"})
     public void testValidateSubSelectInPipeQuery(String sql) {
         validateNotAllowed(sql, 1, 1, FeaturesAllowed.SELECT, Feature.selectForUpdate);
+    }
+
+    @Test
+    public void testValidateDb2DataChangeTableReference() {
+        String sql = "SELECT id FROM FINAL TABLE (INSERT INTO emp (name) VALUES ('a'))";
+        validateNoErrors(sql, 1, DatabaseType.values());
+        validateNotAllowed(sql, 1, 1, FeaturesAllowed.SELECT, Feature.insert,
+                Feature.insertValues, Feature.insertFromSelect, Feature.values);
     }
 }

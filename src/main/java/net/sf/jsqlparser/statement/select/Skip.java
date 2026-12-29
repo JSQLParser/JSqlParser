@@ -12,6 +12,7 @@ package net.sf.jsqlparser.statement.select;
 import net.sf.jsqlparser.expression.JdbcParameter;
 
 import java.io.Serializable;
+import java.util.function.Consumer;
 
 public class Skip implements Serializable {
 
@@ -45,17 +46,21 @@ public class Skip implements Serializable {
 
     @Override
     public String toString() {
-        String result = "SKIP ";
+        StringBuilder builder = new StringBuilder();
+        return appendTo(builder, builder::append).toString();
+    }
 
+    public StringBuilder appendTo(StringBuilder builder,
+            Consumer<JdbcParameter> parameterAppender) {
+        builder.append("SKIP ");
         if (rowCount != null) {
-            result += rowCount;
+            builder.append(rowCount);
         } else if (jdbcParameter != null) {
-            result += jdbcParameter.toString();
+            parameterAppender.accept(jdbcParameter);
         } else if (variable != null) {
-            result += variable;
+            builder.append(variable);
         }
-
-        return result;
+        return builder;
     }
 
     public Skip withRowCount(Long rowCount) {

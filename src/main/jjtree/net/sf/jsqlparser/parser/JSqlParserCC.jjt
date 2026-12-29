@@ -405,6 +405,12 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return access;
     }
 
+    private Alias.AliasColumn aliasColumn(String name, Token token) {
+        Alias.AliasColumn column = new Alias.AliasColumn(name);
+        linkAST(column, token, token);
+        return column;
+    }
+
     /**
      * Widens an object's range to text it has taken in beyond its node, from {@code first} or to
      * {@code last} where given. A tree node keeps its own range, and the object moves to a
@@ -2445,6 +2451,16 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return isKeywordAhead("MATCH_RECOGNIZE") && getToken(2).kind == OPENING_BRACKET;
     }
 
+    /** FINAL, NEW and OLD remain names unless the words start a Db2 data change table. */
+    private boolean isDataChangeTableAhead() {
+        if (getToken(2).kind != K_TABLE || getToken(3).kind != OPENING_BRACKET) {
+            return false;
+        }
+        int statement = getToken(4).kind;
+        return (statement == K_INSERT || statement == K_UPDATE || statement == K_DELETE)
+                && (getToken(1).kind == K_FINAL || isKeywordAhead("NEW") || isKeywordAhead("OLD"));
+    }
+
     /** INDEXED remains an identifier unless the two words start a SQLite table clause. */
     private boolean isSqliteIndexSelectionAhead() {
         Token token = getToken(1);
@@ -2673,6 +2689,13 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 && getToken(3).kind == K_INTO;
     }
 
+    // DB2 takes a lock request clause after RR and RS only
+    private boolean isLockRequestAhead() {
+        String isolation = getToken(0).image;
+        return getToken(1).kind == K_USE && getToken(2).kind == K_AND
+                && ("RR".equalsIgnoreCase(isolation) || "RS".equalsIgnoreCase(isolation));
+    }
+
     private boolean isAliasAhead() {
         if (isAsOfJoinAhead() || isSemiAntiJoinAhead() || isApproxNearestAhead()
                 || isBulkCollectIntoAhead()) {
@@ -2717,6 +2740,11 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
 
         // MySQL's LOCK IN SHARE MODE locking clause, not an alias
         if (kind == K_LOCK && getToken(2).kind == K_IN && getToken(3).kind == K_SHARE) {
+            return false;
+        }
+
+        // DB2's OPTIMIZE FOR n ROWS clause, not an alias
+        if (kind == K_OPTIMIZE && getToken(2).kind == K_FOR && getToken(3).kind == S_LONG) {
             return false;
         }
 
@@ -4085,7 +4113,8 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         /**
          * Whether the action starting at {@code first} is an unnamed CHECK, a FOREIGN KEY,
          * EXCLUDE, or uses a constraint attribute (INITIALLY IMMEDIATE|DEFERRED, NOT VALID, or
-         * ENFORCED outside CHECK) before the end of the action.
+         * ENFORCED outside CHECK) before the end of the action. The same holds for an Oracle state
+         * that the generic branches do not read.
          */
         static boolean needsSharedTableConstraint(Token first, CCJSqlParserTokenManager source) {
             Token second = next(first, source);
@@ -4118,6 +4147,8 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         private static boolean hasConstraintAttribute(Token first, boolean check,
                 CCJSqlParserTokenManager source) {
             int depth = 0;
+            boolean afterList = false;
+            Token previous = first;
             for (Token token = first; token.kind != EOF; token = next(token, source)) {
                 if (token.kind == OPENING_BRACKET) {
                     depth++;
@@ -4125,16 +4156,64 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                     if (depth-- == 0) {
                         return false;
                     }
+                    afterList = true;
                 } else if (depth == 0) {
                     if (token.kind == ST_SEMICOLON || token.kind == K_COMMA) {
                         return false;
                     }
-                    if (isConstraintAttribute(token, next(token, source), check)) {
+                    if (isConstraintAttribute(token, next(token, source), check)
+                            || afterList && isSharedOnlyState(previous, token, check, source)) {
                         return true;
                     }
                 }
+                previous = token;
             }
             return false;
+        }
+
+        /**
+         * Whether an Oracle constraint state starts at {@code token} that only the shared
+         * production reads: RELY or NORELY, any state of a CHECK, or USING INDEX with a state after
+         * it or without index properties. The token has to follow the constraint's columns or
+         * condition, since a constraint or index name before them can be a state word.
+         */
+        private static boolean isSharedOnlyState(Token previous, Token token, boolean check,
+                CCJSqlParserTokenManager source) {
+            Token next = next(token, source);
+            if (token.kind == K_USING && next.kind == K_INDEX) {
+                Token property = next(next, source);
+                return endsBareUsingIndex(property, source) || property.kind == K_TABLESPACE
+                        && isEnableOrValidateState(next(next(property, source), source).kind);
+            }
+            if (previous.kind == K_REFERENCES || previous.kind == K_INDEX
+                    || previous.kind == K_TABLESPACE
+                    || ".".equals(previous.image) || ".".equals(next.image)) {
+                return false;
+            }
+            return isRely(token)
+                    || check && (isEnableOrValidateState(token.kind) || token.kind == K_DEFERRABLE);
+        }
+
+        /** The kind is checked because an EOF token carries the image of the token before it. */
+        static boolean isRely(Token token) {
+            return token.kind == S_IDENTIFIER && ("RELY".equalsIgnoreCase(token.image)
+                    || "NORELY".equalsIgnoreCase(token.image));
+        }
+
+        private static boolean isEnableOrValidateState(int kind) {
+            return kind == K_ENABLE || kind == K_DISABLE || kind == K_VALIDATE
+                    || kind == K_NOVALIDATE;
+        }
+
+        /**
+         * Whether {@code token} after USING INDEX shows that the clause names no index properties.
+         * A state word is an index's name when TABLESPACE follows it.
+         */
+        static boolean endsBareUsingIndex(Token token, CCJSqlParserTokenManager source) {
+            return token.kind == K_COMMA || token.kind == CLOSING_BRACKET
+                    || token.kind == ST_SEMICOLON || token.kind == EOF
+                    || isEnableOrValidateState(token.kind)
+                            && next(token, source).kind != K_TABLESPACE;
         }
 
         private static boolean isConstraintAttribute(Token token, Token next, boolean check) {
@@ -6318,11 +6397,11 @@ TOKEN_MGR_DECLS : {
         return -1;
     }
 
-    // Like closingQuote for a single-quoted literal after its optional prefix. Oracle q'..'
-    // literals have their own delimiters and PostgreSQL U&'..' strings their own lexing, so
-    // both are left unchanged.
+    // Like closingQuote for a single-quoted literal after its optional prefix. Oracle q'..' and
+    // nq'..' literals have their own delimiters and PostgreSQL U&'..' strings their own lexing,
+    // so they are left unchanged.
     public static int closingSingleQuote(String s, boolean backslashEscapes) {
-        if (s.length() > 1 && (s.charAt(0) == 'q' || s.charAt(0) == 'Q') && s.charAt(1) == '\''
+        if (s.regionMatches(true, 0, "Q'", 0, 2) || s.regionMatches(true, 0, "NQ'", 0, 3)
                 || isUnicodeEscapeString(s)) {
             return -1;
         }
@@ -8229,7 +8308,7 @@ LockStatement.Target MySqlLockTarget():
     )
     [
         LOOKAHEAD({ getToken(1).kind == K_AS || !isMySqlLockTypeAhead(1) && isMySqlLockTypeAhead(2) })
-        alias=Alias() { table.setAlias(alias); }
+        alias=Alias() { table.setAlias(alias); widen(table, null, getToken(0)); }
     ]
     lockType=MySqlTableLockType()
     { return new LockStatement.Target(table).withLockType(lockType); }
@@ -11181,10 +11260,18 @@ SetIdentityInsertStatement SetIdentityInsert(): {
 
 UseStatement Use(): {
     String name;
+    String schema;
     boolean hasSchemaKeyword = false;
 }
 {
-    <K_USE> [ LOOKAHEAD(2) <K_SCHEMA> { hasSchemaKeyword = true; } ] name = ObjectName()
+    <K_USE>
+    [ LOOKAHEAD({ getToken(1).kind == K_SCHEMA && !".".equals(getToken(2).image) })
+        <K_SCHEMA> { hasSchemaKeyword = true; }
+    ]
+    name = ObjectName()
+    [ LOOKAHEAD(".", { getAsString(Feature.dialect) == null || isSnowflakeDialect() })
+        "." schema = NamePart() { name += "." + schema; }
+    ]
     {
         return new UseStatement(name, hasSchemaKeyword);
     }
@@ -11967,6 +12054,7 @@ Update Update():
     List<OrderByElement> orderByElements;
     boolean useColumnsBrackets = false;
     ReturningClause returningClause;
+    WithIsolation withIsolation = null;
     Token tk = null;
     UpdateModifierPriority modifierPriority = null;
     boolean modifierIgnore = false;
@@ -12009,6 +12097,7 @@ Update Update():
     [ limit = PlainLimit() { update.setLimit(limit); } ]
     [ LOOKAHEAD(2) optionClause = OptionClause() { update.setOption(optionClause); } ]
     [ returningClause = ReturningClause() { update.setReturningClause(returningClause); } ]
+    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { update.setIsolation(withIsolation); } ]
 
     {
         return update.withWithItemsList(with)
@@ -12127,7 +12216,8 @@ TableReference DmlTarget():
     (
         LOOKAHEAD({ isScopedDmlTargetAhead() })
         target=RelationTarget()
-        [ LOOKAHEAD({ isAliasAhead() }) alias=Alias() { target.getTable().setAlias(alias); } ]
+        [ LOOKAHEAD({ isAliasAhead() }) alias=Alias()
+            { target.getTable().setAlias(alias); widen(target.getTable(), null, getToken(0)); } ]
         |
         table=TableWithAlias() { target = new TableReference(table); }
     )
@@ -12272,6 +12362,7 @@ Insert Insert():
 
     String name = null;
     boolean useAs = false;
+    Token aliasFirst;
     boolean useSet = false;
     Alias rowAlias = null;
     OutputClause outputClause = null;
@@ -12370,12 +12461,16 @@ Insert Insert():
             [ LOOKAHEAD({ isAliasAhead() && !isColumnMatchingAhead() && !isInsertTableSourceAhead()
                     && !(getToken(1).kind == K_OVERRIDING
                     && (getToken(2).kind == K_SYSTEM || getToken(2).kind == K_USER)) })
-                [<K_AS> { useAs = true; } ] name=AliasName() { table.setAlias(new Alias(name,useAs)); }]
+                { aliasFirst = getToken(1); }
+                [<K_AS> { useAs = true; } ] name=AliasName() {
+                    table.setAlias(linked(new Alias(name,useAs), aliasFirst));
+                    widen(table, null, getToken(0));
+                } ]
 
             // T-SQL: INSERT INTO t WITH ( <table_hint_limited> ) [ ( column_list ) ] ...
             // ClickHouse's WITH (expression) AS name SELECT ... still starts the query
             [ LOOKAHEAD(SQLServerHints() ( "(" | <K_SELECT> | <K_VALUES> | <K_DEFAULT> | <K_OUTPUT> ))
-                sqlServerHints=SQLServerHints() { table.setSqlServerHints(sqlServerHints); } ]
+                sqlServerHints=SQLServerHints() { table.setSqlServerHints(sqlServerHints); widen(table, null, getToken(0)); } ]
 
             [ LOOKAHEAD(2) columns=InsertColumnList() ]
 
@@ -12747,6 +12842,7 @@ Delete Delete():
     boolean modifierQuick = false;
 
     ReturningClause returningClause;
+    WithIsolation withIsolation = null;
     OutputClause outputClause;
 }
 {
@@ -12786,6 +12882,7 @@ Delete Delete():
     [ LOOKAHEAD(2) optionClause = OptionClause() { delete.setOption(optionClause); } ]
 
     [ returningClause = ReturningClause() { delete.setReturningClause(returningClause); } ]
+    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { delete.setIsolation(withIsolation); } ]
     {
         if (joins != null && joins.size() > 0) {
             delete.setJoins(joins);
@@ -13232,13 +13329,13 @@ String AliasName() :
  * SELECT 1 AS from, though not as the alias of a table; otherwise it is an Alias().
  */
 Alias SelectItemAlias() :
-{ Token tk; Alias alias; }
+{ Token first; Token tk; Alias alias; }
 {
     (
         LOOKAHEAD({ !isKeywordSelectItemAliasAhead() }) alias = Alias()
         |
-        LOOKAHEAD({ isKeywordSelectItemAliasAhead() }) <K_AS> tk=ReservedKeyword()
-        { alias = new Alias(tk.image, true); }
+        LOOKAHEAD({ isKeywordSelectItemAliasAhead() }) first=<K_AS> tk=ReservedKeyword()
+        { alias = linked(new Alias(tk.image, true), first); }
     )
     { return alias; }
 }
@@ -13306,8 +13403,10 @@ Table TableWithAlias():
 }
 {
     table=TableReference()
-    [ LOOKAHEAD({ !isSqliteIndexSelectionAhead() && isAliasAhead() }) alias=Alias() { table.setAlias(alias); }]
-    [ LOOKAHEAD(<K_WITH> "(") sqlServerHints=SQLServerHints() { table.setSqlServerHints(sqlServerHints); } ]
+    [ LOOKAHEAD({ !isSqliteIndexSelectionAhead() && isAliasAhead() }) alias=Alias()
+        { table.setAlias(alias); widen(table, null, getToken(0)); } ]
+    [ LOOKAHEAD(<K_WITH> "(") sqlServerHints=SQLServerHints()
+        { table.setSqlServerHints(sqlServerHints); widen(table, null, getToken(0)); } ]
     { return table; }
 }
 
@@ -13476,7 +13575,7 @@ Select Select() #Select:
             [ LOOKAHEAD(1, <K_LIMIT>) limit=LimitWithOffset() {select.setLimit(limit);} ]
             [ LOOKAHEAD(1, <K_OFFSET>) offset = Offset() { select.setOffset(offset);} ]
             [ LOOKAHEAD(1, <K_FETCH>) fetch = Fetch() { select.setFetch(fetch);} ]
-            [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { select.setIsolation(withIsolation);} ]
+            [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = QueryIsolation() { select.setIsolation(withIsolation);} ]
         )
     )
     {
@@ -14006,6 +14105,8 @@ LateralView LateralView() #LateralView:
     String columnName = null;
     Alias tableAlias = null;
     Alias columnAlias = null;
+    Token first;
+    Token nameToken;
 }
 {
     // OUTER may also name a function with PostgreSQL, but here it is the keyword
@@ -14014,21 +14115,22 @@ LateralView LateralView() #LateralView:
     [ LOOKAHEAD(2)
         tableName=AliasName()
         {
-            tableAlias = new Alias(tableName, false);
+            tableAlias = linked(new Alias(tableName, false), getToken(0));
         }
     ]
-    <K_AS> columnName = AliasName() { columnAlias = new Alias(columnName, true); }
+    first=<K_AS> columnName = AliasName() { nameToken = getToken(0); columnAlias = new Alias(columnName, true); }
 
     // Spark SQL supports multiple Alias Columns: https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-lateral-view.html
     // we simulate this by setting the alias name to null and then just adding the columns
     [
-        LOOKAHEAD(2) ","  { columnAlias.setName(null);  columnAlias.addAliasColumns( columnName); }
-        columnName = AliasName() { columnAlias.addAliasColumns( columnName); }
+        LOOKAHEAD(2) ","  { columnAlias.setName(null);  columnAlias.addAliasColumns( aliasColumn(columnName, nameToken)); }
+        columnName = AliasName() { columnAlias.addAliasColumns( aliasColumn(columnName, getToken(0))); }
         (
-            LOOKAHEAD(2) "," columnName = AliasName() { columnAlias.addAliasColumns( columnName); }
+            LOOKAHEAD(2) "," columnName = AliasName() { columnAlias.addAliasColumns( aliasColumn(columnName, getToken(0))); }
         )*
     ]
     {
+        linkAST(columnAlias, first);
         return new LateralView(
             useOuter
             , generatorFunction
@@ -14370,14 +14472,17 @@ PlainSelect PlainSelect() #PlainSelect:
     // expression avoids a numeric LOOKAHEAD, which cannot see past a long parenthesized
     // subquery and would wrongly commit to LIMIT BY (issue #2359).
     [ LOOKAHEAD(1, <K_LIMIT>) limit = LimitWithOffset()
-        [ LOOKAHEAD(1, <K_BY>) <K_BY> expressionList = ExpressionList() { limit.setByExpressions(expressionList); widen(limit, null, getToken(0)); } ]
-        {
-            if (limit.getByExpressions() != null) {
+        [ LOOKAHEAD(1, <K_BY>) <K_BY> expressionList = ExpressionList()
+            {
+                limit.setByExpressions(expressionList);
+                widen(limit, null, getToken(0));
                 plainSelect.setLimitBy(limit);
-            } else {
-                plainSelect.setLimit(limit);
+                limit = null;
             }
-        } ]
+            // ClickHouse can also cap the result after limiting the rows per key.
+            [ LOOKAHEAD(1, <K_LIMIT>) limit = LimitWithOffset() ]
+        ]
+        { plainSelect.setLimit(limit); } ]
     [ LOOKAHEAD(1, <K_OFFSET>) offset = Offset() { plainSelect.setOffset(offset);    } ]
 	[ LOOKAHEAD(<K_LIMIT>, { limit==null }) limit = LimitWithOffset() { plainSelect.setLimit(limit);    } ]
     [ LOOKAHEAD(<K_PROCEDURE> <K_ANALYSE>)
@@ -14385,7 +14490,7 @@ PlainSelect PlainSelect() #PlainSelect:
         { plainSelect.setMySqlProcedureAnalyse(mySqlProcedureAnalyse); }
     ]
     [ LOOKAHEAD(1, <K_FETCH>) fetch = Fetch() { plainSelect.setFetch(fetch);    } ]
-    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { plainSelect.setIsolation(withIsolation); } ]
+    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = QueryIsolation() { plainSelect.setIsolation(withIsolation); } ]
     [ LOOKAHEAD(2)
         <K_FOR>
             (
@@ -14516,11 +14621,14 @@ Select SetOperationList(Select select) #SetOperationList: {
     [ LOOKAHEAD(1, <K_OFFSET>) offset = Offset() { list.setOffset(offset);    } ]
     [ LOOKAHEAD(<K_LIMIT>, { limit==null }) limit = LimitWithOffset() { list.setLimit(limit);    } ]
     [ LOOKAHEAD(1, <K_FETCH>) fetch = Fetch() { list.setFetch(fetch);    } ]
-    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = WithIsolation() { list.setIsolation(withIsolation);    } ]
+    [ LOOKAHEAD(<K_WITH> <K_ISOLATION>) withIsolation = QueryIsolation() { list.setIsolation(withIsolation);    } ]
 
     {
-        if ( selects.get(selects.size()-1) instanceof PlainSelect ) {
-            PlainSelect ps = (PlainSelect)selects.get(selects.size()-1);
+        // ClickHouse applies ORDER BY and LIMIT to each operand. Moving ORDER BY
+        // past LIMIT BY would change which rows are selected for each key.
+        Select last = selects.get(selects.size() - 1);
+        if (last instanceof PlainSelect && last.getLimitBy() == null) {
+            PlainSelect ps = (PlainSelect) last;
             if (ps.getOrderByElements() != null) {
                 list.setOrderByElements(ps.getOrderByElements());
                 ps.setOrderByElements(null);
@@ -14549,8 +14657,39 @@ Select SetOperationList(Select select) #SetOperationList: {
                 list.setIsolation(ps.getIsolation());
                 ps.setIsolation(null);
             }
-        } else if (selects.get(selects.size() - 1) instanceof TableStatement) {
-            TableStatement table = (TableStatement) selects.get(selects.size() - 1);
+            if (ps.getForClause() != null) {
+                list.setForClause(ps.getForClause());
+                ps.setForClause(null);
+            }
+            // These clauses follow the locking clause and stay on the SELECT, so it has to stay too.
+            boolean clauseAfterLocking = ps.getOptimizeFor() != null || ps.getSettings() != null
+                    || ps.isUseWithNoLog()
+                    || ps.getIntoClause() != null
+                            && ps.getIntoClause().getPosition() == SelectIntoClause.Position.TRAILING
+                    || ps.getMySqlSelectIntoClause() != null
+                            && ps.getMySqlSelectIntoClause().getPosition() == MySqlSelectIntoClause.Position.TRAILING;
+            if (ps.getForMode() != null && !clauseAfterLocking) {
+                // The locking clause follows ORDER BY and LIMIT, so it has to move with them.
+                list.setForMode(ps.getForMode());
+                list.setForUpdateTables(ps.getForUpdateTables());
+                list.setWait(ps.getWait());
+                list.setNoWait(ps.isNoWait());
+                list.setSkipLocked(ps.isSkipLocked());
+                list.setAdditionalForUpdateClauses(ps.getAdditionalForUpdateClauses());
+                // Keep FOR UPDATE ORDER BY as written, unless a clause follows that is
+                // printed before the locking clause.
+                list.setForUpdateBeforeOrderBy(ps.isForUpdateBeforeOrderBy() && limit == null
+                        && offset == null && fetch == null && withIsolation == null);
+                ps.setForMode(null);
+                ps.setForUpdateTables(null);
+                ps.setWait(null);
+                ps.setNoWait(false);
+                ps.setSkipLocked(false);
+                ps.setAdditionalForUpdateClauses(null);
+                ps.setForUpdateBeforeOrderBy(false);
+            }
+        } else if (last instanceof TableStatement) {
+            TableStatement table = (TableStatement) last;
             if (table.getOrderByElements() != null) {
                 list.setOrderByElements(table.getOrderByElements());
                 table.setOrderByElements(null);
@@ -14595,6 +14734,8 @@ WithItem<?> WithItem() #WithItem:
     WithCycleClause withCycleClause = null;
     ExpressionList<Expression> usingKeyExpressions = null;
     WithItem<?> withItem;
+    Token nameFirst;
+    Token nameLast;
 }
 {
     (
@@ -14607,7 +14748,8 @@ WithItem<?> WithItem() #WithItem:
          LOOKAHEAD({ !isWithExpressionAliasAhead() })
          (
              [ LOOKAHEAD(2) <K_RECURSIVE>  { recursive = true; } ]
-             name=ObjectName()
+             { nameFirst = getToken(1); }
+             name=ObjectName() { nameLast = getToken(0); }
              [ "(" selectItems=SelectItemsList() ")" ]
              // DuckDB 2.0: WITH RECURSIVE tbl (a, b) USING KEY (a, avg(b)) AS (...)
              [ LOOKAHEAD(2) <K_USING> <K_KEY> "(" usingKeyExpressions=ExpressionList() ")" ]
@@ -14623,7 +14765,9 @@ WithItem<?> WithItem() #WithItem:
                  LOOKAHEAD(2) statement = ParenthesedDelete()
              )
              {
-                withItem = new WithItem(statement, new Alias(name, false))
+                Alias alias = new Alias(name, false);
+                linkAST(alias, nameFirst, nameLast);
+                withItem = new WithItem(statement, alias)
                     .withRecursive(recursive, usingNot, materialized)
                     .withWithItemList(selectItems);
                 withItem.setUsingKeyExpressions(usingKeyExpressions);
@@ -14636,7 +14780,8 @@ WithItem<?> WithItem() #WithItem:
              <K_AS>
              name = AliasName()
              {
-                withItem = new WithItem().withExpression(expr).withAlias(new Alias(name, false));
+                withItem = new WithItem().withExpression(expr)
+                    .withAlias(linked(new Alias(name, false), getToken(0)));
              }
          )
      )
@@ -15078,6 +15223,7 @@ Alias Alias():
   boolean useAs = false;
   Alias alias;
   List<Alias.AliasColumn> aliasColumns;
+  Token first = getToken(1);
 }
 {
     (
@@ -15107,7 +15253,7 @@ Alias Alias():
 
         )
     )
-    { return alias; }
+    { return linked(alias, first); }
 }
 
 List<Alias.AliasColumn> AliasColumns():
@@ -15115,13 +15261,14 @@ List<Alias.AliasColumn> AliasColumns():
     List<Alias.AliasColumn> columns = new ArrayList<Alias.AliasColumn>();
     String name;
     ColDataType type = null;
+    Token first;
 }
 {
-    "(" name = ObjectName() [ type = ColDataType() ]
-    { columns.add(new Alias.AliasColumn(name, type)); }
+    "(" { first = getToken(1); } name = ObjectName() [ type = ColDataType() ]
+    { columns.add(linked(new Alias.AliasColumn(name, type), first)); }
     (
-        "," { type = null; } name = ObjectName() [ type = ColDataType() ]
-        { columns.add(new Alias.AliasColumn(name, type)); }
+        "," { type = null; first = getToken(1); } name = ObjectName() [ type = ColDataType() ]
+        { columns.add(linked(new Alias.AliasColumn(name, type), first)); }
     )*
     ")"
     { return columns; }
@@ -15654,6 +15801,8 @@ FromItem FromItem() #FromItem:
             || (getToken(1).kind == K_LATERAL && getToken(2).kind != OPENING_BRACKET) })
         fromItem=TableFunction()
         |
+        LOOKAHEAD({ isDataChangeTableAhead() }) fromItem=DataChangeTable()
+        |
         LOOKAHEAD(3) fromItem=TableReference()
         |
         LOOKAHEAD({ isNestedSetOperationAhead() }) (
@@ -15692,7 +15841,8 @@ FromItem FromItem() #FromItem:
         { ((Table) fromItem).setTimeTravelStrAfterAlias(timeTravelStr); }
     ]
     (
-        LOOKAHEAD({ isMatchRecognizeAhead() }) fromItem=MatchRecognize(fromItem)
+        LOOKAHEAD({ isMatchRecognizeAhead() }) { widen(fromItem, null, getToken(0)); }
+        fromItem=MatchRecognize(fromItem)
         [ LOOKAHEAD(2) ( LOOKAHEAD(2) pivot=PivotXml() | pivot=Pivot() ) { fromItem.setPivot(pivot); } ]
         [ LOOKAHEAD(2) unpivot=UnPivot() { fromItem.setUnPivot(unpivot); } ]
         [ LOOKAHEAD({ isAliasAhead() }) alias=Alias() { fromItem.setAlias(alias); } ]
@@ -15700,7 +15850,13 @@ FromItem FromItem() #FromItem:
         |
         [ LOOKAHEAD(2) sampleClause = SampleClause() { fromItem.setSampleClause(sampleClause); } ]
         [ LOOKAHEAD(2) unpivot=UnPivot() { fromItem.setUnPivot(unpivot); } ]
-        [ LOOKAHEAD(2) ( LOOKAHEAD(2) pivot=PivotXml() | pivot=Pivot() ) { fromItem.setPivot(pivot); } ]
+        [ LOOKAHEAD(2) ( LOOKAHEAD(2) pivot=PivotXml() | pivot=Pivot() )
+            {
+                fromItem.setPivot(pivot);
+                // UNPIVOT was read before this PIVOT, also when it precedes the alias of a subquery
+                if (unpivot != null) { unpivot.setBeforePivot(true); }
+            }
+        ]
     )
     [
         LOOKAHEAD(2)
@@ -15722,6 +15878,27 @@ FromItem FromItem() #FromItem:
     }
 }
 
+
+DataChangeTable DataChangeTable():
+{
+    Token resultOption;
+    ParenthesedStatement statement;
+}
+{
+    ( resultOption=<K_FINAL> | resultOption=<S_IDENTIFIER> ) <K_TABLE>
+    (
+        LOOKAHEAD(2) statement=ParenthesedInsert()
+        |
+        LOOKAHEAD(2) statement=ParenthesedUpdate()
+        |
+        statement=ParenthesedDelete()
+    )
+    {
+        return new DataChangeTable(
+            DataChangeTable.ResultOption.valueOf(resultOption.image.toUpperCase(Locale.ROOT)),
+            statement);
+    }
+}
 
 MatchRecognize MatchRecognize(FromItem input) #MatchRecognize:
 {
@@ -16042,6 +16219,7 @@ Join JoinerExpression() #JoinerExpression:
     KSQLJoinWindow joinWindow = null;
     JoinHint joinHint = null;
     Token tk = null;
+    Token usingAs;
     String usingAlias;
 }
 {
@@ -16117,12 +16295,12 @@ Join JoinerExpression() #JoinerExpression:
                         <K_USING> (
                             "(" columns=ColumnList() ")"
                             // PostgreSQL join_using_alias: a qualified join only, AS is required
-                            [ LOOKAHEAD(2) <K_AS> usingAlias=AliasName() {
+                            [ LOOKAHEAD(2) usingAs=<K_AS> usingAlias=AliasName() {
                                 requireSyntax(!join.isNatural() && !join.isCross()
                                         && !join.isSimple() && hasUnqualifiedColumns(columns),
                                         "An alias of the USING columns requires a qualified join"
                                         + " and plain column names");
-                                join.setUsingAlias(new Alias(usingAlias, true));
+                                join.setUsingAlias(linked(new Alias(usingAlias, true), usingAs));
                             } ]
                             |
                             columns=ColumnList()
@@ -16853,6 +17031,29 @@ WithIsolation WithIsolation():
     }
 }
 
+// The isolation clause of a query, which DB2 lets end with USE AND KEEP ... LOCKS
+WithIsolation QueryIsolation():
+{
+    WithIsolation withIsolation;
+    WithIsolation.LockRequest lockRequest;
+    Token locks;
+}
+{
+    withIsolation = WithIsolation()
+    [ LOOKAHEAD({ isLockRequestAhead() })
+        <K_USE> <K_AND> <K_KEEP>
+        ( <K_SHARE> { lockRequest = WithIsolation.LockRequest.SHARE; }
+          | <K_UPDATE> { lockRequest = WithIsolation.LockRequest.UPDATE; }
+          | <K_EXCLUSIVE> { lockRequest = WithIsolation.LockRequest.EXCLUSIVE; } )
+        locks=<S_IDENTIFIER>
+        {
+            requireSyntax("LOCKS".equalsIgnoreCase(locks.image), "Expected LOCKS");
+            withIsolation.setLockRequest(lockRequest);
+        }
+    ]
+    { return withIsolation; }
+}
+
 OptimizeFor OptimizeFor():
 {
     Token token;
@@ -17292,6 +17493,10 @@ Expression InExpression(Expression leftExpression) #InExpression :
                                                 .withNot(usingNot)
                                                 .setGlobal(usingGlobal);
         linkAST(inExpression, jjtThis, leftExpression);
+        if (rightExpression instanceof ParenthesedExpressionList
+                || rightExpression instanceof ParenthesedSelect) {
+            return prattArithRest(inExpression, jjtThis.jjtGetFirstToken());
+        }
         return inExpression;
     }
 }
@@ -19970,7 +20175,7 @@ WindowOffset WindowOffset():
 		|
 		LOOKAHEAD(2) ( <K_CURRENT> <K_ROW> { offset.setType(WindowOffset.Type.CURRENT); } )
 		|
-		( expr = SimpleExpression() {
+		( expr = Expression() {
 			offset.setType(WindowOffset.Type.EXPR);
 			offset.setExpression(expr);
 			}
@@ -20642,13 +20847,14 @@ Expression XmlForestArgument():
 {
     Expression expression;
     String name;
+    Token as;
     Token first = getToken(1);
 }
 {
     expression=Expression()
-    [ <K_AS> name=RelObjectName() {
+    [ as=<K_AS> name=RelObjectName() {
         first = firstToken(expression, first);
-        expression = linked(new AliasedExpression(expression, new Alias(name, true)), first);
+        expression = linked(new AliasedExpression(expression, linked(new Alias(name, true), as)), first);
     } ]
     { return expression; }
 }
@@ -23329,7 +23535,8 @@ TableElement TableIndexSpec(boolean createContext):
 
 /**
  * Index options after the key list, shared by CREATE TABLE and ALTER TABLE key definitions.
- * CREATE TABLE also retains other accepted tokens as opaque options.
+ * CREATE TABLE also retains other accepted tokens as opaque options. ALTER TABLE does so only for
+ * Oracle's RELY or NORELY before USING INDEX, which keeps their order.
  */
 void TableIndexOptions(boolean createContext, List<IndexSpecOption> options):
 {
@@ -23352,6 +23559,9 @@ void TableIndexOptions(boolean createContext, List<IndexSpecOption> options):
             LOOKAHEAD(IndexSpecOption(), { !(getToken(1).kind == K_USING && getToken(2).kind == K_INDEX) })
             option=IndexSpecOption() { options.add(option); }
         )*
+        [ LOOKAHEAD({ AlterConstraintLookahead.isRely(getToken(1))
+                && getToken(2).kind == K_USING && getToken(3).kind == K_INDEX })
+            <S_IDENTIFIER> { options.add(IndexSpecOption.raw(Arrays.asList(token.image))); } ]
     )
 }
 
@@ -23375,6 +23585,10 @@ void PostgreSqlIndexStorageOptions(IndexOptionSource index):
     [ LOOKAHEAD(3) <K_USING> <K_INDEX> <K_TABLESPACE> tableSpace=ObjectName() {
         index.setTableSpace(tableSpace);
     } ]
+    [ LOOKAHEAD({ index.getTableSpace() == null
+            && getToken(1).kind == K_USING && getToken(2).kind == K_INDEX
+            && AlterConstraintLookahead.endsBareUsingIndex(getToken(3), token_source) })
+        <K_USING> <K_INDEX> { index.setUsingIndex(true); } ]
 }
 
 void PostgreSqlConstraintAttributes(TableElement element):
@@ -23526,7 +23740,43 @@ TableElement TableConstraint(boolean createContext):
         index=PostgreSqlNotNullConstraint()
     )
     PostgreSqlConstraintAttributes(index)
+    OracleConstraintState(index)
     { return index; }
+}
+
+/**
+ * The states of Oracle's constraint_state that follow a table constraint's USING INDEX clause and
+ * deferrability. RELY before USING INDEX is read by {@link #TableIndexOptions}.
+ */
+void OracleConstraintState(TableElement element):
+{
+    NamedConstraint constraint;
+    ConstraintAttributes attributes;
+    Boolean rely = null;
+    Boolean enabled = null;
+    Boolean validated = null;
+}
+{
+    [ LOOKAHEAD({ AlterConstraintLookahead.isRely(getToken(1)) }) <S_IDENTIFIER>
+        { rely = "RELY".equalsIgnoreCase(token.image); } ]
+    [ <K_ENABLE> { enabled = true; } | <K_DISABLE> { enabled = false; } ]
+    [ <K_VALIDATE> { validated = true; } | <K_NOVALIDATE> { validated = false; } ]
+    {
+        if (rely != null || enabled != null || validated != null) {
+            requireDdlSyntax(element instanceof KeyConstraint
+                    || element instanceof ForeignKeyConstraint || element instanceof CheckConstraint,
+                    "Constraint states require a key, foreign key or CHECK constraint");
+            constraint = (NamedConstraint) element;
+            attributes = constraint.getConstraintAttributes();
+            if (attributes == null) {
+                attributes = new ConstraintAttributes();
+                constraint.setConstraintAttributes(attributes);
+            }
+            attributes.setRely(rely);
+            attributes.setEnabled(enabled);
+            attributes.setValidated(validated);
+        }
+    }
 }
 
 /** PostgreSQL 18 adds a table-level NOT NULL with a named target column. */
@@ -24259,6 +24509,8 @@ ColDataType DataType():
     int nameArguments = 0;
     ColDataType arrayType;
     Token first = getToken(1);
+    // x::long raw is a cast to LONG with the alias raw
+    boolean castOperator = "::".equals(getToken(0).image);
 }
 {
     (
@@ -24284,6 +24536,11 @@ ColDataType DataType():
                     | tk=<K_CHARACTER>  | tk=<K_BIT> | tk=<K_BYTES> | tk=<K_BINARY> | tk=<K_BOOLEAN>
                     | tk=<K_CHAR> | tk=<K_JSON>  | tk=<K_STRING> ) { type += " " + tk.image; }
             )*
+            [
+                LOOKAHEAD({ !castOperator && getToken(1).kind == K_RAW
+                        && "LONG".equalsIgnoreCase(type) })
+                tk=<K_RAW> { type += " " + tk.image; }
+            ]
             {
                 if (zoned) {
                     setZonedTypeName(colDataType, type);
@@ -24815,6 +25072,7 @@ HandlerStatement HandlerStatement():
     Table table;
     String name;
     boolean useAs = false;
+    Token first;
 }
 {
     <K_HANDLER>
@@ -24822,8 +25080,12 @@ HandlerStatement HandlerStatement():
         LOOKAHEAD({ getToken(2).kind != K_READ && getToken(2).kind != K_CLOSE })
         table=Table() <K_OPEN>
         [
+            { first = getToken(1); }
             [ <K_AS> { useAs = true; } ]
-            name=AliasName() { table.setAlias(new Alias(name, useAs)); }
+            name=AliasName() {
+                table.setAlias(linked(new Alias(name, useAs), first));
+                widen(table, null, getToken(0));
+            }
         ]
         |
         name=ObjectName() { table = linkToLastToken(createTable(Arrays.asList(name))); }

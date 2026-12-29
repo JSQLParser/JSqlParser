@@ -12,6 +12,7 @@ package net.sf.jsqlparser.expression;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.Consumer;
 
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
 import net.sf.jsqlparser.statement.select.OrderByElement;
@@ -127,21 +128,26 @@ public class WindowDefinition implements Serializable {
     @Override
     public String toString() {
         StringBuilder b = new StringBuilder();
+        return appendTo(b, b::append, b::append).toString();
+    }
+
+    /** Renders a named or inline window, including any expressions in its frame bounds. */
+    public StringBuilder appendTo(StringBuilder b, Consumer<Expression> expressions,
+            Consumer<OrderByElement> ordering) {
         if (windowName != null) {
             b.append(windowName).append(" AS ");
         }
         b.append("(");
         appendBaseWindowNameTo(b);
-        partitionBy.toStringPartitionBy(b);
-        orderBy.toStringOrderByElements(b);
+        partitionBy.appendTo(b, expressions);
+        orderBy.appendTo(b, ordering);
 
         if (windowElement != null) {
             if (orderBy.getOrderByElements() != null) {
                 b.append(' ');
             }
-            b.append(windowElement);
+            windowElement.appendTo(b, expressions);
         }
-        b.append(")");
-        return b.toString();
+        return b.append(")");
     }
 }

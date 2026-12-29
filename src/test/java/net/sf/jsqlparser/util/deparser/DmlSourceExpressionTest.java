@@ -36,6 +36,9 @@ class DmlSourceExpressionTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "UPDATE t JOIN s ON s.a = 7 SET t.a = 8 WHERE t.b = 9",
+            "UPDATE t SET a = 7 FROM (s JOIN q ON s.a = q.a AND q.b = 8) WHERE t.b = 9",
+            "DELETE FROM t USING (s JOIN (SELECT 7 AS a) q ON s.a = q.a AND s.b = 8) WHERE t.b = 9",
+            "DELETE FROM t USING (s, (SELECT 7 AS a) q) WHERE t.b = 8",
             "UPDATE t SET a = 8 FROM (SELECT 7 AS a) s JOIN q ON s.a = q.a AND q.b = 9",
             "UPDATE t FROM s JOIN q ON q.a = 7 SET t.a = 8",
             "WITH c AS (SELECT 7 AS a), d AS (SELECT 8 AS b) UPDATE t SET a = 9 FROM c",

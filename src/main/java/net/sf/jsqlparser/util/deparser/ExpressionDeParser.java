@@ -9,8 +9,6 @@
  */
 package net.sf.jsqlparser.util.deparser;
 
-import static java.util.stream.Collectors.joining;
-
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -83,7 +81,7 @@ import net.sf.jsqlparser.expression.TrimFunction;
 import net.sf.jsqlparser.expression.UserVariable;
 import net.sf.jsqlparser.expression.VariableAssignment;
 import net.sf.jsqlparser.expression.WhenClause;
-import net.sf.jsqlparser.expression.WindowElement;
+import net.sf.jsqlparser.expression.WindowDefinition;
 import net.sf.jsqlparser.expression.XMLSerializeExpr;
 import net.sf.jsqlparser.expression.XmlTableFunction;
 import net.sf.jsqlparser.expression.operators.arithmetic.Addition;
@@ -146,12 +144,12 @@ import net.sf.jsqlparser.statement.piped.FromQuery;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
 import net.sf.jsqlparser.statement.select.FunctionAllColumns;
+import net.sf.jsqlparser.statement.select.Limit;
 import net.sf.jsqlparser.statement.select.OrderByElement;
 import net.sf.jsqlparser.statement.select.ParenthesedSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectItem;
 import net.sf.jsqlparser.statement.select.SelectVisitor;
-import net.sf.jsqlparser.statement.select.Values;
 import net.sf.jsqlparser.statement.select.WithItem;
 
 @SuppressWarnings({"PMD.CyclomaticComplexity"})
@@ -756,9 +754,8 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
     @Override
     public <S> StringBuilder visit(Select select, S context) {
         if (selectVisitor != null) {
-            // ValuesStatementDeParser owns WITH rendering when using SelectDeParser.
-            if (select.getWithItemsList() != null
-                    && !(select instanceof Values && selectVisitor instanceof SelectDeParser)) {
+            // SelectDeParser renders the WITH list with the query it belongs to.
+            if (select.getWithItemsList() != null && !(selectVisitor instanceof SelectDeParser)) {
                 builder.append("WITH ");
                 for (Iterator<WithItem<?>> iter = select.getWithItemsList().iterator(); iter
                         .hasNext();) {
@@ -937,6 +934,28 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
         return builder;
     }
 
+    /** The clauses inside the function call, before any FILTER or OVER clause. */
+    private <S> void deparseAggregateModifiers(List<OrderByElement> orderBy, String overflow,
+            Limit limit, List<Function.KeywordArgument> keywordArguments, S context) {
+        if (orderBy != null) {
+            orderByDeParser.setExpressionVisitor(this);
+            orderByDeParser.setBuilder(builder);
+            orderByDeParser.deParse(false, orderBy, context);
+        }
+        if (overflow != null) {
+            builder.append(" ON OVERFLOW ").append(overflow);
+        }
+        if (limit != null) {
+            new LimitDeparser(this, builder).deParse(limit, context);
+        }
+        if (keywordArguments != null) {
+            for (Function.KeywordArgument argument : keywordArguments) {
+                builder.append(" ").append(argument.getKeyword()).append(" ");
+                argument.getExpression().accept(this, context);
+            }
+        }
+    }
+
     private <S> void deParseOrderByElement(OrderByDeParser deParser,
             OrderByElement element, S context) {
         if (context == null) {
@@ -994,36 +1013,9 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
                         break;
                 }
             }
-            if (function.getOrderByElements() != null) {
-                builder.append(" ORDER BY ");
-                boolean comma = false;
-                orderByDeParser.setExpressionVisitor(this);
-                orderByDeParser.setBuilder(builder);
-                for (OrderByElement orderByElement : function.getOrderByElements()) {
-                    if (comma) {
-                        builder.append(", ");
-                    } else {
-                        comma = true;
-                    }
-                    deParseOrderByElement(orderByDeParser, orderByElement, context);
-                }
-            }
-
-            if (function.getOnOverflowTruncate() != null) {
-                builder.append(" ON OVERFLOW ").append(function.getOnOverflowTruncate());
-            }
-
-            if (function.getLimit() != null) {
-                new LimitDeparser(this, builder).deParse(function.getLimit(), context);
-            }
-
-            // Generic keyword arguments (e.g. SEPARATOR ',', USING utf8)
-            if (function.getKeywordArguments() != null) {
-                for (Function.KeywordArgument ka : function.getKeywordArguments()) {
-                    builder.append(" ").append(ka.getKeyword()).append(" ");
-                    ka.getExpression().accept(this, context);
-                }
-            }
+            deparseAggregateModifiers(function.getOrderByElements(),
+                    function.getOnOverflowTruncate(),
+                    function.getLimit(), function.getKeywordArguments(), context);
 
             builder.append(")");
         }
@@ -1081,7 +1073,7 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
 
     @Override
     public <S> StringBuilder visit(TimestampValue timestampValue, S context) {
-        builder.append("{ts '").append(timestampValue.getValue().toString()).append("'}");
+        builder.append(timestampValue);
         return builder;
     }
 
@@ -1256,9 +1248,7 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
         Expression defaultValue = analyticExpression.getDefaultValue();
         boolean isAllColumns = analyticExpression.isAllColumns();
         KeepExpression keep = analyticExpression.getKeep();
-        ExpressionList<?> partitionExpressionList = analyticExpression.getPartitionExpressionList();
-        List<OrderByElement> orderByElements = analyticExpression.getOrderByElements();
-        WindowElement windowElement = analyticExpression.getWindowElement();
+        WindowDefinition window = analyticExpression.getWindowDefinition();
 
         builder.append(name).append("(");
         if (analyticExpression.isDistinct()) {
@@ -1303,19 +1293,16 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
                     break;
             }
         }
-        if (analyticExpression.getFuncOrderBy() != null) {
-            builder.append(" ORDER BY ");
-            builder.append(
-                    analyticExpression.getFuncOrderBy().stream().map(OrderByElement::toString)
-                            .collect(joining(", ")));
-        }
+        deparseAggregateModifiers(analyticExpression.getFuncOrderBy(),
+                analyticExpression.getOnOverflowTruncate(), analyticExpression.getLimit(),
+                analyticExpression.getKeywordArguments(), context);
 
-        if (analyticExpression.getOnOverflowTruncate() != null) {
-            builder.append(" ON OVERFLOW ").append(analyticExpression.getOnOverflowTruncate());
-        }
-
-        if (analyticExpression.getLimit() != null) {
-            new LimitDeparser(this, builder).deParse(analyticExpression.getLimit(), context);
+        // Generic keyword arguments (e.g. SEPARATOR ',', USING utf8)
+        if (analyticExpression.getKeywordArguments() != null) {
+            for (Function.KeywordArgument ka : analyticExpression.getKeywordArguments()) {
+                builder.append(" ").append(ka.getKeyword()).append(" ");
+                ka.getExpression().accept(this, context);
+            }
         }
 
         builder.append(")");
@@ -1350,6 +1337,11 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
             }
         }
 
+        List<OrderByElement> orderByElements = analyticExpression.getOrderByElements();
+        if (orderByElements != null && !orderByElements.isEmpty()) {
+            orderByDeParser.setExpressionVisitor(this);
+            orderByDeParser.setBuilder(builder);
+        }
         switch (analyticExpression.getType()) {
             case FILTER_ONLY:
                 return null;
@@ -1358,11 +1350,10 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
                 break;
             case WITHIN_GROUP_OVER:
                 builder.append("WITHIN GROUP (");
-                analyticExpression.getWindowDefinition().getOrderBy()
-                        .toStringOrderByElements(builder);
+                window.getOrderBy().appendTo(builder,
+                        element -> deParseOrderByElement(orderByDeParser, element, context));
                 builder.append(") OVER (");
-                analyticExpression.getWindowDefinition().getPartitionBy()
-                        .toStringPartitionBy(builder);
+                window.getPartitionBy().appendTo(builder, part -> part.accept(this, context));
                 builder.append(")");
                 break;
             default:
@@ -1372,48 +1363,9 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
         if (analyticExpression.getWindowName() != null) {
             builder.append(" ").append(analyticExpression.getWindowName());
         } else if (analyticExpression.getType() != AnalyticType.WITHIN_GROUP_OVER) {
-            builder.append(" (");
-            if (analyticExpression.getWindowDefinition() != null) {
-                analyticExpression.getWindowDefinition().appendBaseWindowNameTo(builder);
-            }
-
-            if (partitionExpressionList != null
-                    && !partitionExpressionList.isEmpty()) {
-                builder.append("PARTITION BY ");
-                if (analyticExpression.isPartitionByBrackets()) {
-                    builder.append("(");
-                }
-                for (int i = 0; i < ((List<?>) partitionExpressionList).size(); i++) {
-                    if (i > 0) {
-                        builder.append(", ");
-                    }
-                    ((List<Expression>) partitionExpressionList).get(i).accept(this, context);
-                }
-                if (analyticExpression.isPartitionByBrackets()) {
-                    builder.append(")");
-                }
-                builder.append(" ");
-            }
-            if (orderByElements != null && !orderByElements.isEmpty()) {
-                builder.append("ORDER BY ");
-                orderByDeParser.setExpressionVisitor(this);
-                orderByDeParser.setBuilder(builder);
-                for (int i = 0; i < orderByElements.size(); i++) {
-                    if (i > 0) {
-                        builder.append(", ");
-                    }
-                    deParseOrderByElement(orderByDeParser, orderByElements.get(i), context);
-                }
-            }
-
-            if (windowElement != null) {
-                if (orderByElements != null && !orderByElements.isEmpty()) {
-                    builder.append(' ');
-                }
-                builder.append(windowElement);
-            }
-
-            builder.append(")");
+            builder.append(" ");
+            window.appendTo(builder, part -> part.accept(this, context),
+                    element -> deParseOrderByElement(orderByDeParser, element, context));
         }
         if (analyticExpression.getFilterExpression() != null
                 && analyticExpression.getType() == AnalyticType.WITHIN_GROUP) {

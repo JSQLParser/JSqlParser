@@ -29,6 +29,7 @@ import net.sf.jsqlparser.statement.select.OrderByElement;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.Top;
+import net.sf.jsqlparser.statement.select.WithIsolation;
 import net.sf.jsqlparser.statement.select.WithItem;
 
 import java.util.ArrayList;
@@ -60,6 +61,7 @@ public class Update extends ASTNodeAccessImpl implements Statement {
     private Limit limit;
     private OptionClause option;
     private ReturningClause returningClause;
+    private WithIsolation isolation;
     private UpdateConflictAlgorithm conflictAlgorithm;
     private UpdateModifierPriority modifierPriority;
     private boolean modifierIgnore;
@@ -403,6 +405,19 @@ public class Update extends ASTNodeAccessImpl implements Statement {
         return this;
     }
 
+    public WithIsolation getIsolation() {
+        return isolation;
+    }
+
+    public void setIsolation(WithIsolation isolation) {
+        this.isolation = isolation;
+    }
+
+    public Update withIsolation(WithIsolation isolation) {
+        this.setIsolation(isolation);
+        return this;
+    }
+
     public UpdateConflictAlgorithm getConflictAlgorithm() {
         return conflictAlgorithm;
     }
@@ -510,6 +525,10 @@ public class Update extends ASTNodeAccessImpl implements Statement {
 
         if (returningClause != null) {
             returningClause.appendTo(b);
+        }
+
+        if (isolation != null) {
+            b.append(isolation);
         }
 
         return b.toString();

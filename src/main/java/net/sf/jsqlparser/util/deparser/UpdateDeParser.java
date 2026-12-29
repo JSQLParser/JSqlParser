@@ -99,6 +99,10 @@ public class UpdateDeParser extends AbstractDeParser<Update>
         }
 
         deparseReturningClause(update.getReturningClause(), expressionVisitor);
+
+        if (update.getIsolation() != null) {
+            builder.append(update.getIsolation());
+        }
     }
 
     protected void deparseWhereClause(Update update) {

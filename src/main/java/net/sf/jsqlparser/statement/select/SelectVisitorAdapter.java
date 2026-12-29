@@ -173,6 +173,13 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
     public <S> T visit(PlainSelect plainSelect, S context) {
         visitWithItems(plainSelect.withItemsList, context);
 
+        if (plainSelect.getSkip() != null) {
+            expressionVisitor.visitExpression(plainSelect.getSkip().getJdbcParameter(), context);
+        }
+        if (plainSelect.getFirst() != null) {
+            expressionVisitor.visitExpression(plainSelect.getFirst().getJdbcParameter(), context);
+        }
+
         if (plainSelect.getDistinct() != null) {
             visitSelectItems(plainSelect.getDistinct().getOnSelectItems(), context);
         }

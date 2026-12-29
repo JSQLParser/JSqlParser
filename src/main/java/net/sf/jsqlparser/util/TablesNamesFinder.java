@@ -289,6 +289,7 @@ import net.sf.jsqlparser.statement.role.CreateRole;
 import net.sf.jsqlparser.statement.role.ReassignOwned;
 import net.sf.jsqlparser.statement.select.AllColumns;
 import net.sf.jsqlparser.statement.select.AllTableColumns;
+import net.sf.jsqlparser.statement.select.DataChangeTable;
 import net.sf.jsqlparser.statement.select.FromItem;
 import net.sf.jsqlparser.statement.select.FromItemVisitor;
 import net.sf.jsqlparser.statement.select.FunctionAllColumns;
@@ -480,7 +481,7 @@ public class TablesNamesFinder<Void>
     }
 
     /**
-     * The target of a DML statement is a table even if a WITH item in scope has the same name.
+     * A write target is a table even if a WITH item in scope has the same name.
      */
     private <S> void visitTargetTable(Table table, S context) {
         Map<String, Integer> scope = withItemsInScope;
@@ -553,6 +554,21 @@ public class TablesNamesFinder<Void>
     }
 
     @Override
+    public <S> Void visit(DataChangeTable dataChangeTable, S context) {
+        if (dataChangeTable.getAlias() != null) {
+            otherItemNames.add(dataChangeTable.getAlias().getName());
+        }
+        dataChangeTable.getStatement().accept((StatementVisitor<?>) this, context);
+        if (dataChangeTable.getPivot() != null) {
+            dataChangeTable.getPivot().accept(this, context);
+        }
+        if (dataChangeTable.getUnPivot() != null) {
+            dataChangeTable.getUnPivot().accept(this, context);
+        }
+        return null;
+    }
+
+    @Override
     public <S> Void visit(ParenthesedSelect select, S context) {
         if (select.getAlias() != null) {
             otherItemNames.add(select.getAlias().getName());
@@ -567,12 +583,7 @@ public class TablesNamesFinder<Void>
             select.getUnPivot().accept(this, context);
         }
         visitLimit(select.getLimit(), context);
-        if (select.getOffset() != null) {
-            select.getOffset().getOffset().accept(this, context);
-        }
-        if (select.getFetch() != null) {
-            select.getFetch().getExpression().accept(this, context);
-        }
+        visitSelectPagination(select, context);
         leaveWithItems(select.getWithItemsList());
         return null;
     }
@@ -601,7 +612,11 @@ public class TablesNamesFinder<Void>
         if (plainSelect.getTop() != null) {
             visitExpression(plainSelect.getTop().getExpression(), context);
         }
-        visitTables(plainSelect.getIntoTables(), context);
+        if (plainSelect.getIntoTables() != null) {
+            for (Table target : plainSelect.getIntoTables()) {
+                visitTargetTable(target, context);
+            }
+        }
 
         visitSelectItems(plainSelect.getSelectItems(), context);
         visitFromItem(plainSelect.getFromItem(), context);
@@ -629,6 +644,7 @@ public class TablesNamesFinder<Void>
             for (WindowDefinition windowDefinition : plainSelect.getWindowDefinitions()) {
                 visitExpressions(windowDefinition.getPartitionExpressionList(), context);
                 visitOrderBy(windowDefinition.getOrderByElements(), context);
+                visitWindowElement(windowDefinition.getWindowElement(), context);
             }
         }
 
@@ -644,7 +660,9 @@ public class TablesNamesFinder<Void>
         visitLimit(plainSelect.getLimitBy(), context);
         visitSelectPagination(plainSelect, context);
         visitUpdateSets(plainSelect.getSettings(), context);
-        visitFromItem(plainSelect.getIntoTempTable(), context);
+        if (plainSelect.getIntoTempTable() != null) {
+            visitTargetTable(plainSelect.getIntoTempTable(), context);
+        }
         leaveWithItems(plainSelect.getWithItemsList());
         return null;
     }
@@ -1215,12 +1233,7 @@ public class TablesNamesFinder<Void>
         }
         visitOrderBy(list.getOrderByElements(), context);
         visitLimit(list.getLimit(), context);
-        if (list.getOffset() != null) {
-            list.getOffset().getOffset().accept(this, context);
-        }
-        if (list.getFetch() != null) {
-            list.getFetch().getExpression().accept(this, context);
-        }
+        visitSelectPagination(list, context);
         leaveWithItems(list.getWithItemsList());
         return null;
     }
@@ -1252,7 +1265,10 @@ public class TablesNamesFinder<Void>
     @Override
     public <S> Void visit(TableStatement tableStatement, S context) {
         visitWithItems(tableStatement.getWithItemsList(), context);
-        tableStatement.getTable().accept(this, null);
+        tableStatement.getTable().accept(this, context);
+        visitOrderBy(tableStatement.getOrderByElements(), context);
+        visitLimit(tableStatement.getLimit(), context);
+        visitSelectPagination(tableStatement, context);
         leaveWithItems(tableStatement.getWithItemsList());
         return null;
     }
@@ -1736,7 +1752,7 @@ public class TablesNamesFinder<Void>
                 }
             }
             if (outputClause.getOutputTable() != null) {
-                visit(outputClause.getOutputTable(), context);
+                visitTargetTable(outputClause.getOutputTable(), context);
             }
             if (outputClause.getTableVariable() != null) {
                 outputClause.getTableVariable().accept(this, context);
@@ -2477,12 +2493,7 @@ public class TablesNamesFinder<Void>
         values.getExpressions().accept(this, context);
         visitOrderBy(values.getOrderByElements(), context);
         visitLimit(values.getLimit(), context);
-        if (values.getOffset() != null) {
-            values.getOffset().getOffset().accept(this, context);
-        }
-        if (values.getFetch() != null) {
-            values.getFetch().getExpression().accept(this, context);
-        }
+        visitSelectPagination(values, context);
         leaveWithItems(values.getWithItemsList());
         return null;
     }

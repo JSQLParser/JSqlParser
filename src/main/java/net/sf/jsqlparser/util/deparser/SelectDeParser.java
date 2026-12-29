@@ -9,9 +9,8 @@
  */
 package net.sf.jsqlparser.util.deparser;
 
+import net.sf.jsqlparser.statement.select.DataChangeTable;
 import net.sf.jsqlparser.statement.select.MatchRecognize;
-
-import static java.util.stream.Collectors.joining;
 
 import java.lang.reflect.InvocationTargetException;
 import java.util.ArrayList;
@@ -91,6 +90,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         PipeOperatorVisitor<StringBuilder, Void> {
 
     private ExpressionVisitor<StringBuilder> expressionVisitor;
+    private Object topContext;
 
     public SelectDeParser() {
         this(new StringBuilder());
@@ -123,16 +123,23 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         this.expressionVisitor = expressionVisitor;
     }
 
+    private <S> void deparseWithItems(Select select, S context) {
+        List<WithItem<?>> items = select.getWithItemsList();
+        if (items != null && !items.isEmpty()) {
+            builder.append("WITH ");
+            for (Iterator<WithItem<?>> iter = items.iterator(); iter.hasNext();) {
+                iter.next().accept((SelectVisitor<?>) this, context);
+                if (iter.hasNext()) {
+                    builder.append(", ");
+                }
+            }
+            builder.append(' ');
+        }
+    }
+
     @Override
     public <S> StringBuilder visit(ParenthesedSelect select, S context) {
-        List<WithItem<?>> withItemsList = select.getWithItemsList();
-        if (withItemsList != null && !withItemsList.isEmpty()) {
-            builder.append("WITH ");
-            for (WithItem<?> withItem : withItemsList) {
-                withItem.accept((SelectVisitor<?>) this, context);
-                builder.append(" ");
-            }
-        }
+        deparseWithItems(select, context);
 
         builder.append("(");
         select.getSelect().accept((SelectVisitor<StringBuilder>) this, context);
@@ -158,14 +165,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
             builder.append(sampleClause);
         }
 
-        Pivot pivot = select.getPivot();
-        if (pivot != null) {
-            pivot.accept(this, context);
-        }
-        UnPivot unpivot = select.getUnPivot();
-        if (unpivot != null) {
-            unpivot.accept(this, context);
-        }
+        deparsePivots(select.getPivot(), select.getUnPivot(), context);
 
         deparseLimitOffset(select);
         if (select.getFetch() != null) {
@@ -178,24 +178,15 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
     }
 
     public void visit(Top top) {
-        builder.append(top).append(" ");
+        top.appendTo(builder, expression -> expression.accept(expressionVisitor, topContext))
+                .append(" ");
     }
 
     @Override
     @SuppressWarnings({"PMD.CyclomaticComplexity", "PMD.ExcessiveMethodLength",
             "PMD.NPathComplexity"})
     public <S> StringBuilder visit(PlainSelect plainSelect, S context) {
-        List<WithItem<?>> withItemsList = plainSelect.getWithItemsList();
-        if (withItemsList != null && !withItemsList.isEmpty()) {
-            builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = withItemsList.iterator(); iter.hasNext();) {
-                iter.next().accept((SelectVisitor<?>) this, context);
-                if (iter.hasNext()) {
-                    builder.append(",");
-                }
-                builder.append(" ");
-            }
-        }
+        deparseWithItems(plainSelect, context);
 
         if (plainSelect.isFromFirst()) {
             // DuckDB allows the FROM clause to lead, with an optional SELECT clause behind it
@@ -235,8 +226,14 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         }
         if (plainSelect.getWindowDefinitions() != null) {
             builder.append(" WINDOW ");
-            builder.append(plainSelect.getWindowDefinitions().stream()
-                    .map(WindowDefinition::toString).collect(joining(", ")));
+            OrderByDeParser orderBy = new OrderByDeParser(expressionVisitor, builder);
+            String separator = "";
+            for (WindowDefinition window : plainSelect.getWindowDefinitions()) {
+                builder.append(separator);
+                window.appendTo(builder, part -> part.accept(expressionVisitor, context),
+                        element -> orderBy.deParseElement(element, context));
+                separator = ", ";
+            }
         }
         if (plainSelect.getQualify() != null && plainSelect.isQualifyAfterWindow()) {
             builder.append(" QUALIFY ");
@@ -246,14 +243,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (alias != null) {
             builder.append(alias);
         }
-        Pivot pivot = plainSelect.getPivot();
-        if (pivot != null) {
-            pivot.accept(this, context);
-        }
-        UnPivot unpivot = plainSelect.getUnPivot();
-        if (unpivot != null) {
-            unpivot.accept(this, context);
-        }
+        deparsePivots(plainSelect.getPivot(), plainSelect.getUnPivot(), context);
 
         if (!plainSelect.isForUpdateBeforeOrderBy()) {
             deparseOrderByElementsClause(plainSelect, plainSelect.getOrderByElements());
@@ -281,35 +271,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (plainSelect.getIsolation() != null) {
             builder.append(plainSelect.getIsolation().toString());
         }
-        if (plainSelect.getForMode() != null) {
-            builder.append(" ").append(plainSelect.getForMode().getClause());
-
-            List<Table> forUpdateTables = plainSelect.getForUpdateTables();
-            if (forUpdateTables != null && !forUpdateTables.isEmpty()) {
-                builder.append(" OF ");
-                for (int i = 0; i < forUpdateTables.size(); i++) {
-                    if (i > 0) {
-                        builder.append(", ");
-                    }
-                    builder.append(forUpdateTables.get(i));
-                }
-            }
-            if (plainSelect.getWait() != null) {
-                // wait's toString will do the formatting for us
-                builder.append(plainSelect.getWait());
-            }
-            if (plainSelect.isNoWait()) {
-                builder.append(" NOWAIT");
-            } else if (plainSelect.isSkipLocked()) {
-                builder.append(" SKIP LOCKED");
-            }
-            if (plainSelect.getAdditionalForUpdateClauses() != null) {
-                for (ForUpdateClause forUpdateClause : plainSelect
-                        .getAdditionalForUpdateClauses()) {
-                    forUpdateClause.appendTo(builder);
-                }
-            }
-        }
+        deparseForUpdate(plainSelect);
 
         if (plainSelect.isForUpdateBeforeOrderBy()) {
             deparseOrderByElementsClause(plainSelect, plainSelect.getOrderByElements());
@@ -335,6 +297,45 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         return builder;
     }
 
+    private void deparseOrderBy(SetOperationList list) {
+        if (list.getOrderByElements() != null) {
+            new OrderByDeParser(expressionVisitor, builder).deParse(list.getOrderByElements());
+            deParseInterpolate(list.getInterpolate());
+        }
+    }
+
+    private void deparseForUpdate(Select select) {
+        if (select.getForMode() != null) {
+            builder.append(" ").append(select.getForMode().getClause());
+
+            List<Table> forUpdateTables = select.getForUpdateTables();
+            if (forUpdateTables != null && !forUpdateTables.isEmpty()) {
+                builder.append(" OF ");
+                for (int i = 0; i < forUpdateTables.size(); i++) {
+                    if (i > 0) {
+                        builder.append(", ");
+                    }
+                    builder.append(forUpdateTables.get(i));
+                }
+            }
+            if (select.getWait() != null) {
+                // wait's toString will do the formatting for us
+                builder.append(select.getWait());
+            }
+            if (select.isNoWait()) {
+                builder.append(" NOWAIT");
+            } else if (select.isSkipLocked()) {
+                builder.append(" SKIP LOCKED");
+            }
+            if (select.getAdditionalForUpdateClauses() != null) {
+                for (ForUpdateClause forUpdateClause : select
+                        .getAdditionalForUpdateClauses()) {
+                    forUpdateClause.appendTo(builder);
+                }
+            }
+        }
+    }
+
     private <S> void deparseSelectClause(PlainSelect plainSelect, S context) {
         builder.append("SELECT ");
 
@@ -345,12 +346,14 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
         Skip skip = plainSelect.getSkip();
         if (skip != null) {
-            builder.append(skip).append(" ");
+            skip.appendTo(builder, parameter -> parameter.accept(expressionVisitor, context))
+                    .append(" ");
         }
 
         First first = plainSelect.getFirst();
         if (first != null) {
-            builder.append(first).append(" ");
+            first.appendTo(builder, parameter -> parameter.accept(expressionVisitor, context))
+                    .append(" ");
         }
 
         deparseDistinctClause(plainSelect.getDistinct());
@@ -368,7 +371,14 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
         Top top = plainSelect.getTop();
         if (top != null) {
-            visit(top);
+            // Keep dispatching to overrides of visit(Top), including in nested queries.
+            Object previous = topContext;
+            try {
+                topContext = context;
+                visit(top);
+            } finally {
+                topContext = previous;
+            }
         }
 
         plainSelect.appendMySqlSelectModifiersTo(builder);
@@ -420,6 +430,8 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
     @Override
     public <S> StringBuilder visit(UnPivotQuery unPivotQuery, S context) {
+        new DmlDeParserSupport(expressionVisitor, this, builder)
+                .deparseWithItems(unPivotQuery.getWithItemsList(), context);
         unPivotQuery.appendSelectBodyTo(builder);
         return builder;
     }
@@ -431,17 +443,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
     @Override
     public <S> StringBuilder visit(PivotQuery pivotQuery, S context) {
-        List<WithItem<?>> withItemsList = pivotQuery.getWithItemsList();
-        if (withItemsList != null && !withItemsList.isEmpty()) {
-            builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = withItemsList.iterator(); iter.hasNext();) {
-                iter.next().accept((SelectVisitor<?>) this, context);
-                if (iter.hasNext()) {
-                    builder.append(",");
-                }
-                builder.append(" ");
-            }
-        }
+        deparseWithItems(pivotQuery, context);
 
         builder.append("PIVOT ");
         pivotQuery.getFromItem().accept(this, context);
@@ -469,14 +471,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (alias != null) {
             builder.append(alias);
         }
-        Pivot pivot = pivotQuery.getPivot();
-        if (pivot != null) {
-            pivot.accept(this, context);
-        }
-        UnPivot unpivot = pivotQuery.getUnPivot();
-        if (unpivot != null) {
-            unpivot.accept(this, context);
-        }
+        deparsePivots(pivotQuery.getPivot(), pivotQuery.getUnPivot(), context);
 
         if (pivotQuery.getOrderByElements() != null) {
             new OrderByDeParser(expressionVisitor, builder).deParse(pivotQuery.isOracleSiblings(),
@@ -592,6 +587,23 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
 
     @Override
+    public <S> StringBuilder visit(DataChangeTable dataChangeTable, S context) {
+        builder.append(dataChangeTable.getResultOption()).append(" TABLE ");
+        new DmlDeParserSupport(expressionVisitor, this, builder)
+                .deparseStatement(dataChangeTable.getStatement(), context);
+        Alias alias = dataChangeTable.getAlias();
+        if (alias != null) {
+            builder.append(alias);
+        }
+        SampleClause sampleClause = dataChangeTable.getSampleClause();
+        if (sampleClause != null) {
+            builder.append(sampleClause);
+        }
+        deparsePivots(dataChangeTable.getPivot(), dataChangeTable.getUnPivot(), context);
+        return builder;
+    }
+
+    @Override
     public <S> StringBuilder visit(MatchRecognize matchRecognize, S context) {
         OrderByDeParser ordering = new OrderByDeParser(expressionVisitor, builder);
         return matchRecognize.appendTo(builder, input -> input.accept(this, context),
@@ -616,20 +628,27 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (table.getSampleClause() != null) {
             table.getSampleClause().appendTo(builder);
         }
-        Pivot pivot = table.getPivot();
-        if (pivot != null) {
-            pivot.accept(this, context);
-        }
-        UnPivot unpivot = table.getUnPivot();
-        if (unpivot != null) {
-            unpivot.accept(this, context);
-        }
+        deparsePivots(table.getPivot(), table.getUnPivot(), context);
         table.appendIndexHintsTo(builder);
         SQLServerHints sqlServerHints = table.getSqlServerHints();
         if (sqlServerHints != null) {
             builder.append(sqlServerHints);
         }
         return builder;
+    }
+
+    /** Appends the PIVOT and UNPIVOT clauses of a FROM item in the order they are applied. */
+    private <S> void deparsePivots(Pivot pivot, UnPivot unpivot, S context) {
+        boolean unpivotFirst = unpivot != null && unpivot.isBeforePivot();
+        if (unpivotFirst) {
+            unpivot.accept(this, context);
+        }
+        if (pivot != null) {
+            pivot.accept(this, context);
+        }
+        if (unpivot != null && !unpivotFirst) {
+            unpivot.accept(this, context);
+        }
     }
 
     @Override
@@ -806,17 +825,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
     @Override
     public <S> StringBuilder visit(SetOperationList list, S context) {
-        List<WithItem<?>> withItemsList = list.getWithItemsList();
-        if (withItemsList != null && !withItemsList.isEmpty()) {
-            builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = withItemsList.iterator(); iter.hasNext();) {
-                iter.next().accept((SelectVisitor<?>) this, context);
-                if (iter.hasNext()) {
-                    builder.append(",");
-                }
-                builder.append(" ");
-            }
-        }
+        deparseWithItems(list, context);
 
         for (int i = 0; i < list.getSelects().size(); i++) {
             if (i != 0) {
@@ -824,9 +833,12 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
             }
             list.getSelects().get(i).accept((SelectVisitor<StringBuilder>) this, context);
         }
-        if (list.getOrderByElements() != null) {
-            new OrderByDeParser(expressionVisitor, builder).deParse(list.getOrderByElements());
-            deParseInterpolate(list.getInterpolate());
+        if (!list.isForUpdateBeforeOrderBy()) {
+            deparseOrderBy(list);
+        }
+
+        if (list.getForClause() != null) {
+            list.getForClause().appendTo(builder);
         }
 
         if (list.getOption() != null) {
@@ -840,19 +852,16 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         if (list.getIsolation() != null) {
             builder.append(list.getIsolation().toString());
         }
+        deparseForUpdate(list);
+        if (list.isForUpdateBeforeOrderBy()) {
+            deparseOrderBy(list);
+        }
 
         Alias alias = list.getAlias();
         if (alias != null) {
             builder.append(alias);
         }
-        Pivot pivot = list.getPivot();
-        if (pivot != null) {
-            pivot.accept(this, context);
-        }
-        UnPivot unpivot = list.getUnPivot();
-        if (unpivot != null) {
-            unpivot.accept(this, context);
-        }
+        deparsePivots(list.getPivot(), list.getUnPivot(), context);
 
         return builder;
     }
@@ -881,6 +890,12 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
     public <S> StringBuilder visit(TableFunction tableFunction, S context) {
         tableFunction.appendTo(builder,
                 expression -> expression.accept(expressionVisitor, context));
+        if (tableFunction.getPivot() != null) {
+            visit(tableFunction.getPivot(), context);
+        }
+        if (tableFunction.getUnPivot() != null) {
+            visit(tableFunction.getUnPivot(), context);
+        }
         return builder;
     }
 
@@ -892,11 +907,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         List<Join> joins = fromItem.getJoins();
         if (joins != null) {
             for (Join join : joins) {
-                if (join.isSimple()) {
-                    builder.append(", ").append(join);
-                } else {
-                    builder.append(" ").append(join);
-                }
+                deparseJoin(join);
             }
         }
         builder.append(")");
@@ -905,13 +916,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
             builder.append(fromItem.getAlias().toString());
         }
 
-        if (fromItem.getPivot() != null) {
-            visit(fromItem.getPivot(), context);
-        }
-
-        if (fromItem.getUnPivot() != null) {
-            visit(fromItem.getUnPivot(), context);
-        }
+        deparsePivots(fromItem.getPivot(), fromItem.getUnPivot(), context);
         return builder;
     }
 
@@ -996,17 +1001,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
     @Override
     public <S> StringBuilder visit(FromQuery fromQuery, S context) {
-        List<WithItem<?>> withItemsList = fromQuery.getWithItemsList();
-        if (withItemsList != null && !withItemsList.isEmpty()) {
-            builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = withItemsList.iterator(); iter.hasNext();) {
-                iter.next().accept((SelectVisitor<?>) this, context);
-                if (iter.hasNext()) {
-                    builder.append(",");
-                }
-                builder.append(" ");
-            }
-        }
+        deparseWithItems(fromQuery, context);
 
         if (fromQuery.isUsingFromKeyword()) {
             builder.append("FROM ");

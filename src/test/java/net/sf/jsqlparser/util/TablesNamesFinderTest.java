@@ -757,6 +757,23 @@ public class TablesNamesFinderTest {
         assertThat(TablesNamesFinder.findTables(sqlStr)).containsExactly("t");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "WITH dst AS (SELECT id FROM src), c AS (SELECT id FROM dst) SELECT id INTO dst FROM c",
+            "WITH dst AS (SELECT id FROM src) SELECT id FROM dst INTO TEMP dst",
+            "WITH dst AS (SELECT 1 AS id) INSERT INTO src (id) OUTPUT inserted.id INTO dst SELECT id FROM dst",
+            "WITH dst AS (SELECT 1 AS id) UPDATE src SET id = 1 OUTPUT inserted.id INTO dst"
+                    + " WHERE id IN (SELECT id FROM dst)",
+            "WITH dst AS (SELECT 1 AS id) DELETE FROM src OUTPUT deleted.id INTO dst"
+                    + " WHERE id IN (SELECT id FROM dst)",
+            "WITH dst AS (SELECT 1 AS id) MERGE INTO src USING dst ON src.id = dst.id"
+                    + " WHEN MATCHED THEN DELETE OUTPUT deleted.id INTO dst"})
+    void testWithItemDoesNotHideIntoTarget(String sql) throws JSQLParserException {
+        Statement statement = TestUtils.assertSqlCanBeParsedAndDeparsed(sql);
+        assertThat(new TablesNamesFinder<>().getTables(statement))
+                .containsExactlyInAnyOrder("src", "dst");
+    }
+
     @Test
     void testWithItemDoesNotHideQualifiedTable() throws JSQLParserException {
         String sqlStr = "WITH secrets AS (SELECT 1 AS id) SELECT * FROM public.secrets";
@@ -1318,4 +1335,11 @@ public class TablesNamesFinderTest {
         assertEquals(n, tables.size());
     }
 
+    @Test
+    public void testDb2DataChangeTableReference() throws JSQLParserException {
+        assertEquals(Set.of("emp", "person"), TablesNamesFinder.findTables(
+                "SELECT e.id FROM FINAL TABLE (INSERT INTO emp (name) SELECT name FROM person) AS e"));
+        assertEquals(Set.of("emp", "dept"), TablesNamesFinder.findTables(
+                "SELECT id FROM OLD TABLE (DELETE FROM emp WHERE dept IN (SELECT id FROM dept))"));
+    }
 }

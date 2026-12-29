@@ -145,6 +145,14 @@ class IndexDefinitionTest {
     }
 
     @Test
+    void oracleStatesOfTheKeyAreRead() throws JSQLParserException {
+        IndexConstraint constraint =
+                one("CREATE TABLE t (a INT, UNIQUE (a) DISABLE NOVALIDATE)").getConstraint();
+        assertEquals(false, constraint.getEnforced());
+        assertEquals(false, constraint.getValidated());
+    }
+
+    @Test
     void prefixOrFunctionCallKeyIsReported() throws JSQLParserException {
         String sql = "CREATE INDEX ix ON t (a(10))";
         IndexDefinition mySql = one(sql);

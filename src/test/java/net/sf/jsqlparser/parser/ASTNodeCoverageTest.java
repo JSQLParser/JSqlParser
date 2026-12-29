@@ -34,6 +34,7 @@ import java.util.TreeMap;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.expression.Alias;
 import net.sf.jsqlparser.expression.AnalyticExpression;
 import net.sf.jsqlparser.expression.CaseExpression;
 import net.sf.jsqlparser.expression.CastExpression;
@@ -42,6 +43,7 @@ import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.operators.relational.EqualsTo;
 import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.Statements;
 import net.sf.jsqlparser.statement.create.sequence.CreateSequence;
@@ -124,6 +126,43 @@ public class ASTNodeCoverageTest {
         Statement merged = CCJSqlParserUtil.parse(sql, parser -> parser.withAdjacentStringLiterals(
                 AbstractJSqlParser.AdjacentStringLiterals.NEWLINE));
         assertSpans("'a'\n'b'", sql, item((PlainSelect) merged, 0));
+    }
+
+    @Test
+    public void testTableRangeCoversItsAliasInEveryStatement() throws JSQLParserException {
+        for (String sql : new String[] {"SELECT * FROM t AS x", "UPDATE t AS x SET a = 1",
+                "UPDATE ONLY t AS x SET a = 1", "DELETE FROM t AS x WHERE a = 1",
+                "INSERT INTO t AS x (a) VALUES (1)", "LOCK TABLES t AS x READ",
+                "HANDLER t OPEN AS x",
+                "SELECT * FROM t AS x MATCH_RECOGNIZE (ORDER BY a MEASURES 1 AS n PATTERN (b) DEFINE b AS a > 0)"}) {
+            Walk walk = new Walk(sql, sql, new TreeMap<>());
+            walk.check(statement(sql));
+            assertThat(walk.problems).isEmpty();
+            Table table = walk.ranges.stream().map(entry -> entry[1])
+                    .filter(Table.class::isInstance).map(Table.class::cast)
+                    .filter(candidate -> candidate.getAlias() != null).findFirst().orElseThrow();
+            assertSpans(sql.contains("OPEN") ? "t OPEN AS x" : "t AS x", sql, table);
+        }
+    }
+
+    @Test
+    public void testRangesOfAliases() throws JSQLParserException {
+        assertAliasSpans("SELECT 1 AS a FROM t", "AS a");
+        assertAliasSpans("SELECT 1 FROM s.t x, (SELECT 1) AS \"y z\"", "x", "AS \"y z\"");
+        assertAliasSpans("SELECT * FROM f() AS x(a, b INT)", "AS x(a, b INT)", "a", "b INT");
+        assertAliasSpans("SELECT * FROM t LATERAL VIEW explode(c) x AS a, b", "x", "AS a, b", "a",
+                "b");
+        assertAliasSpans("SELECT * FROM a JOIN b USING (id) AS j", "AS j");
+        assertAliasSpans("WITH x (a) AS (SELECT 1) SELECT * FROM x", "x");
+        assertAliasSpans("WITH 1 + 1 AS x SELECT x", "x");
+        assertAliasSpans("INSERT INTO t AS x (a) VALUES (1)", "AS x");
+        assertAliasSpans("SELECT XMLFOREST(a AS b)", "AS b");
+        assertAliasSpans("HANDLER t OPEN AS h", "AS h");
+        // only PostgreSQL takes every keyword after AS
+        String keyword = "SELECT 1 AS from";
+        assertAliasSpans(CCJSqlParserUtil.parse(keyword,
+                parser -> parser.withDialect(AbstractJSqlParser.Dialect.POSTGRESQL)), keyword,
+                "AS from");
     }
 
     @Test
@@ -293,6 +332,24 @@ public class ASTNodeCoverageTest {
         Node node = part.getASTNode();
         assertEquals(expected, sql.substring(node.jjtGetFirstToken().absoluteBegin - 1,
                 node.jjtGetLastToken().absoluteEnd - 1), part.getClass().getSimpleName());
+    }
+
+    private static void assertAliasSpans(String sql, String... expected)
+            throws JSQLParserException {
+        assertAliasSpans(statement(sql), sql, expected);
+    }
+
+    /** Checks the source text of each alias and alias column of a statement, in source order. */
+    private static void assertAliasSpans(Statement statement, String sql, String... expected) {
+        Map<String, String> problems = new TreeMap<>();
+        Walk walk = new Walk(sql, sql, problems);
+        walk.check(statement);
+        assertThat(problems).isEmpty();
+        assertThat(walk.ranges.stream()
+                .filter(entry -> entry[1] instanceof Alias
+                        || entry[1] instanceof Alias.AliasColumn)
+                .map(entry -> sql.substring(((int[]) entry[0])[0], ((int[]) entry[0])[1])))
+                .containsExactly(expected);
     }
 
     private static List<Path> sqlFiles() throws IOException {

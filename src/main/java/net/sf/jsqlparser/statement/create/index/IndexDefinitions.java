@@ -334,10 +334,13 @@ public final class IndexDefinitions {
         if (attributes == null) {
             return new IndexConstraint(kind, constraint.getName(), null, null, null, null);
         }
+        Boolean enforced = attributes.getEnforced() != null ? attributes.getEnforced()
+                : attributes.getEnabled();
+        Boolean validated = attributes.isNotValid() ? Boolean.FALSE : attributes.getValidated();
         return new IndexConstraint(kind, constraint.getName(), attributes.getDeferrable(),
                 attributes.getInitially() == null ? null
                         : IndexConstraint.Initially.valueOf(attributes.getInitially().name()),
-                attributes.getEnforced(), attributes.isNotValid() ? Boolean.FALSE : null);
+                enforced, validated);
     }
 
     /** Some ALTER forms keep DEFERRABLE, VALIDATE and ENABLE on the action, not the constraint. */

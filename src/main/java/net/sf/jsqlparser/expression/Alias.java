@@ -9,7 +9,6 @@
  */
 package net.sf.jsqlparser.expression;
 
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
@@ -17,6 +16,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 import net.sf.jsqlparser.schema.MultiPartName;
 import net.sf.jsqlparser.statement.create.table.ColDataType;
 
@@ -36,7 +36,7 @@ import net.sf.jsqlparser.statement.create.table.ColDataType;
  *      "https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-lateral-view.html">Spark
  *      LATERAL VIEW</a>
  */
-public class Alias implements Serializable {
+public class Alias extends ASTNodeAccessImpl {
 
     private String name;
     private boolean useAs = true;
@@ -98,10 +98,7 @@ public class Alias implements Serializable {
                 if (ac.length() > 0) {
                     ac.append(", ");
                 }
-                ac.append(col.name);
-                if (col.colDataType != null) {
-                    ac.append(" ").append(col.colDataType);
-                }
+                ac.append(col);
             }
             alias += name != null ? "(" + ac + ")" : ac;
         }
@@ -148,7 +145,7 @@ public class Alias implements Serializable {
         return this.withAliasColumns(collection);
     }
 
-    public static class AliasColumn implements Serializable {
+    public static class AliasColumn extends ASTNodeAccessImpl {
 
         public final String name;
         public final ColDataType colDataType;
@@ -161,6 +158,11 @@ public class Alias implements Serializable {
 
         public AliasColumn(String name) {
             this(name, null);
+        }
+
+        @Override
+        public String toString() {
+            return colDataType == null ? name : name + " " + colDataType;
         }
     }
 }

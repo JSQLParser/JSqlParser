@@ -71,6 +71,16 @@ class WithItemTest {
         assertEquals("c" + (columns - 1), item.getWithItemList().get(columns - 1).toString());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"(SELECT id FROM b)",
+            "(SELECT id FROM a UNION ALL SELECT id FROM b) ORDER BY id"})
+    void separatesWithItemsBeforeParenthesizedQueries(String query) throws JSQLParserException {
+        String sql = "WITH a AS (SELECT id FROM t), b AS (SELECT id FROM a) " + query;
+        ParenthesedSelect select = assertInstanceOf(ParenthesedSelect.class,
+                TestUtils.assertSqlCanBeParsedAndDeparsed(sql, false));
+        assertEquals(2, select.getWithItemsList().size());
+    }
+
     @Test
     void testLargeNestedExpressionAlias() throws JSQLParserException {
         String expression = "concat(concat('(', ')')" + ", 'x'".repeat(2047) + ")";

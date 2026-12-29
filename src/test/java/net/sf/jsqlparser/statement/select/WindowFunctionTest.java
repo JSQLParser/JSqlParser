@@ -17,6 +17,7 @@ import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.AnalyticExpression;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.expression.WindowElement;
+import net.sf.jsqlparser.expression.operators.relational.InExpression;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.test.TestUtils;
 import org.junit.jupiter.api.Test;
@@ -45,6 +46,22 @@ public class WindowFunctionTest {
                         + "order by venuestate;";
 
         TestUtils.assertSqlCanBeParsedAndDeparsed(sqlString, true);
+    }
+
+    @Test
+    public void testWindowFrameInPredicateIssue3030() throws JSQLParserException {
+        String sql = "SELECT SUM(x) OVER (ORDER BY x ROWS BETWEEN "
+                + "1 IN (1) PRECEDING AND CURRENT ROW) FROM t";
+
+        WindowElement frame = parseWindowElement(sql, 0);
+        assertInstanceOf(InExpression.class, frame.getRange().getStart().getExpression());
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sql, true);
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT SUM(x) OVER (ORDER BY x ROWS 1 IN (1) PRECEDING) FROM t", true);
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT SUM(x) OVER (ORDER BY x ROWS BETWEEN CURRENT ROW "
+                        + "AND 1 IN (1) FOLLOWING) FROM t",
+                true);
     }
 
     @Test

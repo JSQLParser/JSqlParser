@@ -15,6 +15,7 @@ import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
+import net.sf.jsqlparser.test.TestUtils;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -484,7 +485,7 @@ class FunctionKeywordArgumentTest {
     @Test
     void testKeywordArgumentPreservedInAnalyticExpression() throws JSQLParserException {
         String sql = "SELECT my_agg(col SEPARATOR ',') OVER (PARTITION BY grp) FROM t";
-        Statement stmt = CCJSqlParserUtil.parse(sql);
+        Statement stmt = TestUtils.assertSqlCanBeParsedAndDeparsed(sql);
 
         PlainSelect select = getPlainSelect(stmt);
         Expression expr = select.getSelectItems().get(0).getExpression();

@@ -123,6 +123,11 @@ class TablesNamesFinderTraversalTest {
                         "t1", "t2", "t3"),
                 tables("SELECT JSON_ARRAYAGG(a) OVER (ORDER BY b ROWS (SELECT x FROM t2) PRECEDING) FROM t1",
                         "t1", "t2"),
+                tables("SELECT sum(a) OVER w FROM t1 WINDOW w AS (ORDER BY b ROWS " + SUBQUERY
+                        + " PRECEDING)", "t1", "t2"),
+                tables("SELECT sum(a) OVER w FROM t1 WINDOW w AS (ORDER BY b ROWS BETWEEN "
+                        + SUBQUERY + " PRECEDING AND (SELECT min(y) FROM t3) FOLLOWING)",
+                        "t1", "t2", "t3"),
                 tables("SELECT * FROM XMLTABLE('/r' PASSING (SELECT x FROM t2) COLUMNS a int PATH 'a') x",
                         "t2"),
                 tables("SELECT * FROM JSON_TABLE((SELECT x FROM t2), '$' COLUMNS (a int PATH '$.a')) j",
@@ -178,6 +183,13 @@ class TablesNamesFinderTraversalTest {
                         "t2"),
                 tables("SELECT sum(a) OVER (ORDER BY b ROWS BETWEEN " + SUBQUERY
                         + " PRECEDING AND CURRENT ROW) FROM t1", "t1", "t2"),
+                tables("SELECT a FROM t1 UNION ALL SELECT a FROM t2 FETCH FIRST ROW ONLY",
+                        "t1", "t2"),
+                tables("(SELECT a FROM t1) FETCH NEXT ROW ONLY", "t1"),
+                tables("VALUES (1), (2) FETCH FIRST ROW ONLY"),
+                tables("TABLE t1 ORDER BY " + SUBQUERY + " OFFSET (SELECT n FROM t3) ROWS"
+                        + " FETCH FIRST (SELECT n FROM t4) ROWS ONLY", "t1", "t2", "t3", "t4"),
+                tables("TABLE t1 LIMIT " + SUBQUERY, "t1", "t2"),
                 tables("SELECT a FROM t1 LIMIT " + SUBQUERY, "t1", "t2"),
                 tables("SELECT a FROM t1 OFFSET " + SUBQUERY, "t1", "t2"),
                 tables("SELECT a FROM t1 FETCH FIRST " + SUBQUERY + " ROWS ONLY", "t1",

@@ -71,6 +71,7 @@ import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Database;
 import net.sf.jsqlparser.schema.Server;
 import net.sf.jsqlparser.schema.Table;
+import net.sf.jsqlparser.statement.insert.ParenthesedInsert;
 import net.sf.jsqlparser.statement.Statement;
 import net.sf.jsqlparser.statement.StatementVisitorAdapter;
 import net.sf.jsqlparser.statement.Statements;
@@ -78,6 +79,8 @@ import net.sf.jsqlparser.statement.delete.Delete;
 import net.sf.jsqlparser.statement.insert.Insert;
 import net.sf.jsqlparser.statement.update.Update;
 import net.sf.jsqlparser.test.TestUtils;
+import net.sf.jsqlparser.util.deparser.ExpressionDeParser;
+import net.sf.jsqlparser.util.deparser.SelectDeParser;
 import org.apache.commons.io.IOUtils;
 import org.apache.commons.lang3.SerializationUtils;
 import org.junit.jupiter.api.Assertions;
@@ -89,6 +92,7 @@ import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -3028,6 +3032,40 @@ public class SelectTest {
         assertSqlCanBeParsedAndDeparsed(stmt);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM t UNPIVOT (val FOR col IN (a, b)) PIVOT (max(val) FOR name IN ('x', 'y'))",
+            "SELECT * FROM t AS s UNPIVOT (val FOR col IN (a, b)) AS u PIVOT (max(val) FOR name IN ('x', 'y')) AS p",
+            "SELECT * FROM (SELECT * FROM t) UNPIVOT (val FOR col IN (a, b)) PIVOT (max(val) FOR name IN ('x', 'y'))",
+            "SELECT * FROM (SELECT * FROM t) UNPIVOT (val FOR col IN (a, b)) u PIVOT (max(val) FOR name IN ('x', 'y')) p",
+            "SELECT * FROM (SELECT * FROM t) s UNPIVOT (val FOR col IN (a, b)) u PIVOT (max(val) FOR name IN ('x', 'y')) p",
+            "SELECT * FROM (a JOIN b ON a.id = b.id) j UNPIVOT (val FOR col IN (a, b)) u PIVOT (max(val) FOR name IN ('x', 'y')) p",
+            "SELECT * FROM x JOIN t UNPIVOT (val FOR col IN (a, b)) u PIVOT (max(val) FOR name IN ('x', 'y')) p ON x.col = p.col",
+            "SELECT * FROM t UNPIVOT (val FOR col IN (a, b)) PIVOT XML (max(val) FOR name IN (ANY))"})
+    public void testUnPivotBeforePivot(String sqlStr) throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+        List<Join> joins = select.getJoins();
+        FromItem fromItem = joins == null ? select.getFromItem() : joins.get(0).getFromItem();
+        assertTrue(fromItem.getUnPivot().isBeforePivot());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM (a JOIN b ON a.id = b.id) j PIVOT (max(val) FOR name IN ('x', 'y')) p",
+            "SELECT * FROM (a JOIN b ON a.id = b.id) j PIVOT XML (max(val) FOR name IN (ANY))",
+            "SELECT * FROM (a JOIN b ON a.id = b.id) j UNPIVOT (val FOR col IN (a, b)) u"})
+    public void testPivotAfterAliasOfParenthesedFromItem(String sqlStr)
+            throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sqlStr);
+    }
+
+    @Test
+    public void testUnPivotAfterPivot() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(
+                "SELECT * FROM (SELECT * FROM t) PIVOT (max(val) FOR name IN ('x', 'y')) UNPIVOT (val FOR col IN (x, y))");
+        assertFalse(select.getFromItem().getUnPivot().isBeforePivot());
+    }
+
     @Test
     public void testPivotWithAlias() throws JSQLParserException {
         assertSqlCanBeParsedAndDeparsed(
@@ -4583,6 +4621,64 @@ public class SelectTest {
                 "SELECT * FROM EMP ORDER BY SALARY DESC OPTIMIZE FOR 20 ROWS");
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM emp OPTIMIZE FOR 10 ROWS",
+            "SELECT id FROM hr.emp OPTIMIZE FOR 10 ROWS",
+            "SELECT id FROM emp CROSS JOIN dept OPTIMIZE FOR 10 ROWS",
+            "SELECT id FROM (SELECT id FROM emp) OPTIMIZE FOR 10 ROWS"
+    })
+    public void testOptimizeForAfterTableWithoutAlias(String sql) throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sql);
+
+        assertEquals(10, select.getOptimizeFor().getRowCount());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM emp optimize",
+            "SELECT id FROM emp optimize WHERE optimize.id = 1",
+            "SELECT id FROM emp optimize FOR UPDATE"
+    })
+    public void testOptimizeStaysATableAlias(String sql) throws JSQLParserException {
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sql);
+
+        assertEquals("optimize", select.getFromItem().getAlias().getName());
+        assertNull(select.getOptimizeFor());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM emp WITH RS USE AND KEEP SHARE LOCKS",
+            "SELECT id FROM emp WITH RS USE AND KEEP UPDATE LOCKS",
+            "SELECT id FROM emp WHERE id = 1 ORDER BY id WITH RR USE AND KEEP EXCLUSIVE LOCKS",
+            "SELECT id FROM a UNION SELECT id FROM b WITH RR USE AND KEEP SHARE LOCKS",
+            "SELECT * FROM (SELECT id FROM emp WITH RS USE AND KEEP SHARE LOCKS) t"
+    })
+    public void testWithIsolationLockRequest(String sql) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sql);
+    }
+
+    @Test
+    public void testWithIsolationLockRequestValues() throws JSQLParserException {
+        Select select = (Select) CCJSqlParserUtil
+                .parse("SELECT id FROM emp WITH RS USE AND KEEP UPDATE LOCKS");
+
+        assertEquals("RS", select.getIsolation().getIsolation());
+        assertEquals(WithIsolation.LockRequest.UPDATE, select.getIsolation().getLockRequest());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM emp WITH UR USE AND KEEP SHARE LOCKS",
+            "SELECT id FROM emp WITH CS USE AND KEEP SHARE LOCKS",
+            "SELECT id FROM emp WITH RS USE AND KEEP SHARE TABLES",
+            "UPDATE emp SET a = 1 WITH RS USE AND KEEP SHARE LOCKS"
+    })
+    public void testWithIsolationLockRequestRejected(String sql) {
+        Assertions.assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(sql));
+    }
+
     @Test
     public void testFuncConditionParameter() throws JSQLParserException {
         assertSqlCanBeParsedAndDeparsed("SELECT if(a < b)");
@@ -5028,6 +5124,9 @@ public class SelectTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "SELECT SKIP ? FIRST ? id FROM t",
+            "SELECT FIRST ? id FROM t WHERE a = ?",
+            "SELECT LIMIT ? id FROM t WHERE a = ?",
             "SELECT * FROM dual OFFSET ? LIMIT ?",
             "SELECT * FROM t OFFSET (? + 1) LIMIT ?",
             "SELECT 1 UNION ALL SELECT 2 OFFSET ? LIMIT ?",
@@ -5046,6 +5145,44 @@ public class SelectTest {
             }
         }), null);
         assertEquals(List.of(1, 2), indexes);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "TOP ? | TOP 10",
+            "TOP (? + 1) PERCENT WITH TIES | TOP (10 + 1) PERCENT WITH TIES",
+            "SKIP ? FIRST ? | SKIP 10 FIRST 20",
+            "SKIP 2 LIMIT ? | SKIP 2 LIMIT 10"
+    })
+    void deparsesLeadingRowCountsThroughTheExpressionVisitor(String counts, String rewritten)
+            throws JSQLParserException {
+        String sql = "SELECT " + counts + " id FROM t ORDER BY id";
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sql);
+        String expected = "SELECT " + rewritten + " id FROM t ORDER BY id";
+        for (Object caller : new Object[] {null, new Object()}) {
+            StringBuilder output = new StringBuilder();
+            ExpressionDeParser expressions = new ExpressionDeParser() {
+                @Override
+                public <S> StringBuilder visit(JdbcParameter parameter, S context) {
+                    assertSame(caller, context);
+                    return getBuilder().append(10 * parameter.getIndex());
+                }
+            };
+            expressions.setBuilder(output);
+            List<Top> visited = new ArrayList<>();
+            SelectVisitor<StringBuilder> visitor = new SelectDeParser(expressions, output) {
+                @Override
+                public void visit(Top top) {
+                    visited.add(top);
+                    super.visit(top);
+                }
+            };
+            select.accept(visitor, caller);
+            assertEquals(select.getTop() == null ? List.of() : List.of(select.getTop()), visited);
+            assertEquals(expected, output.toString());
+            assertEquals(expected, CCJSqlParserUtil.parse(output.toString()).toString());
+        }
+        assertEquals(sql, select.toString());
     }
 
     @Test
@@ -6918,5 +7055,40 @@ public class SelectTest {
                 "SELECT SUBSTR(CASE WHEN x IN (1, 2) THEN 'a' END, 1, 2) FROM B", true);
         TestUtils.assertSqlCanBeParsedAndDeparsed(
                 "SELECT POSITION(CASE WHEN x IN (1, 2) THEN 'a' END IN y) FROM B", true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT id FROM FINAL TABLE (INSERT INTO emp (name) VALUES ('a'))",
+            "SELECT id FROM NEW TABLE (INSERT INTO emp (name) VALUES ('a'))",
+            "SELECT id FROM OLD TABLE (UPDATE emp SET salary = 1)",
+            "SELECT id FROM OLD TABLE (DELETE FROM emp WHERE id = 1)",
+            "SELECT e.id FROM FINAL TABLE (UPDATE emp SET salary = 1 WHERE id = 1) AS e",
+            "SELECT e.id FROM NEW TABLE (INSERT INTO emp (name) SELECT name FROM person) e (id)",
+            "SELECT e.id FROM dept d JOIN OLD TABLE (DELETE FROM emp) e ON e.dept = d.id",
+            "WITH x AS (SELECT id FROM FINAL TABLE (INSERT INTO emp (name) VALUES ('a'))) SELECT id FROM x",
+            "SELECT * FROM FINAL TABLE (INSERT INTO emp (dept) VALUES (1)) PIVOT (count(id) FOR dept IN (1, 2))"
+    })
+    public void testDb2DataChangeTableReference(String sql) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sql, true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM new n", "SELECT * FROM old AS o",
+            "SELECT * FROM emp FINAL", "SELECT * FROM emp new", "SELECT * FROM emp AS old"
+    })
+    public void testFinalNewAndOldRemainNames(String sql) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sql, true);
+    }
+
+    @Test
+    public void testDb2DataChangeTableItem() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil
+                .parse("SELECT id FROM final table (INSERT INTO emp (name) VALUES ('a')) e");
+        DataChangeTable table = (DataChangeTable) select.getFromItem();
+        assertEquals(DataChangeTable.ResultOption.FINAL, table.getResultOption());
+        assertInstanceOf(ParenthesedInsert.class, table.getStatement());
+        assertEquals("e", table.getAlias().getName());
     }
 }

@@ -15,6 +15,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import net.sf.jsqlparser.statement.select.OrderByElement;
 
@@ -30,13 +31,17 @@ public class OrderByClause implements Serializable {
     }
 
     public void toStringOrderByElements(StringBuilder b) {
+        appendTo(b, b::append);
+    }
+
+    public void appendTo(StringBuilder b, Consumer<OrderByElement> renderer) {
         if (orderByElements != null && !orderByElements.isEmpty()) {
             b.append("ORDER BY ");
             for (int i = 0; i < orderByElements.size(); i++) {
                 if (i > 0) {
                     b.append(", ");
                 }
-                b.append(orderByElements.get(i).toString());
+                renderer.accept(orderByElements.get(i));
             }
         }
     }
