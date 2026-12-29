@@ -159,6 +159,7 @@ import net.sf.jsqlparser.statement.securitylabel.SecurityLabel;
 import net.sf.jsqlparser.statement.role.AlterRole;
 import net.sf.jsqlparser.statement.role.CreateRole;
 import net.sf.jsqlparser.statement.role.ReassignOwned;
+import net.sf.jsqlparser.statement.select.DataChangeTable;
 import net.sf.jsqlparser.statement.select.FromItemVisitor;
 import net.sf.jsqlparser.statement.select.FromItemVisitorAdapter;
 import net.sf.jsqlparser.statement.select.MySqlSelectIntoClause;
@@ -1362,6 +1363,27 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
     }
 
     // ---- nested visitors --------------------------------------------------------------------
+
+    static final class FeatureFromItemVisitor extends FromItemVisitorAdapter<Void> {
+        private final Analysis analysis;
+
+        FeatureFromItemVisitor(Analysis analysis) {
+            this.analysis = analysis;
+        }
+
+        @Override
+        public <S> Void visit(DataChangeTable dataChangeTable, S context) {
+            // A data-change table wraps DML in a FROM item, as in
+            // SELECT * FROM FINAL TABLE (INSERT INTO t VALUES (1)). Route the
+            // nested statement through the statement visitor so its effects are
+            // flagged, then let the adapter walk any PIVOT or UNPIVOT.
+            Statement nested = dataChangeTable.getStatement();
+            if (nested != null) {
+                nested.accept(analysis.statements, context);
+            }
+            return super.visit(dataChangeTable, context);
+        }
+    }
 
     static final class FeatureSelectVisitor extends SelectVisitorAdapter<Void> {
         private final Analysis analysis;
