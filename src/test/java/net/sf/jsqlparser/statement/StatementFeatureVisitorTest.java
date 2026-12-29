@@ -382,12 +382,12 @@ class StatementFeatureVisitorTest {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
-            "SELECT * FROM FINAL TABLE (INSERT INTO t VALUES (1))",
-            "SELECT * FROM FINAL TABLE (UPDATE t SET a = 1 WHERE id = 1)",
-            "SELECT * FROM FINAL TABLE (DELETE FROM t WHERE id = 1)",
-            "SELECT * FROM FINAL TABLE (INSERT INTO t SELECT * FROM s)",
-            "SELECT * FROM FINAL TABLE (INSERT INTO t (a, b) VALUES (1, 2)) "
-                    + "PIVOT (SUM(b) FOR a IN (1))"
+                "SELECT * FROM FINAL TABLE (INSERT INTO t VALUES (1))",
+                "SELECT * FROM FINAL TABLE (UPDATE t SET a = 1 WHERE id = 1)",
+                "SELECT * FROM FINAL TABLE (DELETE FROM t WHERE id = 1)",
+                "SELECT * FROM FINAL TABLE (INSERT INTO t SELECT * FROM s)",
+                "SELECT * FROM FINAL TABLE (INSERT INTO t (a, b) VALUES (1, 2)) "
+                        + "PIVOT (SUM(b) FOR a IN (1))"
         })
         void finalTableDmlMayModifyData(String sql) throws JSQLParserException {
             StatementFeatures features = analyse(sql);
