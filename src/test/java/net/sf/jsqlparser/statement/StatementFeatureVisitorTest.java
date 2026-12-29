@@ -385,8 +385,7 @@ class StatementFeatureVisitorTest {
             "SELECT * FROM FINAL TABLE (INSERT INTO t VALUES (1))",
             "SELECT * FROM FINAL TABLE (UPDATE t SET a = 1 WHERE id = 1)",
             "SELECT * FROM FINAL TABLE (DELETE FROM t WHERE id = 1)",
-            "SELECT * FROM FINAL TABLE (MERGE INTO t USING s ON t.id = s.id "
-                    + "WHEN MATCHED THEN UPDATE SET t.a = s.a)",
+            "SELECT * FROM FINAL TABLE (INSERT INTO t SELECT * FROM s)",
             "SELECT * FROM FINAL TABLE (INSERT INTO t (a, b) VALUES (1, 2)) "
                     + "PIVOT (SUM(b) FOR a IN (1))"
         })
