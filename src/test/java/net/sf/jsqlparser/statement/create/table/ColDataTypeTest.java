@@ -157,6 +157,24 @@ class ColDataTypeTest {
 
     @Test
     @SuppressWarnings("deprecation")
+    void testDimensionSubListPreservesExactValues() throws JSQLParserException {
+        ColDataType type = CCJSqlParserUtil.parseColDataType("integer[3][2147483648]");
+        List<BigInteger> original = type.getBigIntegerArrayData();
+        List<Integer> tail = type.getArrayData().subList(1, 2);
+        type.setArrayData(tail);
+        assertEquals(new BigInteger("2147483648"), type.getBigIntegerArrayData().get(0));
+        assertEquals("integer[2147483648]", type.toString());
+
+        type.setArrayData(tail.subList(0, 1));
+        ColDataType expected = CCJSqlParserUtil.parseColDataType("integer[2147483648]");
+        assertEquals(expected, type);
+        assertEquals(expected.hashCode(), type.hashCode());
+        type.getBigIntegerArrayData().set(0, BigInteger.TEN);
+        assertEquals(BigInteger.TEN, original.get(1));
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
     void testDimensionViewsCanBePassedBackToTheType() {
         ColDataType type = new ColDataType("int").withArrayData(new ArrayList<>(List.of(2)));
         type.addArrayData(type.getArrayData());

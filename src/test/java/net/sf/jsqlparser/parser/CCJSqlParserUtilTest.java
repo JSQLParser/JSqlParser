@@ -41,6 +41,7 @@ import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -186,8 +187,20 @@ public class CCJSqlParserUtilTest {
             }
         };
         assertEquals(BigInteger.valueOf(42), parameter.getBigIntegerIndex());
-        assertEquals("?42", parameter.toString());
         TestUtils.assertExpressionCanBeDeparsedAs(parameter, "?42");
+    }
+
+    @Test
+    @SuppressWarnings("deprecation")
+    void testParameterToStringWhenOverriddenGetterUsesToString() {
+        JdbcParameter parameter = new JdbcParameter(7, true, "?") {
+            @Override
+            public Integer getIndex() {
+                return Objects.requireNonNull(super.getIndex(), "Missing index on " + this);
+            }
+        };
+        assertEquals("?7", parameter.toString());
+        TestUtils.assertExpressionCanBeDeparsedAs(parameter, "?7");
     }
 
     @Test

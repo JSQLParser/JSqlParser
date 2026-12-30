@@ -92,7 +92,7 @@ public class JdbcParameter extends ASTNodeAccessImpl implements Expression {
 
     @Override
     public String toString() {
-        return useFixedIndex ? parameterCharacter + getBigIntegerIndex() : parameterCharacter;
+        return useFixedIndex ? parameterCharacter + index : parameterCharacter;
     }
 
     public JdbcParameter withIndex(Integer index) {

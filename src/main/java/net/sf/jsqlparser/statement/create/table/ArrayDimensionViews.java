@@ -83,6 +83,11 @@ abstract class ArrayDimensionViews<N extends Number> extends AbstractList<N>
         }
 
         @Override
+        public List<Integer> subList(int fromIndex, int toIndex) {
+            return new IntegerView(dimensions.subList(fromIndex, toIndex));
+        }
+
+        @Override
         public Integer set(int index, Integer value) {
             // Check the return value before mutating the underlying list.
             Integer previous = get(index);
