@@ -81,24 +81,7 @@ public class ParenthesedFromItem extends ASTNodeAccessImpl implements FromItem {
         }
         builder.append(")");
 
-        if (alias != null) {
-            builder.append(alias);
-        }
-
-        boolean unPivotFirst = unPivot != null && unPivot.isBeforePivot();
-        if (unPivotFirst) {
-            builder.append(" ").append(unPivot);
-        }
-
-        if (pivot != null) {
-            builder.append(" ").append(pivot);
-        }
-
-        if (unPivot != null && !unPivotFirst) {
-            builder.append(" ").append(unPivot);
-        }
-
-        return builder;
+        return appendTo(builder, alias, sampleClause, pivot, unPivot);
     }
 
     @Override

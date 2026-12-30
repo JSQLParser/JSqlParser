@@ -916,6 +916,11 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
             builder.append(fromItem.getAlias().toString());
         }
 
+        SampleClause sampleClause = fromItem.getSampleClause();
+        if (sampleClause != null) {
+            builder.append(sampleClause);
+        }
+
         deparsePivots(fromItem.getPivot(), fromItem.getUnPivot(), context);
         return builder;
     }
