@@ -10,12 +10,20 @@
 package net.sf.jsqlparser.expression.operators.relational;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.expression.ConnectByPriorOperator;
 import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.Function;
+import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.test.TestUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class OraclePriorPositionTest {
 
@@ -207,5 +215,71 @@ public class OraclePriorPositionTest {
     public void testPriorCombinedWithOracleJoinOnBetween() throws JSQLParserException {
         TestUtils.assertSqlCanBeParsedAndDeparsed(
                 "SELECT * FROM t1, t2 WHERE PRIOR t2.c(+) BETWEEN 1 AND 2", true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "pid = NVL(PRIOR id, 0)",
+            "NVL(PRIOR id, 0) = pid",
+            "pid = (PRIOR id)",
+            "pid IN (PRIOR id, PRIOR alt_id)",
+            "(pid, k) = ((PRIOR id, PRIOR k))",
+            "pid = CASE PRIOR k WHEN 1 THEN id END",
+            "pid = f(PRIOR id + 1, PRIOR g(id), PRIOR (id))",
+            "PRIOR id = pid AND PRIOR kind <> PRIOR parent_kind",
+            "PRIOR id = pid AND PRIOR doc IS JSON",
+            "PRIOR id = pid AND NOT PRIOR deleted",
+            "PRIOR id = pid ORDER BY PRIOR name DESC NULLS LAST",
+            "PRIOR id = pid GROUP BY PRIOR name"
+    })
+    public void testPriorOnValueIsKept(String condition) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT 1 FROM t CONNECT BY " + condition,
+                true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "LPAD(PRIOR name, 5)",
+            "SUM(PRIOR a) OVER (PARTITION BY PRIOR b ORDER BY PRIOR c)",
+            "LISTAGG(PRIOR a, ',') WITHIN GROUP (ORDER BY PRIOR b)"
+    })
+    public void testPriorOnValueInSelectItemIsKept(String item) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT " + item + " FROM t CONNECT BY PRIOR id = pid", true);
+    }
+
+    @Test
+    public void testPriorOnFunctionArgumentInTree() throws JSQLParserException {
+        EqualsTo where = (EqualsTo) whereOf("SELECT * FROM t WHERE pid = NVL(PRIOR id, 0)");
+        Function function = assertInstanceOf(Function.class, where.getRightExpression());
+        ConnectByPriorOperator prior = assertInstanceOf(ConnectByPriorOperator.class,
+                function.getParameters().get(0));
+        assertEquals("id",
+                assertInstanceOf(Column.class, prior.getExpression()).getColumnName());
+        assertEquals("PRIOR", prior.getASTNode().jjtGetFirstToken().image);
+        assertEquals("id", prior.getASTNode().jjtGetLastToken().image);
+    }
+
+    @Test
+    public void testPriorIsJsonKeepsPriorOnTheOperand() throws JSQLParserException {
+        IsJsonExpression where =
+                (IsJsonExpression) whereOf("SELECT * FROM t WHERE PRIOR doc IS JSON");
+        assertInstanceOf(ConnectByPriorOperator.class, where.getLeftExpression());
+        assertEquals("PRIOR", where.getASTNode().jjtGetFirstToken().image);
+        assertEquals("JSON", where.getASTNode().jjtGetLastToken().image);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"(1, 2)", "(SELECT 1, 2)", "f(x)"})
+    public void testPriorInUpdateColumnListIsRejected(String source) {
+        assertThrows(JSQLParserException.class,
+                () -> CCJSqlParserUtil.parse("UPDATE t SET (PRIOR a, b) = " + source));
+    }
+
+    @Test
+    public void testColumnNamedPriorIsStillAColumn() throws JSQLParserException {
+        EqualsTo where = (EqualsTo) whereOf("SELECT * FROM t WHERE pid = NVL(prior, 0)");
+        Function function = assertInstanceOf(Function.class, where.getRightExpression());
+        assertInstanceOf(Column.class, function.getParameters().get(0));
     }
 }

@@ -2223,6 +2223,14 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         requireSyntax(valid, "A SET column list names one or more columns");
     }
 
+    /** PRIOR is an operator on a value, so no column of a SET list can carry it. */
+    private static void rejectPriorTargets(ExpressionList<?> targets) throws ParseException {
+        for (Object target : targets) {
+            requireSyntax(!(target instanceof ConnectByPriorOperator),
+                    "A SET column list names one or more columns");
+        }
+    }
+
     /** WHERE CURRENT OF cursor, the positioned form of UPDATE and DELETE. */
     private boolean isWhereCurrentOfAhead() {
         return getToken(1).kind == K_WHERE && getToken(2).kind == K_CURRENT
@@ -12172,7 +12180,7 @@ UpdateSet UpdateSet():
         |
         (
             { updateSet = new UpdateSet(); }
-            columns = ParenthesedExpressionList() { updateSet.setColumns(columns); }
+            columns = ParenthesedExpressionList() { rejectPriorTargets(columns); updateSet.setColumns(columns); }
             "="
             (
                 LOOKAHEAD(3) valueExpression = ParenthesedSelect() { updateSet.setValues(linkElements(new ExpressionList(valueExpression))); }
@@ -17229,12 +17237,12 @@ Expression AndChain():
 Expression Condition():
 {
     Expression result;
-    Expression left;
+    Expression left = null;
     // Leading NOT / ! prefixes, leftmost token wraps outermost (issue #1170).
     Deque<Token> notTokens = null;
-    int oraclePrior = EqualsTo.NO_ORACLE_PRIOR;
     int oracleJoin = EqualsTo.NO_ORACLE_JOIN;
     Token prior = null;
+    ConnectByPriorOperator priorLeft = null;
 }
 {
     (
@@ -17261,7 +17269,7 @@ Expression Condition():
           // lookahead simulation (this path runs for every plain condition)
           LOOKAHEAD({ !interrupted })
           // A choice rather than [...], so that enclosing syntactic lookaheads honour the guard
-          ( LOOKAHEAD({ isPriorOperatorAhead() }) <K_PRIOR> { oraclePrior = EqualsTo.ORACLE_PRIOR_START; prior = getToken(0); } | {} )
+          ( LOOKAHEAD({ isPriorOperatorAhead() }) <K_PRIOR> { prior = getToken(0); } | {} )
           left=SimpleExpression() { result = left; }
 
           // Consume Oracle (+) once, before dispatching
@@ -17276,12 +17284,19 @@ Expression Condition():
               }
           ]
 
+          {
+              if (prior != null) {
+                  linkASTIfMissing(left, prior.next);
+                  priorLeft = linked(new ConnectByPriorOperator(left), prior);
+              }
+          }
+
           // Single guard: only enter if next token can start a condition suffix
             [
                 LOOKAHEAD({ isConditionSuffixAhead() })
                 (
                     LOOKAHEAD({ isComparisonOperatorAhead() })
-                        result = RegularConditionRHS(left, oracleJoin)
+                        result = RegularConditionRHS(left, oracleJoin, prior != null)
                     | LOOKAHEAD(2) result = OverlapsCondition(left)
                     | LOOKAHEAD(3) result=InExpression(left)
                     | LOOKAHEAD(3) result=ExcludesExpression(left)
@@ -17313,10 +17328,22 @@ Expression Condition():
             ]
     )
     {
-        if (oraclePrior == EqualsTo.ORACLE_PRIOR_START
-                && result instanceof SupportsOldOracleJoinSyntax) {
-            ((SupportsOldOracleJoinSyntax) result).setOraclePriorPosition(oraclePrior);
-            widen(result, prior, null);
+        if (prior != null) {
+            if (result instanceof SupportsOldOracleJoinSyntax) {
+                ((SupportsOldOracleJoinSyntax) result)
+                        .setOraclePriorPosition(EqualsTo.ORACLE_PRIOR_START);
+                widen(result, prior, null);
+            } else if (result == left) {
+                // a plain value, as in NVL(PRIOR id, 0), has no position to keep PRIOR in
+                result = priorLeft;
+            } else if (result instanceof IsJsonExpression
+                    && ((IsJsonExpression) result).getLeftExpression() == left) {
+                ((IsJsonExpression) result).setLeftExpression(priorLeft);
+                widen(result, prior, null);
+            } else {
+                linkASTIfMissing(result, prior.next);
+                result = linked(new ConnectByPriorOperator(result), prior);
+            }
         }
         while (notTokens != null && !notTokens.isEmpty()) {
             Token notToken = notTokens.pollFirst();
@@ -17327,7 +17354,7 @@ Expression Condition():
     }
 }
 
-Expression RegularConditionRHS(Expression leftExpression, int oracleJoinRight) #RegularCondition:
+Expression RegularConditionRHS(Expression leftExpression, int oracleJoinRight, boolean leftPrior) #RegularCondition:
 {
     Expression result = null;
     Expression rightExpression;
@@ -17370,7 +17397,16 @@ Expression RegularConditionRHS(Expression leftExpression, int oracleJoinRight) #
         | "-#" { result = new JsonOperator("-#"); }
     )
 
-    ( LOOKAHEAD({ isPriorOperatorAhead() }) <K_PRIOR> rightExpression=ComparisonItem() { oraclePrior = EqualsTo.ORACLE_PRIOR_END; }
+    ( LOOKAHEAD({ isPriorOperatorAhead() }) token=<K_PRIOR> rightExpression=ComparisonItem()
+        {
+            if (leftPrior || !(result instanceof SupportsOldOracleJoinSyntax)) {
+                // the position holds one side only, and PRIOR a = PRIOR b has both
+                linkASTIfMissing(rightExpression, token.next);
+                rightExpression = linked(new ConnectByPriorOperator(rightExpression), token);
+            } else {
+                oraclePrior = EqualsTo.ORACLE_PRIOR_END;
+            }
+        }
         | rightExpression=ComparisonItem() )
 
     [ LOOKAHEAD(2) "(" "+" ")" { oracleJoin = EqualsTo.ORACLE_JOIN_LEFT; } ]
@@ -17554,7 +17590,7 @@ Expression Between(Expression leftExpression) :
             betweenExpressionStart = SimpleExpression()
             [
                 LOOKAHEAD({ isComparisonOperatorAhead() })
-                betweenExpressionStart = RegularConditionRHS(betweenExpressionStart, EqualsTo.NO_ORACLE_JOIN)
+                betweenExpressionStart = RegularConditionRHS(betweenExpressionStart, EqualsTo.NO_ORACLE_JOIN, false)
             ]
             [
                 LOOKAHEAD("(" "+" ")")
@@ -17574,7 +17610,7 @@ Expression Between(Expression leftExpression) :
             betweenExpressionEnd = SimpleExpression()
             [
                 LOOKAHEAD({ isComparisonOperatorAhead() })
-                betweenExpressionEnd = RegularConditionRHS(betweenExpressionEnd, EqualsTo.NO_ORACLE_JOIN)
+                betweenExpressionEnd = RegularConditionRHS(betweenExpressionEnd, EqualsTo.NO_ORACLE_JOIN, false)
             ]
             [
                 LOOKAHEAD("(" "+" ")")
