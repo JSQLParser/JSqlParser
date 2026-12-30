@@ -399,8 +399,9 @@ public class Function extends ASTNodeAccessImpl implements Expression {
     public String toString() {
         String params;
 
-        if (parameters != null || namedParameters != null) {
-            if (parameters != null) {
+        if (parameters != null || namedParameters != null || havingClause != null
+                || keywordArguments != null) {
+            if (parameters != null || namedParameters == null) {
                 StringBuilder b = new StringBuilder();
                 b.append("(");
                 if (isDistinct()) {
@@ -416,7 +417,10 @@ public class Function extends ASTNodeAccessImpl implements Expression {
                     b.append(extraKeyword).append(" ");
                 }
 
-                b.append(parameters);
+                // without parameters the first argument starts with a keyword
+                if (parameters != null) {
+                    b.append(parameters);
+                }
                 appendCastTypeTo(b);
 
                 if (havingClause != null) {

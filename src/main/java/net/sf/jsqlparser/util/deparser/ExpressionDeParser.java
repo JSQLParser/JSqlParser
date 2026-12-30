@@ -973,7 +973,8 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
         }
 
         builder.append(function.getName());
-        if (function.getParameters() == null && function.getNamedParameters() == null) {
+        if (function.getParameters() == null && function.getNamedParameters() == null
+                && function.getHavingClause() == null && function.getKeywordArguments() == null) {
             builder.append("()");
         } else {
             builder.append("(");
