@@ -28,11 +28,17 @@ public class HexValue extends ASTNodeAccessImpl implements Expression {
     }
 
     public static byte[] hexStringToByteArray(String s) {
+        // An odd number of digits is left-padded with a zero nibble, so that
+        // X'123' denotes the same bytes as X'0123' (and the same value as
+        // getLong()).
         int len = s.length();
-        byte[] data = new byte[len / 2];
-        for (int i = 0; i < len; i += 2) {
-            data[i / 2] = (byte) ((Character.digit(s.charAt(i), 16) << 4)
-                    + Character.digit(s.charAt(i + 1), 16));
+        int offset = len % 2;
+        byte[] data = new byte[(len + 1) / 2];
+        for (int i = 0; i < data.length; i++) {
+            int high = i == 0 && offset == 1 ? 0
+                    : Character.digit(s.charAt(2 * i - offset), 16);
+            int low = Character.digit(s.charAt(2 * i + 1 - offset), 16);
+            data[i] = (byte) ((high << 4) + low);
         }
         return data;
     }
@@ -86,6 +92,9 @@ public class HexValue extends ASTNodeAccessImpl implements Expression {
     public StringValue getBlob() {
         StringBuilder builder = new StringBuilder();
         String digits = getDigits();
+        if (digits.length() % 2 == 1) {
+            digits = "0" + digits;
+        }
         int len = digits.length();
         for (int i = 0; i < len; i += 2) {
             builder.append("\\x").append(digits.charAt(i)).append(digits.charAt(i + 1));

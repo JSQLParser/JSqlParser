@@ -77,6 +77,28 @@ class QuotedHexValueTest {
         assertEquals("\\x61\\x62", hex.getBlob().getValue());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"X'1'", "0x1"})
+    void oddNumberOfDigitsIsLeftPadded(String literal) throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse("SELECT " + literal + " AS v");
+        HexValue hex = (HexValue) select.getSelectItem(0).getExpression();
+        assertEquals("1", hex.getDigits());
+        assertEquals(1L, hex.getLong());
+        assertEquals("\u0001", hex.getStringValue().getValue());
+        assertEquals("\\x01", hex.getBlob().getValue());
+        assertArrayEquals(new byte[] {1}, HexValue.hexStringToByteArray("1"));
+    }
+
+    @Test
+    void oddNumberOfDigitsAboveOneByte() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse("SELECT X'123' AS v");
+        HexValue hex = (HexValue) select.getSelectItem(0).getExpression();
+        assertEquals(291L, hex.getLong());
+        assertEquals("\u0001#", hex.getStringValue().getValue());
+        assertEquals("\\x01\\x23", hex.getBlob().getValue());
+        assertArrayEquals(new byte[] {1, 0x23}, HexValue.hexStringToByteArray("123"));
+    }
+
     @Test
     void jsonDefaultHexIsAccessibleAndEditable() throws JSQLParserException {
         String sql = "SELECT JSON_VALUE('{}', '$.v' DEFAULT X'6162' ON EMPTY)";
