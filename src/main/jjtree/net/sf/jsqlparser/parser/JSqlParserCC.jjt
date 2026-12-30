@@ -6082,22 +6082,34 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         }
     }
 
-    /** Builds names from lexer-separated components without reinterpreting PostgreSQL dots. */
-    protected Table createTable(List<String> names) {
-        return Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect)) && names.size() == 1
-                ? new Table(names.get(0), false) : new Table(names);
+    /**
+     * Whether a name in a single pair of backticks is split at its dots. Only BigQuery writes
+     * {@code `project.dataset.table`}; elsewhere the dots belong to the identifier. Without a
+     * dialect the name is split as well, since it may be BigQuery.
+     */
+    private boolean splitsQuotedNames() {
+        String dialect = getAsString(Feature.dialect);
+        return dialect == null || Dialect.BIGQUERY.name().equals(dialect);
     }
 
+    /** Builds a table from lexer-separated components. */
+    protected Table createTable(List<String> names) {
+        return names.size() > 1 || splitsQuotedNames()
+                ? new Table(names) : new Table(names.get(0), false);
+    }
+
+    /** Builds a column from lexer-separated components. */
     protected Column createColumn(List<String> names, List<String> delimiters) {
-        if (!Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))) {
+        // components of longer names are never split again
+        if (names.size() > 2 || splitsQuotedNames()) {
             return new Column(names, delimiters);
         }
         Column column = new Column();
         column.setName(names.get(names.size() - 1), false);
         if (names.size() > 1) {
-            column.setTable(createTable(names.subList(0, names.size() - 1)));
+            column.setTable(new Table(names.get(0), false));
+            column.setTableDelimiter(delimiters.get(0));
         }
-        column.setTableDelimiter(delimiters.isEmpty() ? "." : delimiters.get(delimiters.size() - 1));
         return column;
     }
 
@@ -10022,8 +10034,8 @@ void CopyLegacyOptionColumns(CopyLegacyOption option):
 {
     "*" { option.setAllColumns(true); }
     |
-    column=CopyLegacyColumnName() { option.addColumns(linkToLastToken(new Column(column))); }
-    ( "," column=CopyLegacyColumnName() { option.addColumns(linkToLastToken(new Column(column))); } )*
+    column=CopyLegacyColumnName() { option.addColumns(linkToLastToken(createColumn(column))); }
+    ( "," column=CopyLegacyColumnName() { option.addColumns(linkToLastToken(createColumn(column))); } )*
 }
 
 /** A column of a COPY FORCE option, a PostgreSQL ColId without qualifier. */
@@ -10988,7 +11000,7 @@ Expression DescribeColumnPattern():
         |
         token=<S_HEX> { pattern = linkToLastToken(new HexValue(token.image)); }
         |
-        name=ObjectName() { pattern = linkToLastToken(new Column(name)); }
+        name=ObjectName() { pattern = linkToLastToken(createColumn(name)); }
     )
     { return pattern; }
 }
@@ -11466,7 +11478,7 @@ Expression ShowLimitOption():
         parameter = JdbcParameter() { expression = linked(parameter, token); }
         |
         LOOKAHEAD({ !isMySqlTextStringAt(1) }) name = RelObjectName()
-        { expression = linkToLastToken(new Column(name)); }
+        { expression = linkToLastToken(createColumn(name)); }
     )
     {
         return expression;
@@ -11771,7 +11783,7 @@ void ShowRoutineName(MySqlShowStatement statement):
 {
     name = ObjectName() [ "." routine = RelObjectName() ]
     {
-        table = routine == null ? new Table(name) : new Table(name, routine);
+        table = createTable(routine == null ? Arrays.asList(name) : Arrays.asList(name, routine));
         linkAST(table, first);
         statement.setRoutineName(table);
     }
@@ -20850,7 +20862,7 @@ ExpressionList<Expression> XmlElementArguments():
     (
         // PostgreSQL: the element name is an identifier, not a value
         LOOKAHEAD({ isPostgreSqlDialect() })
-        name=RelObjectName() { expression = linkToLastToken(new Column(name)); }
+        name=RelObjectName() { expression = linkToLastToken(createColumn(name)); }
         |
         expression=Expression()
     ) { arguments.add(expression); }
@@ -25417,8 +25429,8 @@ MaintenanceTarget MaintenanceTarget():
     reference=RelationTarget() { target = new MaintenanceTarget(reference); }
     [
         LOOKAHEAD({ getToken(1).kind == OPENING_BRACKET && isPostgreSqlMaintenanceDialect() })
-        "(" column=ObjectName() { target.addColumns(linkToLastToken(new Column(column))); }
-        ( "," column=ObjectName() { target.addColumns(linkToLastToken(new Column(column))); } )*
+        "(" column=ObjectName() { target.addColumns(linkToLastToken(createColumn(column))); }
+        ( "," column=ObjectName() { target.addColumns(linkToLastToken(createColumn(column))); } )*
         ")"
     ]
     {
@@ -29796,8 +29808,8 @@ Privilege AccessPrivilege():
     [ LOOKAHEAD({ isAccessKeywordAhead("PRIVILEGES") })
       AccessKeyword("PRIVILEGES") { requireAccessSyntax(result.getKind() == Privilege.Kind.ALL, "PRIVILEGES requires ALL"); result.setUsePrivileges(true); } ]
     [ "(" { columns = new ExpressionList<Column>(); }
-      column=ObjectName() { columns.add(linkToLastToken(new Column(column))); }
-      ( "," column=ObjectName() { columns.add(linkToLastToken(new Column(column))); } )*
+      column=ObjectName() { columns.add(linkToLastToken(createColumn(column))); }
+      ( "," column=ObjectName() { columns.add(linkToLastToken(createColumn(column))); } )*
       ")" { result.setColumns(linkElements(columns)); } ]
     { return result; }
 }
