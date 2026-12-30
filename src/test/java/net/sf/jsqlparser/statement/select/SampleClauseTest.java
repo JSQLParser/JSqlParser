@@ -80,4 +80,16 @@ class SampleClauseTest {
     void testSampleClauseOfAnyTableIsDeparsed(String sqlStr) throws JSQLParserException {
         TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM (events) TABLESAMPLE SYSTEM (10)",
+            "SELECT * FROM (events) AS e TABLESAMPLE SYSTEM (10 PERCENT) REPEATABLE (1)",
+            "SELECT * FROM (t1 JOIN t2 ON t1.a = t2.a) SAMPLE (1)",
+            "SELECT * FROM (t1 JOIN t2 ON t1.a = t2.a) j TABLESAMPLE BERNOULLI (20.3) WHERE j.a > 1",
+            "SELECT * FROM t0 JOIN (t1 JOIN t2 ON t1.a = t2.a) TABLESAMPLE BERNOULLI (10) ON t0.a = t1.a"
+    })
+    void testSampleOfParenthesedFromItem(String sqlStr) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+    }
 }
