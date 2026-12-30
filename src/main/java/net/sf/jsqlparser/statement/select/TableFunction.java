@@ -274,13 +274,6 @@ public class TableFunction extends Function implements FromItem {
 
     @Override
     public String toString() {
-        StringBuilder builder = appendTo(new StringBuilder());
-        if (pivot != null) {
-            builder.append(" ").append(pivot);
-        }
-        if (unPivot != null) {
-            builder.append(" ").append(unPivot);
-        }
-        return builder.toString();
+        return appendTo(appendTo(new StringBuilder()), null, null, pivot, unPivot).toString();
     }
 }

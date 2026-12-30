@@ -67,6 +67,7 @@ import net.sf.jsqlparser.statement.select.PivotQuery;
 import net.sf.jsqlparser.statement.select.UnPivotQuery;
 import net.sf.jsqlparser.statement.select.PivotVisitor;
 import net.sf.jsqlparser.statement.select.PivotXml;
+import net.sf.jsqlparser.statement.select.PivotedFromItem;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.SampleClause;
 import net.sf.jsqlparser.statement.select.Select;
@@ -637,6 +638,19 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         return builder;
     }
 
+    @Override
+    public <S> StringBuilder visit(PivotedFromItem pivotedFromItem, S context) {
+        pivotedFromItem.getInput().accept(this, context);
+        if (pivotedFromItem.getAlias() != null) {
+            builder.append(pivotedFromItem.getAlias());
+        }
+        if (pivotedFromItem.getSampleClause() != null) {
+            builder.append(pivotedFromItem.getSampleClause());
+        }
+        deparsePivots(pivotedFromItem.getPivot(), pivotedFromItem.getUnPivot(), context);
+        return builder;
+    }
+
     /** Appends the PIVOT and UNPIVOT clauses of a FROM item in the order they are applied. */
     private <S> void deparsePivots(Pivot pivot, UnPivot unpivot, S context) {
         boolean unpivotFirst = unpivot != null && unpivot.isBeforePivot();
@@ -890,12 +904,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
     public <S> StringBuilder visit(TableFunction tableFunction, S context) {
         tableFunction.appendTo(builder,
                 expression -> expression.accept(expressionVisitor, context));
-        if (tableFunction.getPivot() != null) {
-            visit(tableFunction.getPivot(), context);
-        }
-        if (tableFunction.getUnPivot() != null) {
-            visit(tableFunction.getUnPivot(), context);
-        }
+        deparsePivots(tableFunction.getPivot(), tableFunction.getUnPivot(), context);
         return builder;
     }
 

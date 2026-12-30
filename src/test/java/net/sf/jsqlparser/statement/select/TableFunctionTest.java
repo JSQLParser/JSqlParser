@@ -101,4 +101,14 @@ class TableFunctionTest {
                 "SELECT u.quarter, u.amount FROM dbo.GetSales(2025) AS s UNPIVOT (amount FOR quarter IN (q1, q2)) AS u";
         TestUtils.assertSqlCanBeParsedAndDeparsed(unpivotSql, true);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT * FROM f(1) AS s UNPIVOT (val FOR col IN (a, b)) PIVOT (max(val) FOR name IN (1))",
+            "SELECT * FROM f(1) AS s PIVOT XML (max(val) FOR name IN (ANY))",
+            "SELECT * FROM f(1) AS s PIVOT (max(a) FOR b IN (1)) p1 PIVOT (max(c) FOR d IN (3)) p2"
+    })
+    void testTableFunctionWithSeveralPivots(String sqlStr) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+    }
 }

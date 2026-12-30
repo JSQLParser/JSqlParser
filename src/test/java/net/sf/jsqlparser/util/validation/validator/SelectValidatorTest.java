@@ -317,6 +317,7 @@ public class SelectValidatorTest extends ValidationTestAsserts {
             "SELECT a FROM t FETCH FIRST upper(a) ROWS ONLY",
             "SELECT a FROM t UNION SELECT b FROM u LIMIT upper(a)",
             "SELECT * FROM t PIVOT (max(upper(a)) FOR b IN (1))",
+            "SELECT * FROM t UNPIVOT (a FOR b IN (c)) UNPIVOT (d FOR e IN (f)) PIVOT (max(a) FOR b IN (1))",
             "SELECT * FROM (a JOIN b ON a.id = b.id) PIVOT (sum(n) FOR k IN (1, 2))",
             "SELECT a FROM t LATERAL VIEW explode(b) v AS c",
             "SELECT a FROM t JOIN u APPROX NEAREST 2 BY SIMILARITY upper(a)"})
