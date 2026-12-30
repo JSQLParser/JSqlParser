@@ -44,6 +44,15 @@ public class AllColumns extends ASTNodeAccessImpl implements Expression {
         return this;
     }
 
+    /** Every expression carried by the transformers, as in {@code * REPLACE (f() AS id)}. */
+    public List<Expression> getAllExpressions() {
+        List<Expression> expressions = new ArrayList<>();
+        for (ColumnsTransformer transformer : getTransformers()) {
+            transformer.collectExpressions(expressions);
+        }
+        return expressions;
+    }
+
     public StringBuilder appendTo(StringBuilder builder) {
         builder.append("*");
         for (ColumnsTransformer transformer : getTransformers()) {
