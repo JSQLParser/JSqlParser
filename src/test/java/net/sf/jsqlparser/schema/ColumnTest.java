@@ -108,8 +108,8 @@ public class ColumnTest {
     }
 
     @ParameterizedTest
-    @MethodSource("wholeQuotedNames")
-    void testWholeQuotedDottedNames(String name, String expected, List<String> tableParts,
+    @MethodSource("wholeBacktickNames")
+    void testWholeBacktickDottedNames(String name, String expected, List<String> tableParts,
             String columnName) throws JSQLParserException {
         assertColumn(new Column(name), expected, tableParts, columnName);
         PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse("SELECT " + name + " FROM t1",
@@ -117,6 +117,22 @@ public class ColumnTest {
         assertColumn(select.getSelectItem(0).getExpression(Column.class), expected, tableParts,
                 columnName);
         assertStatementCanBeDeparsedAs(select, "SELECT " + expected + " FROM t1");
+    }
+
+    /** Only BigQuery's backticks hold a qualified name; elsewhere a dot is part of the name. */
+    @ParameterizedTest
+    @ValueSource(strings = {"\"Int. Smoothing\"", "\"t1.id\"", "[t1.id]", "\"s.t1.id\"",
+            "[s.t1.id]", "\"a.\"", "\"a\"\".b\""})
+    void testQuotedNamesKeepTheirDots(String name) throws JSQLParserException {
+        Column column = new Column(name);
+        assertEquals(name, column.getColumnName());
+        assertNull(column.getTable());
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse("SELECT " + name + " FROM t1",
+                parser -> parser.withSquareBracketQuotation(true));
+        column = select.getSelectItem(0).getExpression(Column.class);
+        assertEquals(name, column.getColumnName());
+        assertNull(column.getTable());
+        assertStatementCanBeDeparsedAs(select, "SELECT " + name + " FROM t1");
     }
 
     @ParameterizedTest
@@ -256,16 +272,10 @@ public class ColumnTest {
                         List.of("\"table\"", "\"dataset\"", "\"project\"")));
     }
 
-    static Stream<Arguments> wholeQuotedNames() {
+    static Stream<Arguments> wholeBacktickNames() {
         return Stream.of(
                 Arguments.of("`t1.id`", "\"t1\".\"id\"", List.of("\"t1\""), "\"id\""),
-                Arguments.of("\"t1.id\"", "\"t1\".\"id\"", List.of("\"t1\""), "\"id\""),
-                Arguments.of("[t1.id]", "\"t1\".\"id\"", List.of("\"t1\""), "\"id\""),
                 Arguments.of("`s.t1.id`", "\"s\".\"t1\".\"id\"", List.of("\"t1\"", "\"s\""),
-                        "\"id\""),
-                Arguments.of("\"s.t1.id\"", "\"s\".\"t1\".\"id\"", List.of("\"t1\"", "\"s\""),
-                        "\"id\""),
-                Arguments.of("[s.t1.id]", "\"s\".\"t1\".\"id\"", List.of("\"t1\"", "\"s\""),
                         "\"id\""));
     }
 

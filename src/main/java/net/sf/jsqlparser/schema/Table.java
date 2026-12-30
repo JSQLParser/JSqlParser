@@ -10,7 +10,6 @@
 package net.sf.jsqlparser.schema;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -88,8 +87,9 @@ public class Table extends ASTNodeAccessImpl
     /**
      * Instantiates a new Table.
      *
-     * Sets the table name, splitting it into parts (catalog, schema, name) on `.` dots when quoted
-     * unless the system property `SPLIT_NAMES_ON_DELIMITER` points to `FALSE`
+     * Sets the table name, splitting a qualified name such as `catalog.schema.name` into its parts
+     * unless the system property `SPLIT_NAMES_ON_DELIMITER` points to `FALSE`. A dot inside double
+     * quotes or brackets belongs to the name, see {@link MultiPartName#splitNameParts(String)}.
      *
      * @param name the table name, optionally quoted
      */
@@ -211,37 +211,15 @@ public class Table extends ASTNodeAccessImpl
             return this;
         }
 
-        // BigQuery seems to allow things like: `catalogName.schemaName.tableName` in only one pair
-        // of quotes
-        // however, some people believe that Dots in Names are a good idea, so provide a switch-off
-        boolean splitNamesOnDelimiter = System.getProperty("SPLIT_NAMES_ON_DELIMITER") == null ||
-                !List
-                        .of("0", "N", "n", "FALSE", "false", "OFF", "off")
-                        .contains(System.getProperty("SPLIT_NAMES_ON_DELIMITER"));
-
-        if (MultiPartName.isQuoted(schemaName) && schemaName.contains(".")
-                && splitNamesOnDelimiter) {
-            String[] parts = MultiPartName.unquote(schemaName).split("\\.");
-            switch (parts.length) {
+        if (schemaName.contains(".") && MultiPartName.isSplitNamesOnDelimiter()) {
+            List<String> parts = MultiPartName.splitNameParts(schemaName);
+            switch (parts.size()) {
                 case 2:
-                    setIndex(DATABASE_IDX, "\"" + parts[0] + "\"");
-                    setIndex(SCHEMA_IDX, "\"" + parts[1] + "\"");
+                    setIndex(DATABASE_IDX, parts.get(0));
+                    setIndex(SCHEMA_IDX, parts.get(1));
                     break;
                 case 1:
-                    setIndex(SCHEMA_IDX, "\"" + parts[0] + "\"");
-                    break;
-                default:
-                    throw new RuntimeException("Invalid schema name: " + schemaName);
-            }
-        } else if (schemaName.contains(".") && splitNamesOnDelimiter) {
-            String[] parts = MultiPartName.unquote(schemaName).split("\\.");
-            switch (parts.length) {
-                case 2:
-                    setIndex(DATABASE_IDX, parts[0]);
-                    setIndex(SCHEMA_IDX, parts[1]);
-                    break;
-                case 1:
-                    setIndex(SCHEMA_IDX, parts[0]);
+                    setIndex(SCHEMA_IDX, parts.get(0));
                     break;
                 default:
                     throw new RuntimeException("Invalid schema name: " + schemaName);
@@ -269,38 +247,26 @@ public class Table extends ASTNodeAccessImpl
 
 
     /**
-     * Sets the table name, splitting it into parts (catalog, schema, name) on `.` dots when quoted
-     * unless the system property `SPLIT_NAMES_ON_DELIMITER` points to `FALSE`
+     * Sets the table name, splitting a qualified name such as `catalog.schema.name` into its parts
+     * unless the system property `SPLIT_NAMES_ON_DELIMITER` points to `FALSE`. A dot inside double
+     * quotes or brackets belongs to the name, see {@link MultiPartName#splitNameParts(String)}.
      *
      * @param name the table name, optionally quoted
      */
     public void setName(String name) {
-        // BigQuery seems to allow things like: `catalogName.schemaName.tableName` in only one pair
-        // of quotes
-        // however, some people believe that Dots in Names are a good idea, so provide a switch-off
-        boolean splitNamesOnDelimiter = System.getProperty("SPLIT_NAMES_ON_DELIMITER") == null ||
-                !List
-                        .of("0", "N", "n", "FALSE", "false", "OFF", "off")
-                        .contains(System.getProperty("SPLIT_NAMES_ON_DELIMITER"));
-
-        setName(name, splitNamesOnDelimiter);
+        setName(name, MultiPartName.isSplitNamesOnDelimiter());
     }
 
     public void setName(String name, boolean splitNamesOnDelimiter) {
-        if (MultiPartName.isQuoted(name) && name.contains(".") && splitNamesOnDelimiter) {
-            partItems.clear();
-            partDelimiters.clear();
-            for (String unquotedIdentifier : MultiPartName.unquote(name).split("\\.")) {
-                partItems.add("\"" + unquotedIdentifier + "\"");
-            }
-            Collections.reverse(partItems);
-        } else if (name.contains(".") && splitNamesOnDelimiter) {
-            partItems.clear();
-            partDelimiters.clear();
-            partItems.addAll(Arrays.asList(MultiPartName.unquote(name).split("\\.")));
-            Collections.reverse(partItems);
+        List<String> parts = name.contains(".") && splitNamesOnDelimiter
+                ? MultiPartName.splitNameParts(name)
+                : Collections.singletonList(name);
+        if (parts.size() == 1) {
+            setIndex(NAME_IDX, parts.get(0));
         } else {
-            setIndex(NAME_IDX, name);
+            partItems = new ArrayList<>(parts);
+            partDelimiters.clear();
+            Collections.reverse(partItems);
         }
     }
 

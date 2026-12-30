@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
 
@@ -126,6 +127,29 @@ public class TableTest {
         assertNull(table.getUnquotedDatabaseName());
         assertEquals("s", table.getUnquotedSchemaName());
         assertEquals("t", table.getUnquotedName());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\"s.t\"", "[s.t]", "\"d.s.t\"", "\"t.\""})
+    void testQuotedNamesKeepTheirDots(String name) {
+        Table table = new Table(name);
+        assertEquals(name, table.getName());
+        assertNull(table.getSchemaName());
+        assertEquals(name, table.getFullyQualifiedName());
+
+        table = new Table("t").setSchemaName(name);
+        assertEquals(name, table.getSchemaName());
+        assertNull(table.getDatabaseName());
+        assertEquals(name + ".t", table.getFullyQualifiedName());
+    }
+
+    @Test
+    void testQualifiedQuotedNameKeepsItsQuotes() {
+        Table table = new Table("\"a.b\".[c].t");
+        assertEquals("\"a.b\"", table.getDatabaseName());
+        assertEquals("[c]", table.getSchemaName());
+        assertEquals("t", table.getName());
+        assertEquals("\"a.b\".[c].t", table.getFullyQualifiedName());
     }
 
     @Test

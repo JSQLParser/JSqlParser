@@ -118,6 +118,41 @@ public interface MultiPartName {
         return parts;
     }
 
+    /**
+     * Splits a written name into its parts at the dots outside quoted identifiers, dropping empty
+     * trailing parts. A name in a single pair of backticks is split at the dots inside as well,
+     * since BigQuery writes {@code `project.dataset.table`}; its parts are returned in double
+     * quotes. In every other quotation a dot belongs to the identifier, so {@code "a.b"} and
+     * {@code [a.b]} are one part.
+     *
+     * @param name the name as written
+     * @return the parts from left to right, with their quotes
+     */
+    static List<String> splitNameParts(String name) {
+        List<String> parts = splitQualifiedName(name);
+        while (!parts.isEmpty() && parts.get(parts.size() - 1).isEmpty()) {
+            parts.remove(parts.size() - 1);
+        }
+        if (parts.size() == 1 && name.charAt(0) == '`' && name.contains(".")) {
+            parts.clear();
+            for (String identifier : unquote(name).split("\\.")) {
+                parts.add("\"" + identifier + "\"");
+            }
+        }
+        return parts;
+    }
+
+    /**
+     * Whether names are split at dots, which is the default. The system property
+     * {@code SPLIT_NAMES_ON_DELIMITER} switches it off with {@code 0}, {@code N}, {@code FALSE} or
+     * {@code OFF}.
+     */
+    static boolean isSplitNamesOnDelimiter() {
+        String value = System.getProperty("SPLIT_NAMES_ON_DELIMITER");
+        return value == null
+                || !List.of("0", "N", "n", "FALSE", "false", "OFF", "off").contains(value);
+    }
+
     private static boolean isLeadingQuote(char c) {
         return c == '"' || c == '[' || c == '`';
     }

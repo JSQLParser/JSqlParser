@@ -141,29 +141,19 @@ public class Column extends ASTNodeAccessImpl implements Expression, MultiPartNa
     }
 
     public void setColumnName(String name) {
-        // BigQuery seems to allow things like: `catalogName.schemaName.tableName` in only one pair
-        // of quotes
-        // however, some people believe that Dots in Names are a good idea, so provide a switch-off
-        boolean splitNamesOnDelimiter = System.getProperty("SPLIT_NAMES_ON_DELIMITER") == null ||
-                !List
-                        .of("0", "N", "n", "FALSE", "false", "OFF", "off")
-                        .contains(System.getProperty("SPLIT_NAMES_ON_DELIMITER"));
-
-        setName(name, splitNamesOnDelimiter);
+        setName(name, MultiPartName.isSplitNamesOnDelimiter());
     }
 
+    /**
+     * Sets the column name, optionally splitting off the table it is qualified with.
+     *
+     * @param name the column name as written
+     * @param splitNamesOnDelimiter whether to split the name at dots, see
+     *        {@link MultiPartName#splitNameParts(String)}
+     */
     public void setName(String name, boolean splitNamesOnDelimiter) {
         if (name.contains(".") && splitNamesOnDelimiter) {
-            List<String> parts = MultiPartName.splitQualifiedName(name);
-            while (!parts.isEmpty() && parts.get(parts.size() - 1).isEmpty()) {
-                parts.remove(parts.size() - 1);
-            }
-            if (parts.size() == 1 && MultiPartName.isQuoted(name)) {
-                parts.clear();
-                for (String identifier : MultiPartName.unquote(name).split("\\.")) {
-                    parts.add("\"" + identifier + "\"");
-                }
-            }
+            List<String> parts = MultiPartName.splitNameParts(name);
             switch (parts.size()) {
                 case 3:
                     this.table = new Table(parts.subList(0, 2));
