@@ -1689,6 +1689,9 @@ public class AlterExpression implements Serializable {
         if (hasColumn) {
             b.append("COLUMN ");
         }
+        if (usingIfExists) {
+            b.append("IF EXISTS ");
+        }
         if (columnDropDefaultList != null && !columnDropDefaultList.isEmpty()) {
             b.append(PlainSelect.getStringList(columnDropDefaultList));
         } else if (columnSetDefaultList != null && !columnSetDefaultList.isEmpty()) {
@@ -2007,13 +2010,13 @@ public class AlterExpression implements Serializable {
                 b.append(", ").append(constraint);
             }
         } else if (getColumnSetNotNullList() != null) {
-            b.append("COLUMN ");
+            appendColumnKeyword(b);
             b.append(PlainSelect.getStringList(columnSetNotNullList));
         } else if (getColumnDropNotNullList() != null) {
-            b.append("COLUMN ");
+            appendColumnKeyword(b);
             b.append(PlainSelect.getStringList(columnDropNotNullList));
         } else if (columnDropDefaultList != null && !columnDropDefaultList.isEmpty()) {
-            b.append("COLUMN ");
+            appendColumnKeyword(b);
             b.append(PlainSelect.getStringList(columnDropDefaultList));
         } else if (constraintName != null) {
             b.append("CONSTRAINT ");
@@ -2036,6 +2039,13 @@ public class AlterExpression implements Serializable {
         }
         if (getUseEqual()) {
             b.append('=');
+        }
+    }
+
+    private void appendColumnKeyword(StringBuilder b) {
+        b.append("COLUMN ");
+        if (usingIfExists) {
+            b.append("IF EXISTS ");
         }
     }
 
