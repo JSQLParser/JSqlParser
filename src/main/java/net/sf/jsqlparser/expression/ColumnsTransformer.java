@@ -134,7 +134,7 @@ public class ColumnsTransformer extends ASTNodeAccessImpl {
         return this;
     }
 
-    void collectExpressions(List<Expression> expressions) {
+    public void collectExpressions(List<Expression> expressions) {
         switch (type) {
             case APPLY:
                 if (applyExpression != null) {

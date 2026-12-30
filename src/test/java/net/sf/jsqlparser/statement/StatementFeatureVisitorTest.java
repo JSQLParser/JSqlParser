@@ -424,6 +424,38 @@ class StatementFeatureVisitorTest {
             assertThat(f.getUnresolvedReferences()).contains("nextval");
         }
 
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
+                "SELECT * REPLACE (nextval('s') AS id) FROM t",
+                "SELECT t.* REPLACE (nextval('s') AS id) FROM t",
+                "SELECT * APPLY(x -> nextval('s')) FROM t",
+                "SELECT * REPLACE (s.nextval AS id) FROM t"
+        })
+        void starTransformerExpressionsAreAnalysed(String sql) throws JSQLParserException {
+            StatementFeatures f = analyse(sql);
+
+            assertThat(f.mayModifyData()).as(sql).isTrue();
+            assertThat(f.getUnresolvedReferences()).as(sql).contains("nextval");
+        }
+
+        @Test
+        void dataModifyingCteInsideStarReplaceModifiesData() throws JSQLParserException {
+            StatementFeatures f = analyse(
+                    "SELECT * REPLACE ((WITH c AS (DELETE FROM emp RETURNING id) "
+                            + "SELECT id FROM c) AS id) FROM t");
+
+            assertThat(f.mayModifyData()).isTrue();
+            assertThat(f.is(StmtFeature.MODIFIES_DATA)).isTrue();
+        }
+
+        @Test
+        void pureStarReplaceStaysReadOnly() throws JSQLParserException {
+            StatementFeatures f = analyse("SELECT * REPLACE (id + 1 AS id) FROM t");
+
+            assertThat(f.mayModifyData()).isFalse();
+            assertThat(f.getUnresolvedReferences()).isEmpty();
+        }
+
         @Test
         void allowListCollapsesTheUncertainty() throws JSQLParserException {
             StatementFeatures f = analyse("SELECT upper(name) FROM t", "upper");

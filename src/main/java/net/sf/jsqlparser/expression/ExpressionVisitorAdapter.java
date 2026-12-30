@@ -661,12 +661,14 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(AllColumns allColumns, S context) {
-        return applyExpression(allColumns, context);
+        // The transformers carry evaluated expressions, as in * REPLACE (f() AS id)
+        // and * APPLY(x -> f(x)); a visitor that stops at the star never sees them.
+        return visitExpressions(allColumns, context, allColumns.getAllExpressions());
     }
 
     @Override
     public <S> T visit(AllTableColumns allTableColumns, S context) {
-        return applyExpression(allTableColumns, context);
+        return visitExpressions(allTableColumns, context, allTableColumns.getAllExpressions());
     }
 
     @Override
