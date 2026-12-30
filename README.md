@@ -94,7 +94,7 @@ implementation("com.manticore-projects.jsqlformatter:jsqlparser:+")
 <dependency>
     <groupId>com.github.jsqlparser</groupId>
     <artifactId>jsqlparser</artifactId>
-    <version>5.3</version>
+    <version>5.4</version>
 </dependency>
 ```
 
