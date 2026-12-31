@@ -34,6 +34,8 @@ import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.operators.relational.ExistsExpression;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
+import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
+import net.sf.jsqlparser.parser.CCJSqlParser;
 import net.sf.jsqlparser.parser.CCJSqlParserManager;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
@@ -48,6 +50,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 public class InsertTest {
@@ -1156,11 +1159,43 @@ public class InsertTest {
     })
     void testInsertOverwriteWithoutTableKeyword(String sqlStr, String table)
             throws JSQLParserException {
-        Insert insert = (Insert) assertSqlCanBeParsedAndDeparsed(sqlStr);
-        assertEquals(table, insert.getTable().getFullyQualifiedName());
-        assertNull(insert.getTable().getAlias());
+        for (Dialect dialect : new Dialect[] {null, Dialect.DATABRICKS}) {
+            Insert insert = (Insert) assertSqlCanBeParsedAndDeparsed(sqlStr, true,
+                    parser -> withDialect(parser, dialect));
+            assertEquals(table, insert.getTable().getFullyQualifiedName());
+            assertNull(insert.getTable().getAlias());
+            assertTrue(insert.isOverwrite());
+            assertFalse(insert.isTableKeyword());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Dialect.class, mode = EnumSource.Mode.EXCLUDE, names = "DATABRICKS")
+    void testInsertOverwriteNeedsTableKeywordInOtherDialects(Dialect dialect)
+            throws JSQLParserException {
+        for (String sqlStr : new String[] {
+                "INSERT OVERWRITE db.t SELECT * FROM a",
+                "INSERT OVERWRITE t PARTITION (pt1 = 'pt1', pt2) SELECT * FROM a"}) {
+            assertThrows(JSQLParserException.class,
+                    () -> CCJSqlParserUtil.parse(sqlStr, parser -> withDialect(parser, dialect)),
+                    sqlStr);
+        }
+
+        Insert insert = (Insert) CCJSqlParserUtil.parse("INSERT OVERWRITE t SELECT * FROM a",
+                parser -> withDialect(parser, dialect));
+        assertEquals("OVERWRITE", insert.getTable().getName());
+        assertFalse(insert.isOverwrite());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Dialect.class)
+    void testInsertOverwriteTableInEveryDialect(Dialect dialect) throws JSQLParserException {
+        Insert insert = (Insert) assertSqlCanBeParsedAndDeparsed(
+                "INSERT OVERWRITE TABLE t SELECT * FROM a", true,
+                parser -> withDialect(parser, dialect));
+        assertEquals("t", insert.getTable().getName());
         assertTrue(insert.isOverwrite());
-        assertFalse(insert.isTableKeyword());
+        assertTrue(insert.isTableKeyword());
     }
 
     @ParameterizedTest
@@ -1174,9 +1209,16 @@ public class InsertTest {
             "INSERT overwrite SELECT * FROM a"
     })
     void testInsertIntoTableNamedOverwrite(String sqlStr) throws JSQLParserException {
-        Insert insert = (Insert) CCJSqlParserUtil.parse(sqlStr);
-        assertEquals("overwrite", insert.getTable().getName());
-        assertFalse(insert.isOverwrite());
+        for (Dialect dialect : new Dialect[] {null, Dialect.DATABRICKS}) {
+            Insert insert = (Insert) CCJSqlParserUtil.parse(sqlStr,
+                    parser -> withDialect(parser, dialect));
+            assertEquals("overwrite", insert.getTable().getName());
+            assertFalse(insert.isOverwrite());
+        }
+    }
+
+    private static CCJSqlParser withDialect(CCJSqlParser parser, Dialect dialect) {
+        return dialect == null ? parser : parser.withDialect(dialect);
     }
 
     @Test

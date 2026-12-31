@@ -1697,14 +1697,20 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     /**
      * Whether OVERWRITE is the keyword of {@code INSERT OVERWRITE [TABLE] t}. It is not reserved,
      * so it can also be the target of an INSERT without INTO, as in
-     * {@code INSERT overwrite VALUES (1)}.
+     * {@code INSERT overwrite VALUES (1)}. TABLE is optional in the DATABRICKS dialect and without
+     * a dialect.
      */
     private boolean isInsertOverwriteAhead() {
         if (getToken(1).kind != K_OVERWRITE) {
             return false;
         }
         int kind = getToken(2).kind;
-        return (NameKeywords.isBaseName(kind) || NameKeywords.isNonReserved(kind))
+        if (kind == K_TABLE) {
+            return true;
+        }
+        String dialect = getAsString(Feature.dialect);
+        return (dialect == null || Dialect.DATABRICKS.name().equals(dialect))
+                && (NameKeywords.isBaseName(kind) || NameKeywords.isNonReserved(kind))
                 && kind != K_OVERRIDING && kind != K_BY && kind != K_PARTITION;
     }
 
