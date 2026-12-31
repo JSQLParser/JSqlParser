@@ -47,6 +47,7 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 public class InsertTest {
@@ -1139,6 +1140,42 @@ public class InsertTest {
         assertEquals(2, insert.getPartitions().size());
         assertEquals("pt1", insert.getPartitions().get(0).getColumn().getColumnName());
         assertEquals("'pt1'", insert.getPartitions().get(0).getValue().toString());
+        assertFalse(insert.isOverwrite());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '#', value = {
+            "INSERT OVERWRITE t SELECT * FROM a | t",
+            "INSERT OVERWRITE db.t SELECT * FROM a | db.t",
+            "INSERT OVERWRITE `t` SELECT * FROM a | `t`",
+            "INSERT OVERWRITE date SELECT * FROM a | date",
+            "INSERT OVERWRITE t (c1, c2) VALUES (1, 2) | t",
+            "INSERT OVERWRITE t PARTITION (pt1 = 'pt1', pt2) SELECT * FROM a | t",
+            "INSERT OVERWRITE t BY NAME SELECT * FROM a | t",
+            "INSERT OVERWRITE t WITH w AS (SELECT * FROM a) SELECT * FROM w | t"
+    })
+    void testInsertOverwriteWithoutTableKeyword(String sqlStr, String table)
+            throws JSQLParserException {
+        Insert insert = (Insert) assertSqlCanBeParsedAndDeparsed(sqlStr);
+        assertEquals(table, insert.getTable().getFullyQualifiedName());
+        assertNull(insert.getTable().getAlias());
+        assertTrue(insert.isOverwrite());
+        assertFalse(insert.isTableKeyword());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "INSERT INTO overwrite SELECT * FROM a",
+            "INSERT INTO overwrite o VALUES (1)",
+            "INSERT overwrite VALUES (1)",
+            "INSERT overwrite (c1) VALUES (1)",
+            "INSERT overwrite PARTITION (p0) VALUES (1)",
+            "INSERT overwrite SET c1 = 1",
+            "INSERT overwrite SELECT * FROM a"
+    })
+    void testInsertIntoTableNamedOverwrite(String sqlStr) throws JSQLParserException {
+        Insert insert = (Insert) CCJSqlParserUtil.parse(sqlStr);
+        assertEquals("overwrite", insert.getTable().getName());
         assertFalse(insert.isOverwrite());
     }
 

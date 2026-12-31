@@ -1359,4 +1359,10 @@ public class TablesNamesFinderTest {
         assertEquals(Set.of("emp", "dept"), TablesNamesFinder.findTables(
                 "SELECT id FROM OLD TABLE (DELETE FROM emp WHERE dept IN (SELECT id FROM dept))"));
     }
+
+    @Test
+    void testInsertOverwriteWithoutTableKeyword() throws JSQLParserException {
+        assertEquals(Set.of("t", "a"),
+                TablesNamesFinder.findTables("INSERT OVERWRITE t SELECT * FROM a"));
+    }
 }
