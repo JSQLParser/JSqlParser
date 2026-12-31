@@ -92,6 +92,18 @@ public class StatementsTest {
     }
 
     @Test
+    void recoversAfterInvalidIntervalQualifier() throws ParseException {
+        CCJSqlParser parser =
+                new CCJSqlParser("SELECT INTERVAL '1' SECOND(2,3) TO SECOND(4); SELECT 1");
+        Statements statements = parser.withErrorRecovery().Statements();
+
+        assertEquals(2, statements.size());
+        assertNull(statements.get(0));
+        assertEquals("SELECT 1", statements.get(1).toString());
+        assertEquals(1, parser.getParseErrors().size());
+    }
+
+    @Test
     public void testStatementsErrorRecovery4() throws JSQLParserException {
         Statements statements = CCJSqlParserUtil.parseStatements(
                 "select * from mytable; shutdown defrag; select * from mytable2; select 4 from dual;",
