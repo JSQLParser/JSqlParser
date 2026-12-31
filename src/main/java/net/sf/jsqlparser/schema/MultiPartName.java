@@ -136,7 +136,8 @@ public interface MultiPartName {
         if (parts.size() == 1 && name.charAt(0) == '`' && name.contains(".")) {
             parts.clear();
             for (String identifier : unquote(name).split("\\.")) {
-                parts.add("\"" + identifier + "\"");
+                // a double quote inside the backticks must not close the new quoting
+                parts.add("\"" + identifier.replace("\"", "\"\"") + "\"");
             }
         }
         return parts;
@@ -177,7 +178,7 @@ public interface MultiPartName {
 
         while (matcher.find()) {
             sb.append(input, lastEnd, matcher.start()); // text before match
-            sb.append('"').append(matcher.group(1)).append('"'); // replace with double quotes
+            sb.append('"').append(matcher.group(1).replace("\"", "\"\"")).append('"');
             lastEnd = matcher.end();
         }
 
