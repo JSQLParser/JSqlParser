@@ -135,7 +135,7 @@ public interface MultiPartName {
         }
         if (parts.size() == 1 && name.charAt(0) == '`' && name.contains(".")) {
             parts.clear();
-            for (String identifier : unquote(name).split("\\.")) {
+            for (String identifier : decodeIdentifier(name).split("\\.")) {
                 // a double quote inside the backticks must not close the new quoting
                 parts.add("\"" + identifier.replace("\"", "\"\"") + "\"");
             }

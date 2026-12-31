@@ -64,5 +64,11 @@ class MultiPartNameTest {
                 new Table("`a\"b.c`").getFullyQualifiedName());
         assertEquals("\"a\"\"b\"",
                 MultiPartName.replaceBackticksWithDoubleQuotes("`a\"b`"));
+        // a doubled backtick is one backtick in the name, and a trailing double quote
+        // belongs to the name too; neither may be eaten by stripping the outer quotes
+        assertEquals(List.of("\"a`b\"", "\"c\""),
+                MultiPartName.splitNameParts("`a``b.c`"));
+        assertEquals(List.of("\"a\"", "\"b\"\"\""),
+                MultiPartName.splitNameParts("`a.b\"`"));
     }
 }
