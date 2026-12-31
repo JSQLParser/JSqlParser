@@ -1268,6 +1268,17 @@ public class AlterTest {
         assertFalse(alter.getAlterExpressions().get(1).isUsingIfExists());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ALTER TABLE t ADD COLUMN IF NOT EXISTS (c INT, d INT)",
+            "ALTER TABLE t ADD COLUMN IF NOT EXISTS (c INT)",
+            "ALTER TABLE t ADD IF NOT EXISTS (c INT, d INT)",
+            "ALTER TABLE t ADD COLUMNS IF NOT EXISTS (c INT, d INT)"})
+    public void testAddColumnListIfNotExists(String sql) throws JSQLParserException {
+        Alter alter = (Alter) assertSqlCanBeParsedAndDeparsed(sql);
+        assertTrue(alter.getAlterExpressions().get(0).isUseIfNotExists());
+    }
+
     @Test
     public void testIssue2027() throws JSQLParserException {
         String sql = "ALTER TABLE `foo_bar` ADD COLUMN `baz` text";

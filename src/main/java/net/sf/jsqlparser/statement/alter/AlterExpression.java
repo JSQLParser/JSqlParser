@@ -1975,18 +1975,23 @@ public class AlterExpression implements Serializable {
                     b.append(optionalSpecifier).append(" ");
                 }
                 b.append(columnOldName).append(" ");
-            } else if (colDataTypeList.size() > 1 && !bareAddList) {
-                b.append("(");
             } else {
-                if (hasColumn) {
-                    b.append("COLUMN ");
-                } else if (hasColumns) {
-                    b.append("COLUMNS ");
+                boolean columnList = colDataTypeList.size() > 1 && !bareAddList;
+                // a list without IF [NOT] EXISTS is written without the optional COLUMN
+                if (!columnList || usingIfExists || useIfNotExists) {
+                    if (hasColumn) {
+                        b.append("COLUMN ");
+                    } else if (hasColumns) {
+                        b.append("COLUMNS ");
+                    }
+                    if (usingIfExists) {
+                        b.append("IF EXISTS ");
+                    } else if (useIfNotExists) {
+                        b.append("IF NOT EXISTS ");
+                    }
                 }
-                if (usingIfExists) {
-                    b.append("IF EXISTS ");
-                } else if (useIfNotExists) {
-                    b.append("IF NOT EXISTS ");
+                if (columnList) {
+                    b.append("(");
                 }
             }
             if (useBrackets && colDataTypeList.size() == 1) {
