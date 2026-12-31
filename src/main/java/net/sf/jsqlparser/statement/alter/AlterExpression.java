@@ -1768,6 +1768,9 @@ public class AlterExpression implements Serializable {
                     b.append(" CONSTRAINT ");
                     break;
             }
+            if (usingIfExists) {
+                b.append("IF EXISTS ");
+            }
             b.append(getOldIndex().getName()).append(" TO ").append(getIndex().getName());
         } else {
             b.append("RENAME");
@@ -1790,6 +1793,9 @@ public class AlterExpression implements Serializable {
             case DROP_FOREIGN_KEY:
                 b.append("DROP FOREIGN KEY ");
                 if (constraintName != null) {
+                    if (usingIfExists) {
+                        b.append("IF EXISTS ");
+                    }
                     b.append(constraintName);
                 } else {
                     b.append('(').append(PlainSelect.getStringList(dropColumns)).append(')');
@@ -1971,6 +1977,9 @@ public class AlterExpression implements Serializable {
                 if (optionalSpecifier != null) {
                     b.append(optionalSpecifier).append(" ");
                 }
+                if (usingIfExists) {
+                    b.append("IF EXISTS ");
+                }
                 b.append(columnOldName).append(" ");
             } else if (colDataTypeList.size() > 1 && !bareAddList) {
                 b.append("(");
@@ -2024,7 +2033,11 @@ public class AlterExpression implements Serializable {
         } else if (constraint != null) {
             b.append(constraint);
         } else if (index != null) {
-            b.append(index);
+            if (operation == AlterOperation.DROP && usingIfExists) {
+                b.append(index.getType()).append(" IF EXISTS ").append(index.getName());
+            } else {
+                b.append(index);
+            }
         }
         if (b.length() == keywordEnd + 1) {
             // a keyword without payload, such as FORCE, ends without a separator

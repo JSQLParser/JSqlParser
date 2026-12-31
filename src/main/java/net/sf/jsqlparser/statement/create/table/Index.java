@@ -215,6 +215,9 @@ public class Index extends NamedTableElement implements KeyColumnSource, IndexOp
                 .endsWith(indexKeyword.toUpperCase(java.util.Locale.ROOT)))) {
             appendWord(sql, start, indexKeyword);
         }
+        if (isIfNotExists()) {
+            appendWord(sql, start, "IF NOT EXISTS");
+        }
         if (getName() != null) {
             appendWord(sql, start, getName());
         }

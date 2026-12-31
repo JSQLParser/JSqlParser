@@ -16,6 +16,7 @@ import java.util.List;
 /** The optional, possibly qualified name of an index or a constraint. */
 public abstract class NamedTableElement implements TableElement {
     private final List<String> name = new ArrayList<>();
+    private boolean ifNotExists;
 
     public String getName() {
         return name.isEmpty() ? null : String.join(".", name);
@@ -35,5 +36,14 @@ public abstract class NamedTableElement implements TableElement {
 
     public List<String> getNameParts() {
         return Collections.unmodifiableList(name);
+    }
+
+    /** Whether MariaDB's IF NOT EXISTS is written before the name of an index or a key. */
+    public boolean isIfNotExists() {
+        return ifNotExists;
+    }
+
+    public void setIfNotExists(boolean value) {
+        ifNotExists = value;
     }
 }

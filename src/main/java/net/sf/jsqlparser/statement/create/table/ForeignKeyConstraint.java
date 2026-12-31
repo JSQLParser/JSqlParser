@@ -158,6 +158,9 @@ public class ForeignKeyConstraint extends NamedConstraint implements KeyColumnSo
     public void appendTo(StringBuilder b, Consumer<Expression> expressionPrinter) {
         appendConstraintPrefixTo(b);
         b.append(getType());
+        if (isIfNotExists()) {
+            b.append(" IF NOT EXISTS");
+        }
         if (indexName != null) {
             b.append(' ').append(indexName);
         }
