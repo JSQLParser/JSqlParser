@@ -7202,7 +7202,6 @@ String NonReservedWordPart2() :
 TOKEN: /* Reserved SQL Keywords and structural tokens */
 {
     <K_AT_SIGN: "@">
-|   <K_AT_V: "@V">
 |   <K_ALL:"ALL">
 |   <K_AND:"AND">
 |   <K_ANY:"ANY">
@@ -32292,7 +32291,13 @@ void DataBricksTemporalSpec(StringBuilder builder):
       [ FOR ] { SYSTEM_VERSION | VERSION } AS OF version
     }
      */
-    (tk=<K_AT_SIGN> | tk=<K_AT_V>)  { builder.append(tk.image).append(" "); }
+    (
+        tk=<K_AT_SIGN>
+        |
+        // not a token of its own, since @v is also a user variable
+        LOOKAHEAD({ "@V".equalsIgnoreCase(getToken(1).image) }) tk=<S_AT_IDENTIFIER>
+    )
+    { builder.append(tk.image).append(" "); }
     (tk=<S_CHAR_LITERAL> | tk=<S_LONG>) { builder.append(tk.image); }
     |
     [ <K_FOR> { builder.append(" FOR"); } ]
