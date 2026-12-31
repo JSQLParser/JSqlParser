@@ -169,6 +169,10 @@ public abstract class AbstractJSqlParser<P> {
         return withFeature(Feature.allowedNestingDepth, allowedNestingDepth);
     }
 
+    public P withMaxParseDepth(int maxParseDepth) {
+        return withFeature(Feature.maxParseDepth, maxParseDepth);
+    }
+
     public P withBackslashEscapeCharacter() {
         return withFeature(Feature.allowBackslashEscapeCharacter, true);
     }
