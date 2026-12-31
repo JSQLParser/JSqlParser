@@ -11,7 +11,6 @@ package net.sf.jsqlparser.expression;
 
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 
-import java.math.BigInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -20,24 +19,25 @@ import java.util.regex.Pattern;
  */
 public class JdbcParameter extends ASTNodeAccessImpl implements Expression {
 
-    private static final Pattern DOLLAR_PARAMETER = Pattern.compile("(\\$)(\\d*)");
     private String parameterCharacter = "?";
-    private BigInteger index;
+    private Integer index;
     private boolean useFixedIndex = false;
 
     public JdbcParameter() {}
 
     public JdbcParameter(Integer index, boolean useFixedIndex, String parameterCharacter) {
-        this.index = toBigInteger(index);
+        this.index = index;
         this.useFixedIndex = useFixedIndex;
         this.parameterCharacter = parameterCharacter;
 
-        // For $2 the parameter token already contains the index.
-        Matcher matcher = DOLLAR_PARAMETER.matcher(parameterCharacter);
-        if (matcher.find()) {
+        // This is needed for Parameters starting with "$" like "$2"
+        // Those will contain the index in the parameterCharacter
+        final Pattern pattern = Pattern.compile("(\\$)(\\d*)");
+        final Matcher matcher = pattern.matcher(parameterCharacter);
+        if (matcher.find() && matcher.groupCount() == 2) {
             this.useFixedIndex = true;
             this.parameterCharacter = matcher.group(1);
-            this.index = new BigInteger(matcher.group(2));
+            this.index = Integer.valueOf(matcher.group(2));
         }
     }
 
@@ -50,30 +50,11 @@ public class JdbcParameter extends ASTNodeAccessImpl implements Expression {
         return this;
     }
 
-    /**
-     * @throws ArithmeticException if the index does not fit in an int
-     * @deprecated Use {@link #getBigIntegerIndex()} for the full parameter index.
-     */
-    @Deprecated
     public Integer getIndex() {
-        return index == null ? null : index.intValueExact();
+        return index;
     }
 
     public void setIndex(Integer index) {
-        this.index = toBigInteger(index);
-    }
-
-    private static BigInteger toBigInteger(Integer index) {
-        return index == null ? null : BigInteger.valueOf(index);
-    }
-
-    public BigInteger getBigIntegerIndex() {
-        // Older subclasses may supply the index by overriding getIndex().
-        return index != null && index.bitLength() >= Integer.SIZE ? index
-                : toBigInteger(getIndex());
-    }
-
-    public void setBigIntegerIndex(BigInteger index) {
         this.index = index;
     }
 
@@ -97,11 +78,6 @@ public class JdbcParameter extends ASTNodeAccessImpl implements Expression {
 
     public JdbcParameter withIndex(Integer index) {
         this.setIndex(index);
-        return this;
-    }
-
-    public JdbcParameter withBigIntegerIndex(BigInteger index) {
-        this.setBigIntegerIndex(index);
         return this;
     }
 

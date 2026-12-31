@@ -11,32 +11,16 @@ package net.sf.jsqlparser.expression;
 
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
 
-import java.math.BigInteger;
-import java.util.Objects;
-
 public class NumericBind extends ASTNodeAccessImpl implements Expression {
 
-    private BigInteger bindId = BigInteger.ZERO;
+    private int bindId;
 
-    /**
-     * @throws ArithmeticException if the bind ID does not fit in an int
-     * @deprecated Use {@link #getBigIntegerBindId()} for the full bind ID.
-     */
-    @Deprecated
     public int getBindId() {
-        return bindId.intValueExact();
-    }
-
-    public void setBindId(int bindId) {
-        this.bindId = BigInteger.valueOf(bindId);
-    }
-
-    public BigInteger getBigIntegerBindId() {
         return bindId;
     }
 
-    public void setBigIntegerBindId(BigInteger bindId) {
-        this.bindId = Objects.requireNonNull(bindId, "bindId");
+    public void setBindId(int bindId) {
+        this.bindId = bindId;
     }
 
     @Override
@@ -51,11 +35,6 @@ public class NumericBind extends ASTNodeAccessImpl implements Expression {
 
     public NumericBind withBindId(int bindId) {
         this.setBindId(bindId);
-        return this;
-    }
-
-    public NumericBind withBigIntegerBindId(BigInteger bindId) {
-        this.setBigIntegerBindId(bindId);
         return this;
     }
 }

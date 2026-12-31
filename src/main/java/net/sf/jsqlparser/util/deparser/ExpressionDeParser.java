@@ -517,7 +517,7 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
     public <S> StringBuilder visit(JdbcParameter jdbcParameter, S context) {
         builder.append(jdbcParameter.getParameterCharacter());
         if (jdbcParameter.isUseFixedIndex()) {
-            builder.append(jdbcParameter.getBigIntegerIndex());
+            builder.append(jdbcParameter.getIndex());
         }
 
         return builder;

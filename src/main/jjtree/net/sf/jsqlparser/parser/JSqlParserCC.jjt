@@ -39,7 +39,6 @@ import net.sf.jsqlparser.statement.oracle.OracleNullStatement;
 
 import java.lang.reflect.Field;
 import java.lang.Integer;
-import java.math.BigInteger;
 
 import net.sf.jsqlparser.parser.feature.*;
 import net.sf.jsqlparser.expression.*;
@@ -726,16 +725,30 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         }
     }
 
-    private static BigInteger parseBigIntegerToken(Token token) throws ParseException {
+    /** Use the number's location even if the parser has already consumed a closing delimiter. */
+    private static Integer parseIntegerToken(Token token) throws ParseException {
         if (token == null) {
             return null;
         }
         try {
-            return new BigInteger(token.image);
+            return Integer.valueOf(token.image);
         } catch (NumberFormatException e) {
-            throw new ParseException("Invalid integer at line " + token.beginLine
-                    + ", column " + token.beginColumn + ".");
+            throw integerOutOfRange(token);
         }
+    }
+
+    /** For $N the constructor reads the index from the parameter token itself. */
+    private static JdbcParameter newJdbcParameter(int index, Token token) throws ParseException {
+        try {
+            return new JdbcParameter(index, false, token.image);
+        } catch (NumberFormatException e) {
+            throw integerOutOfRange(token);
+        }
+    }
+
+    private static ParseException integerOutOfRange(Token token) {
+        return new ParseException("Integer out of range at line " + token.beginLine
+                + ", column " + token.beginColumn + ".");
     }
 
     private static void appendWhitespaceFromTokenGap(StringBuilder buffer, Token prev, Token curr) {
@@ -16691,9 +16704,9 @@ JdbcParameter JdbcParameter() : {
 }
 {
     ( tk="?" | tk=<S_PARAMETER> )
-    { retval = new JdbcParameter(++jdbcParameterIndex, false, tk.image); }
+    { retval = newJdbcParameter(++jdbcParameterIndex, tk); }
 
-    [ LOOKAHEAD(2) token = <S_LONG> { retval.setUseFixedIndex(true); retval.setBigIntegerIndex(parseBigIntegerToken(token)); } ]
+    [ LOOKAHEAD(2) token = <S_LONG> { retval.setUseFixedIndex(true); retval.setIndex(parseIntegerToken(token)); } ]
 
     { return retval; }
 }
@@ -18540,7 +18553,7 @@ NumericBind NumericBind() : {
 {
     ":" token=<S_LONG>
     {
-        var.setBigIntegerBindId(parseBigIntegerToken(token));
+        var.setBindId(parseIntegerToken(token));
         return var;
     }
 }
@@ -19737,11 +19750,11 @@ IntervalQualifier IntervalQualifier() : {
         // of the values. The rejection is placed last so the production does not complete normally
         // and JavaCC does not append an unreachable "missing return" guard.
         if (fractionalPrecision == null || trailingFractionalPrecision == null) {
-            return IntervalQualifier.ofBigInteger(
+            return new IntervalQualifier(
                     field != null ? field.image : null,
-                    parseBigIntegerToken(leadingPrecision),
+                    parseIntegerToken(leadingPrecision),
                     toField != null ? toField.image : null,
-                    parseBigIntegerToken(trailingFractionalPrecision != null
+                    parseIntegerToken(trailingFractionalPrecision != null
                             ? trailingFractionalPrecision : fractionalPrecision));
         }
         throw new ParseException(
@@ -20061,10 +20074,10 @@ CastExpression CastExpression():
             type=ColDataType() {
                 // Preserve the established MySQL CAST type-name API outside PostgreSQL mode.
                 if (!Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))
-                        && type.isUsingArrayKeyword() && type.getBigIntegerArrayData().size() == 1
-                        && type.getBigIntegerArrayData().get(0) == null) {
+                        && type.isUsingArrayKeyword() && type.getArrayData().size() == 1
+                        && type.getArrayData().get(0) == null) {
                     type.setUsingArrayKeyword(false);
-                    type.getBigIntegerArrayData().clear();
+                    type.getArrayData().clear();
                     type.setDataType(type.getDataType() + " ARRAY");
                 }
                 retval.setColDataType(type);
@@ -24421,7 +24434,7 @@ ColDataType ColDataType():
     int nameArguments = 0;
     String type="";
     List<String> fields = new ArrayList<String>();
-    List<BigInteger> array = new ArrayList<BigInteger>();
+    List<Integer> array = new ArrayList<Integer>();
     ColDataType arrayType;
     ColDataType fieldType;
     IntervalQualifier intervalQualifier = null;
@@ -24549,14 +24562,14 @@ ColDataType ColDataType():
     (
         LOOKAHEAD(1, <K_ARRAY_LITERAL>) <K_ARRAY_LITERAL> { tk = null; }
         [ LOOKAHEAD(2) "[" tk=<S_LONG> "]" ] {
-            array.add(parseBigIntegerToken(tk));
-            colDataType.setBigIntegerArrayData(array);
+            array.add(parseIntegerToken(tk));
+            colDataType.setArrayData(array);
             colDataType.setUsingArrayKeyword(true);
         }
         |
         [ LOOKAHEAD(2) ( LOOKAHEAD(2) "[" {tk=null;} [ tk=<S_LONG> ]
-            { array.add(parseBigIntegerToken(tk)); } "]" )+
-            { colDataType.setBigIntegerArrayData(array); } ]
+            { array.add(parseIntegerToken(tk)); } "]" )+
+            { colDataType.setArrayData(array); } ]
     )
     // MySQL's BINARY attribute of a character type stands before or after the character set.
     [ LOOKAHEAD({ getToken(1).kind == K_BINARY }) <K_BINARY>
