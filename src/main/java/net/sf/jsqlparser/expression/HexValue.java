@@ -38,6 +38,9 @@ public class HexValue extends ASTNodeAccessImpl implements Expression {
             int high = i == 0 && offset == 1 ? 0
                     : Character.digit(s.charAt(2 * i - offset), 16);
             int low = Character.digit(s.charAt(2 * i + 1 - offset), 16);
+            if (high < 0 || low < 0) {
+                throw new IllegalArgumentException("Invalid hex digit in: " + s);
+            }
             data[i] = (byte) ((high << 4) + low);
         }
         return data;

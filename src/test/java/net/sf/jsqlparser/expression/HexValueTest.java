@@ -43,6 +43,16 @@ class HexValueTest {
     }
 
     @Test
+    void testHexStringToByteArrayRejectsInvalidDigits() {
+        Assertions.assertArrayEquals(
+                new byte[] {0x41, 0x42}, HexValue.hexStringToByteArray("4142"));
+        Assertions.assertThrows(
+                IllegalArgumentException.class, () -> HexValue.hexStringToByteArray("GG"));
+        Assertions.assertThrows(
+                IllegalArgumentException.class, () -> HexValue.hexStringToByteArray("1G"));
+    }
+
+    @Test
     void testHexLiteralFollowedByPrimaryKeyword() throws JSQLParserException {
         // Issue #2435: a "0x"-prefixed hex literal must not greedily consume the
         // following whitespace nor adjacent hex letters (e.g. the "F" of FROM),
