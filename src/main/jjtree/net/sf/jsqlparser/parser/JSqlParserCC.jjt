@@ -14988,6 +14988,41 @@ SelectItem<?> SelectItem() #SelectItem:
     }
 }
 
+/** DuckDB accepts a string literal as a column name in a star EXCLUDE list. */
+Column ExcludeColumn():
+{
+    Column column;
+    Token name;
+}
+{
+    (
+        name = <S_CHAR_LITERAL>
+        {
+            // A dot inside the literal belongs to the name, not to a table qualifier.
+            column = new Column();
+            column.setName(name.image, false);
+            linkToLastToken(column);
+        }
+      | column = Column()
+    )
+    { return column; }
+}
+
+ParenthesedExpressionList<Column> ParenthesedExcludeColumnList():
+{
+    ParenthesedExpressionList<Column> columns = new ParenthesedExpressionList<Column>();
+    Column column;
+    Token first = getToken(1);
+}
+{
+    "(" column = ExcludeColumn() { columns.add(column); }
+    ( "," column = ExcludeColumn() { columns.add(column); } )* ")"
+    {
+        linkAST(columns, first);
+        return columns;
+    }
+}
+
 /**
  * Recognizes a transformer without consuming it. APPLY(functionName) intentionally takes
  * precedence over its ambiguous alias-column reading. Other aliases use the existing Alias
@@ -15001,7 +15036,7 @@ boolean ColumnsTransformerAhead() #void:
     | LOOKAHEAD( ( <K_APPLY> | <K_REPLACE> ) AliasColumns() ) { return false; }
     | LOOKAHEAD( <K_APPLY> "(" | <K_REPLACE> [ <K_STRICT> ] "("
         | <K_EXCEPT> [ <K_STRICT> ] ( ParenthesedColumnList() | <S_CHAR_LITERAL> )
-        | <K_EXCLUDE> ParenthesedColumnList() )
+        | <K_EXCLUDE> ParenthesedExcludeColumnList() )
       { return true; }
     | { return false; }
 }
@@ -15021,10 +15056,10 @@ boolean AllColumnsTransformerAhead() #void:
     | LOOKAHEAD( <K_APPLY> AliasColumns() ) { return false; }
     | LOOKAHEAD( <K_APPLY> "(" | <K_REPLACE> [ <K_STRICT> ] "("
         | <K_EXCEPT> [ <K_STRICT> ] ( ParenthesedColumnList() | <S_CHAR_LITERAL> )
-        | <K_EXCLUDE> ParenthesedColumnList() )
+        | <K_EXCLUDE> ParenthesedExcludeColumnList() )
       { return true; }
       // DuckDB: * EXCLUDE i, * REPLACE expr AS i, * RENAME [(]i AS x[)]
-    | LOOKAHEAD( <K_EXCLUDE> Column() ) { return true; }
+    | LOOKAHEAD( <K_EXCLUDE> ExcludeColumn() ) { return true; }
     | LOOKAHEAD({ isUnparenthesizedReplaceAhead() || isRenameAhead() }) { return true; }
     | { return false; }
 }
@@ -15133,9 +15168,9 @@ ColumnsTransformer ColumnsTransformer():
         | <K_EXCLUDE>
           { transformer = new ColumnsTransformer(ColumnsTransformer.ColumnsTransformerType.EXCLUDE); }
           (
-              exceptColumns = ParenthesedColumnList()
+              exceptColumns = ParenthesedExcludeColumnList()
               |
-              column = Column()
+              column = ExcludeColumn()
               {
                   exceptColumns = linkElements(new ParenthesedExpressionList<Column>(column));
                   transformer.setParenthesized(false);
@@ -15199,7 +15234,7 @@ AllColumns AllColumns(boolean allowAdditions):
         // AllColumnsTransformerAhead() tells DuckDB's REPLACE and RENAME from an alias of the star
         LOOKAHEAD( <K_APPLY> "(" | <K_REPLACE> | <K_RENAME>
             | <K_EXCEPT> [ <K_STRICT> ] ( ParenthesedColumnList() | <S_CHAR_LITERAL> )
-            | <K_EXCLUDE> ( ParenthesedColumnList() | Column() ) )
+            | <K_EXCLUDE> ( ParenthesedExcludeColumnList() | ExcludeColumn() ) )
         {
             if (!allowAdditions || !AllColumnsTransformerAhead()) {
                 break;

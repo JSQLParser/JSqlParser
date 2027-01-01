@@ -10,6 +10,7 @@
 package net.sf.jsqlparser.statement.select;
 
 import net.sf.jsqlparser.JSQLParserException;
+import net.sf.jsqlparser.expression.ColumnsTransformer;
 import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.LambdaExpression;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
@@ -1088,6 +1089,29 @@ public class DuckDBTest {
             sql.append(", ").append(i);
         }
         CCJSqlParserUtil.parse(sql.append("]").toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SELECT * EXCLUDE 'i' FROM t", "SELECT * EXCLUDE ('i') FROM t",
+            "SELECT * EXCLUDE ('i', j) FROM t", "SELECT t.* EXCLUDE (i, 'two words') FROM t",
+            "SELECT COLUMNS(* EXCLUDE ('i', 'j')) FROM t",
+            "SELECT * EXCLUDE 'i' RENAME j AS amount FROM t"})
+    void testStarExcludeQuotedNames(String sql) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sql);
+    }
+
+    @Test
+    void testStarExcludeQuotedNamesAreSingleColumns() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed(
+                "SELECT * EXCLUDE ('x.y', 'it''s') FROM t");
+        AllColumns star = (AllColumns) select.getSelectItem(0).getExpression();
+        ColumnsTransformer exclude = star.getTransformers().get(0);
+        Assertions.assertEquals(ColumnsTransformer.ColumnsTransformerType.EXCLUDE,
+                exclude.getType());
+        Assertions.assertEquals(2, exclude.getExceptColumns().size());
+        Assertions.assertEquals("'x.y'", exclude.getExceptColumns().get(0).getColumnName());
+        Assertions.assertNull(exclude.getExceptColumns().get(0).getTable());
+        Assertions.assertEquals("'it''s'", exclude.getExceptColumns().get(1).getColumnName());
     }
 
     @Test
