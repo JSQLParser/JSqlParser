@@ -1504,6 +1504,12 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         }
     }
 
+    /** The tokens of PostgreSQL type names that are neither DATA_TYPE nor K_JSON. */
+    private boolean isPostgreSqlTypeName(int kind) {
+        return kind == S_IDENTIFIER || kind == S_QUOTED_IDENTIFIER || kind == K_BIT
+                || kind == K_NAME || kind == K_PATH || kind == K_TEXT_LITERAL || kind == K_XML;
+    }
+
     protected boolean isImplicitCastAhead() {
         try {
             int k1 = getToken(1).kind;
@@ -1512,6 +1518,12 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             if (k1 == DT_ZONE) return true;
             // BigQuery JSON 'literal' - JSON lexes as K_JSON, but DataType() accepts it
             if (k1 == K_JSON) return getToken(2).kind == S_CHAR_LITERAL;
+            // PostgreSQL has no string aliases: a type name before a string is a typed literal
+            // (inet '10.0.0.1')
+            if (isPostgreSqlTypeName(k1) && getToken(2).kind == S_CHAR_LITERAL
+                    && Dialect.POSTGRESQL.name().equals(getAsString(Feature.dialect))) {
+                return true;
+            }
             if (k1 != DATA_TYPE) return false;
             int k2 = getToken(2).kind;
             if (k2 != OPENING_BRACKET) {
@@ -20257,7 +20269,7 @@ ExtractExpression ExtractExpression() :
 
 CastExpression ImplicitCast() #ImplicitCast:
 {
-    ColDataType colDataType;
+    ColDataType colDataType = new ColDataType();
     Token tk1;
     Token tk2;
 
@@ -20266,7 +20278,14 @@ CastExpression ImplicitCast() #ImplicitCast:
     Token first = getToken(1);
 }
 {
-    colDataType = DataType()
+    (
+        colDataType = DataType()
+        |
+        // type names that DataType() does not accept, see isPostgreSqlTypeName()
+        ( tk1 = <S_IDENTIFIER> | tk1 = <S_QUOTED_IDENTIFIER> | tk1 = <K_NAME> | tk1 = <K_PATH>
+            | tk1 = <K_XML> )
+        { colDataType.setDataType(tk1.image); }
+    )
     (
         tk2 = <S_CHAR_LITERAL>
         |
