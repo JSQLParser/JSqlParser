@@ -12,12 +12,19 @@ package net.sf.jsqlparser.statement.create.table;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.IntervalQualifier;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
+import net.sf.jsqlparser.parser.ParseException;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.test.TestUtils;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.util.List;
 
 import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -194,6 +201,47 @@ class ColDataTypeTest {
                 (PlainSelect) assertSqlCanBeParsedAndDeparsed("SELECT a::long raw FROM t", true);
 
         assertEquals("raw", select.getSelectItem(0).getAlias().getName());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', value = {
+            "DECIMAL(12,2147483648); 12",
+            "DECIMAL(12,-2147483649); 12",
+            "NUMBER(*, 2147483648); 11",
+            "custom_type(12,2147483648); 16",
+            "app.custom_type(12,2147483648); 20",
+            "TIMESTAMP(3) WITH TIME ZONE(2147483648); 29",
+            "app.TEXT(12)(2147483648); 24"
+    })
+    void testScaleOverflowIsReportedAsParseError(String type, int column) {
+        JSQLParserException error = assertThrows(JSQLParserException.class,
+                () -> CCJSqlParserUtil.parseColDataType(type));
+        ParseException cause = assertInstanceOf(ParseException.class, error.getCause());
+        assertEquals("Integer out of range at line 1, column " + column + ".", cause.getMessage());
+
+        assertThrows(JSQLParserException.class,
+                () -> CCJSqlParserUtil.parseExpression("CAST(x AS " + type + ")"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"DECIMAL", "custom_type"})
+    void testScaleBoundaries(String name) throws JSQLParserException {
+        assertEquals(Integer.MAX_VALUE,
+                parseColumnType("CREATE TABLE t (a " + name + "(12, 2147483647))").getScale());
+        assertEquals(Integer.MIN_VALUE,
+                parseColumnType("CREATE TABLE t (a " + name + "(12, -2147483648))").getScale());
+
+        ColDataType largePrecision =
+                parseColumnType("CREATE TABLE t (a " + name + "(2147483648, 2))");
+        assertEquals(List.of("2147483648", "2"), largePrecision.getTypeArguments());
+        assertEquals(2, largePrecision.getScale());
+    }
+
+    @Test
+    void testLargeArgumentThatIsNotAScale() throws JSQLParserException {
+        ColDataType type = parseColumnType("CREATE TABLE t (a custom_type(12, 2147483648, 3))");
+        assertEquals(List.of("12", "2147483648", "3"), type.getTypeArguments());
+        assertNull(type.getScale());
     }
 
     private ColDataType parseColumnType(String sqlStr) throws JSQLParserException {
