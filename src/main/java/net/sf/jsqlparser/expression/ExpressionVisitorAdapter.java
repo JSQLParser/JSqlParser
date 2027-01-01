@@ -673,7 +673,7 @@ public class ExpressionVisitorAdapter<T>
 
     @Override
     public <S> T visit(FunctionAllColumns functionAllColumns, S context) {
-        return applyExpression(functionAllColumns, context);
+        return visitChild(functionAllColumns.getFunction(), context);
     }
 
     @Override
