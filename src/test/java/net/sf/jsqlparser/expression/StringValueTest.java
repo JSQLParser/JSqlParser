@@ -10,6 +10,7 @@
 package net.sf.jsqlparser.expression;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -47,6 +48,19 @@ public class StringValueTest {
         String expResult = "*";
         String result = instance.getValue();
         assertEquals(expResult, result);
+    }
+
+    @Test
+    public void testEqualsDistinguishesEscapingAndQuote() {
+        StringValue standard = new StringValue("'a\\n'");
+        StringValue mysql = new StringValue("'a\\n'")
+                .withEscaping(StringValue.Escaping.MYSQL_BACKSLASH);
+        assertNotEquals(standard, mysql);
+
+        StringValue singleQuoted = new StringValue("'a'");
+        StringValue doubleQuoted = new StringValue("\"a\"");
+        doubleQuoted.setQuoteStr("\"");
+        assertNotEquals(singleQuoted, doubleQuoted);
     }
 
     @Test

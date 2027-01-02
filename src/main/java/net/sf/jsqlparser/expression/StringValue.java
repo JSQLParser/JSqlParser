@@ -603,11 +603,13 @@ public final class StringValue extends ASTNodeAccessImpl implements Expression {
             return false;
         }
         StringValue that = (StringValue) o;
-        return Objects.equals(value, that.value) && Objects.equals(prefix, that.prefix);
+        return Objects.equals(value, that.value) && Objects.equals(prefix, that.prefix)
+                && Objects.equals(quoteStr, that.quoteStr) && escaping == that.escaping
+                && Objects.equals(unicodeEscapeCharacter, that.unicodeEscapeCharacter);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(value, prefix);
+        return Objects.hash(value, prefix, quoteStr, escaping, unicodeEscapeCharacter);
     }
 }
