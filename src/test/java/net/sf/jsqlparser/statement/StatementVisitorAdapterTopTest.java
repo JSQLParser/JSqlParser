@@ -26,7 +26,13 @@ public class StatementVisitorAdapterTopTest {
     @ParameterizedTest
     @ValueSource(strings = {
             "DELETE TOP (?) FROM t WHERE a = ?",
-            "UPDATE TOP (?) t SET a = ? WHERE b = ?"
+            "UPDATE TOP (?) t SET a = ? WHERE b = ?",
+            "MERGE INTO t USING s ON t.id = ? WHEN MATCHED AND s.a = ? THEN UPDATE SET v = ? WHERE t.b = ? DELETE WHERE t.c = ? WHEN NOT MATCHED AND s.d = ? THEN INSERT (a) VALUES (?) WHERE s.e = ?",
+            "REPLACE mytable SET a = ?, b = ?",
+            "UPSERT INTO t (a) VALUES (?) ON DUPLICATE KEY UPDATE a = ?",
+            "IF ? > 0 UPDATE t SET a = ? ELSE DELETE FROM t WHERE b = ?",
+            "SELECT a FROM t SETTINGS max_threads = ?, max_rows_to_read = ?",
+            "UNPIVOT t ON a ORDER BY ? LIMIT ? OFFSET ?"
     })
     void topIsVisitedBeforeTheRestOfTheStatement(String sql) throws JSQLParserException {
         List<Integer> visited = new ArrayList<>();
