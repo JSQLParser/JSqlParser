@@ -1623,6 +1623,7 @@ public class TablesNamesFinder<Void>
         if (delete.getWhere() != null) {
             delete.getWhere().accept(this, context);
         }
+        visitPreferringClause(delete.getPreferringClause(), context);
         visitOrderBy(delete.getOrderByElements(), context);
         visitLimit(delete.getLimit(), context);
         visitOutputClause(delete.getOutputClause(), context);
@@ -1678,6 +1679,7 @@ public class TablesNamesFinder<Void>
         if (update.getWhere() != null) {
             update.getWhere().accept(this, context);
         }
+        visitPreferringClause(update.getPreferringClause(), context);
         visitOrderBy(update.getOrderByElements(), context);
         visitLimit(update.getLimit(), context);
         visitOutputClause(update.getOutputClause(), context);

@@ -66,6 +66,8 @@ class TablesNamesFinderTraversalTest {
                         "t2"),
                 tables("WITH c AS (SELECT a FROM t2) FROM t1 JOIN c ON t1.a=c.a |> SELECT t1.a",
                         "t1", "t2"),
+                tables("UPDATE t1 SET a=1 PREFERRING HIGH " + SUBQUERY, "t1", "t2"),
+                tables("DELETE FROM t1 PREFERRING LOW " + SUBQUERY, "t1", "t2"),
                 tables("UPDATE t1 SET a=1 OUTPUT inserted.* INTO t2", "t1", "t2"),
                 tables("INSERT INTO t1 OUTPUT inserted.* INTO t2 VALUES (1)", "t1", "t2"),
                 tables("DELETE t1 OUTPUT deleted.* INTO t2 FROM t1", "t1", "t2"),
