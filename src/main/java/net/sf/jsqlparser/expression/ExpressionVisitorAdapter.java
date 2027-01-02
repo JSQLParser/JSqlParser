@@ -466,7 +466,7 @@ public class ExpressionVisitorAdapter<T>
             List<OrderByElement> orderBy) {
         if (orderBy != null) {
             for (OrderByElement element : orderBy) {
-                expressions.add(element.getExpression());
+                expressions.addAll(element.getAllExpressions());
             }
         }
     }
@@ -800,6 +800,9 @@ public class ExpressionVisitorAdapter<T>
         subExpressions.add(jsonAggregateFunction.getFilterExpression());
         subExpressions.addAll(jsonAggregateFunction.getPartitionExpressionList());
         addOrderByExpressions(subExpressions, jsonAggregateFunction.getOrderByElements());
+        if (jsonAggregateFunction.getWindowElement() != null) {
+            subExpressions.addAll(jsonAggregateFunction.getWindowElement().getAllExpressions());
+        }
         return visitExpressions(jsonAggregateFunction, context, subExpressions);
     }
 

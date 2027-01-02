@@ -144,7 +144,7 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
 
         select.getSelect().accept(this, context);
 
-        expressionVisitor.visitOrderBy(select.getOrderByElements(), context);
+        visitOrderByAndInterpolate(select, context);
 
         Pivot pivot = select.getPivot();
         if (pivot != null) {
@@ -157,6 +157,15 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
 
         visitLimitOffsetFetch(select, context);
         return null;
+    }
+
+    private <S> void visitOrderByAndInterpolate(Select select, S context) {
+        expressionVisitor.visitOrderBy(select.getOrderByElements(), context);
+        if (select.getInterpolate() != null) {
+            for (InterpolateElement element : select.getInterpolate()) {
+                expressionVisitor.visitExpression(element.getExpression(), context);
+            }
+        }
     }
 
     private <S> void visitLimitOffsetFetch(Select select, S context) {
@@ -244,7 +253,7 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
             unpivot.accept(pivotVisitor, context);
         }
 
-        expressionVisitor.visitOrderBy(plainSelect.getOrderByElements(), context);
+        visitOrderByAndInterpolate(plainSelect, context);
         visitLimitOffsetFetch(plainSelect, context);
 
         if (plainSelect.getMySqlProcedureAnalyse() != null) {
@@ -275,7 +284,7 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
         }
 
         expressionVisitor.visitExpressions(pivotQuery.getGroupByExpressions(), context);
-        expressionVisitor.visitOrderBy(pivotQuery.getOrderByElements(), context);
+        visitOrderByAndInterpolate(pivotQuery, context);
         visitLimitOffsetFetch(pivotQuery, context);
         return null;
     }
@@ -413,7 +422,7 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
         for (Select select : setOpList.getSelects()) {
             select.accept(this, context);
         }
-        expressionVisitor.visitOrderBy(setOpList.getOrderByElements(), context);
+        visitOrderByAndInterpolate(setOpList, context);
         visitLimitOffsetFetch(setOpList, context);
         return null;
     }
@@ -467,7 +476,7 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
     public <S> T visit(Values values, S context) {
         visitWithItems(values.getWithItemsList(), context);
         expressionVisitor.visitExpressions(values.getExpressions(), context);
-        expressionVisitor.visitOrderBy(values.getOrderByElements(), context);
+        visitOrderByAndInterpolate(values, context);
         visitLimitOffsetFetch(values, context);
         return null;
     }
@@ -480,7 +489,7 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
     @Override
     public <S> T visit(TableStatement tableStatement, S context) {
         visitWithItems(tableStatement.getWithItemsList(), context);
-        expressionVisitor.visitOrderBy(tableStatement.getOrderByElements(), context);
+        visitOrderByAndInterpolate(tableStatement, context);
         visitLimitOffsetFetch(tableStatement, context);
         return null;
     }

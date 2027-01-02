@@ -847,6 +847,41 @@ class StatementFeatureVisitorTest {
 
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
+                "WITH nextval('s') AS x SELECT x",
+                "WITH (SELECT nextval('s')) AS x SELECT x",
+                "WITH 1 + (SELECT nextval('s')) AS x SELECT x",
+                "WITH RECURSIVE c(id) AS (SELECT 1) CYCLE id SET m TO nextval('s') DEFAULT 0 USING p SELECT * FROM c",
+                "WITH RECURSIVE c(id) AS (SELECT 1) CYCLE id SET m TO 1 DEFAULT nextval('s') USING p SELECT * FROM c",
+                "SELECT a FROM t ORDER BY a WITH FILL FROM nextval('s') TO 10 STEP 1",
+                "SELECT a FROM t ORDER BY a WITH FILL FROM 1 TO nextval('s') STEP 1",
+                "SELECT a FROM t ORDER BY a WITH FILL FROM 1 TO 10 STEP nextval('s')",
+                "SELECT a FROM t ORDER BY a WITH FILL STALENESS nextval('s')",
+                "SELECT a FROM t ORDER BY a WITH FILL FROM (SELECT nextval('s')) TO 10",
+                "SELECT a FROM t UNION ALL SELECT a FROM u ORDER BY a WITH FILL FROM nextval('s')",
+                "SELECT sum(a) OVER (ORDER BY a WITH FILL FROM nextval('s')) FROM t",
+                "SELECT sum(a) OVER w FROM t WINDOW w AS (ORDER BY a WITH FILL FROM nextval('s'))",
+                "SELECT a, b FROM t ORDER BY a WITH FILL INTERPOLATE (b AS nextval('s'))",
+                "SELECT a, b FROM t UNION ALL SELECT a, b FROM u ORDER BY a WITH FILL INTERPOLATE (b AS nextval('s'))",
+                "(SELECT a, b FROM t) ORDER BY a WITH FILL INTERPOLATE (b AS nextval('s'))",
+                "TABLE t ORDER BY a WITH FILL INTERPOLATE (b AS nextval('s'))",
+                "VALUES (1, 2) ORDER BY a WITH FILL INTERPOLATE (b AS nextval('s'))",
+                "PIVOT t ON a USING sum(b) ORDER BY a WITH FILL INTERPOLATE (b AS nextval('s'))",
+                "SELECT JSON_ARRAYAGG(a) OVER (ORDER BY a ROWS nextval('s') PRECEDING) FROM t",
+                "SELECT JSON_ARRAYAGG(a) OVER (ORDER BY a ROWS BETWEEN nextval('s') PRECEDING AND CURRENT ROW) FROM t",
+                "SELECT JSON_ARRAYAGG(a) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND nextval('s') FOLLOWING) FROM t",
+                "SELECT JSON_OBJECTAGG(KEY a VALUE b) OVER (ORDER BY a ROWS nextval('s') PRECEDING) FROM t"})
+        void functionInClauseIsChecked(String sql) throws JSQLParserException {
+            StatementFeatures impure = analyseAllPureExcept(sql, "nextval");
+            assertThat(impure.mayModifyData()).isTrue();
+            assertThat(impure.getUnresolvedReferences()).containsExactly("nextval");
+
+            StatementFeatures pure = analyseAllPureExcept(sql, "");
+            assertThat(pure.mayModifyData()).isFalse();
+            assertThat(pure.returnsResultSet()).isTrue();
+        }
+
+        @ParameterizedTest(name = "{0}")
+        @ValueSource(strings = {
                 "SELECT a FROM t WHERE a = ANY (SELECT b FROM u FOR UPDATE)",
                 "SELECT a FROM t WHERE a > ALL (SELECT b FROM u FOR UPDATE)",
                 "VALUES ((SELECT b FROM u FOR UPDATE))",
@@ -861,7 +896,8 @@ class StatementFeatureVisitorTest {
         @ParameterizedTest(name = "{0}")
         @ValueSource(strings = {
                 "SELECT a FROM t WHERE a = ANY (WITH c AS (DELETE FROM u RETURNING b) SELECT b FROM c)",
-                "VALUES ((WITH c AS (DELETE FROM u RETURNING b) SELECT b FROM c))"})
+                "VALUES ((WITH c AS (DELETE FROM u RETURNING b) SELECT b FROM c))",
+                "WITH (WITH c AS (DELETE FROM t RETURNING *) SELECT 1 FROM c) AS x SELECT x"})
         void nestedWriteIsSeen(String sql) throws JSQLParserException {
             StatementFeatures f = analyse(sql);
             assertThat(f.modifiesData()).isTrue();
@@ -972,7 +1008,12 @@ class StatementFeatureVisitorTest {
                 "SET SESSION max_connections = 1000",
                 "SET @x = 1",
                 "DETACH DATABASE other",
-                "SHOW TABLES"})
+                "SHOW TABLES",
+                "WITH 1 AS x SELECT x",
+                "WITH (SELECT 1) AS x SELECT x",
+                "SELECT a FROM t ORDER BY a WITH FILL FROM 1 TO 10 STEP 1",
+                "SELECT a, b FROM t ORDER BY a WITH FILL INTERPOLATE (b AS b + 1)",
+                "SELECT JSON_ARRAYAGG(a) OVER (ORDER BY a ROWS 1 PRECEDING) FROM t"})
         void readOnlyControlsStayClean(String sql) throws JSQLParserException {
             StatementFeatures f = analyse(sql);
             assertThat(f.mayModifyData()).isFalse();

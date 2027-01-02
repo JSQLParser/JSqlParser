@@ -57,6 +57,8 @@ class TablesNamesFinderTraversalTest {
                 tables("SELECT f()[OFFSET((SELECT x FROM t2)):OFFSET((SELECT y FROM t3))] FROM t1",
                         "t1", "t2",
                         "t3"),
+                tables("SELECT a FROM t1 ORDER BY a WITH FILL FROM (SELECT max(x) FROM t2) TO 10",
+                        "t1", "t2"),
                 tables("FROM t1 JOIN t2 ON t1.id=t2.id |> SELECT t1.id", "t1", "t2"),
                 tables("FROM t1 JOIN t2 ON t1.id=(SELECT id FROM t3) |> SELECT t1.id", "t1", "t2",
                         "t3"),

@@ -106,23 +106,13 @@ public class WindowDefinition implements Serializable {
         List<Expression> expressions = new ArrayList<>(partitionBy);
         if (getOrderByElements() != null) {
             for (OrderByElement element : getOrderByElements()) {
-                expressions.add(element.getExpression());
+                expressions.addAll(element.getAllExpressions());
             }
         }
         if (windowElement != null) {
-            if (windowElement.getRange() != null) {
-                addOffsetExpression(expressions, windowElement.getRange().getStart());
-                addOffsetExpression(expressions, windowElement.getRange().getEnd());
-            }
-            addOffsetExpression(expressions, windowElement.getOffset());
+            expressions.addAll(windowElement.getAllExpressions());
         }
         return expressions;
-    }
-
-    private static void addOffsetExpression(List<Expression> expressions, WindowOffset offset) {
-        if (offset != null && offset.getExpression() != null) {
-            expressions.add(offset.getExpression());
-        }
     }
 
     @Override
