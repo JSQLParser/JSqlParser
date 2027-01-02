@@ -210,6 +210,28 @@ class FunctionTest {
         TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "DELETE FROM t WHERE id IN (SELECT id FROM m GROUP BY id HAVING count(xor(a, b)) > 0)",
+            "UPDATE t SET a = f(xor(a, b)) WHERE x = f(xor(c, d))",
+            "SELECT if(xor(a, b), 1, 2) FROM t",
+            "SELECT f(xor(a, b) + 1), 3 FROM t",
+            "SELECT f(ilike(a, 'x%')) FROM t",
+            "SELECT f(g(xor(a, b))) FROM t",
+            "SELECT f(USING a, b) FROM t",
+            "SELECT f(HAVING MAX a) FROM t"})
+    void testArgumentsStartingWithAKeywordAreKept(String sqlStr) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"now()", "count()", "count(*)", "f(a USING b)", "f(* USING a, b)",
+            "GROUP_CONCAT(a ORDER BY b SEPARATOR ',')", "ANY_VALUE(a HAVING MAX b)",
+            "overlay(a PLACING b FROM 1 FOR 2)", "xmlparse(DOCUMENT a)"})
+    void testOtherArgumentFormsAreUnchanged(String expression) throws JSQLParserException {
+        TestUtils.assertExpressionCanBeParsedAndDeparsed(expression, true);
+    }
+
     @Test
     void testBracketedOperandAndEmptyListArguments() throws JSQLParserException {
         TestUtils.assertSqlCanBeParsedAndDeparsed(
