@@ -283,4 +283,15 @@ public class FromQueryTest {
         Assertions.assertEquals(aggregate.getSelectItems().size(),
                 aggregate.getSelectItemsOrderSuffices().size());
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT ARRAY(SELECT * FROM t |> WHERE a = 1 |> SELECT a)",
+            "SELECT ARRAY(WITH c AS (SELECT 1 AS a) FROM c |> SELECT a) AS x FROM u",
+            "SELECT f(SELECT * FROM t |> SELECT a)",
+            "INSERT INTO x (a) VALUES (ARRAY(SELECT * FROM t |> SELECT a))"
+    })
+    void testPipeQueryAsArgumentIsDeparsed(String sqlStr) throws JSQLParserException {
+        TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+    }
 }

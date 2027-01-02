@@ -1982,7 +1982,7 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
 
     @Override
     public <S> StringBuilder visit(FromQuery fromQuery, S context) {
-        return null;
+        return visit((Select) fromQuery, context);
     }
 
     @Override
