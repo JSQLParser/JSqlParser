@@ -8276,7 +8276,6 @@ UnsupportedStatement captureStatementTokens(Token statementStart) {
 JAVACODE
 List<String> error_skipto(int kind) {
   ArrayList<String> tokenImages = new ArrayList<String>();
-  ParseException e = generateParseException("test");
   Token t;
   do {
     t = getNextToken();
