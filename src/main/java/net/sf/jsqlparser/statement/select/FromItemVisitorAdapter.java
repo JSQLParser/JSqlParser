@@ -196,7 +196,7 @@ public class FromItemVisitorAdapter<T> implements FromItemVisitor<T> {
 
     @Override
     public <S> T visit(TableStatement tableStatement, S context) {
-        return null;
+        return tableStatement.accept(selectVisitor, context);
     }
 
     @Override

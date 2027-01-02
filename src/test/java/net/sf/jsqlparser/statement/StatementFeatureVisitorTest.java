@@ -374,6 +374,67 @@ class StatementFeatureVisitorTest {
         assertThat(f.returnsResultSet()).isTrue();
     }
 
+    @Test
+    void mergeReturningReturnsRowsOnlyWhenPresent() throws JSQLParserException {
+        StatementFeatures withReturning = analyse(
+                "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE RETURNING *");
+        assertThat(withReturning.modifiesData()).isTrue();
+        assertThat(withReturning.is(StmtFeature.READS_DATA)).isTrue();
+        assertThat(withReturning.returnsResultSet()).isTrue();
+
+        StatementFeatures withoutReturning =
+                analyse("MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN DELETE");
+        assertThat(withoutReturning.modifiesData()).isTrue();
+        assertThat(withoutReturning.returnsResultSet()).isFalse();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED AND purge_audit(t.a) > 0 THEN DELETE",
+            "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = purge_audit(s.a)",
+            "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = s.a WHERE purge_audit(t.a) > 0",
+            "MERGE INTO t USING s ON t.id = s.id WHEN MATCHED THEN UPDATE SET a = s.a DELETE WHERE purge_audit(t.a) = 0",
+            "MERGE INTO t USING s ON t.id = s.id WHEN NOT MATCHED THEN INSERT (a) VALUES (purge_audit(s.a))",
+            "MERGE INTO t USING s ON t.id = s.id WHEN NOT MATCHED THEN INSERT (a) VALUES (s.a) WHERE purge_audit(s.a) > 0",
+            "REPLACE mytable SET a = purge_audit(1)",
+            "UPSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE a = purge_audit(a)"})
+    void mergeAndUpsertExpressionsAreAnalysed(String sql) throws JSQLParserException {
+        StatementFeatures impure = analyse(sql);
+        assertThat(impure.modifiesData()).isTrue();
+        assertThat(impure.getUncertain()).contains(StmtFeature.MODIFIES_SCHEMA);
+        assertThat(impure.getUnresolvedReferences()).containsExactly("purge_audit");
+
+        StatementFeatures pure = analyse(sql, "purge_audit");
+        assertThat(pure.may(StmtFeature.MODIFIES_SCHEMA)).isFalse();
+        assertThat(pure.getUnresolvedReferences()).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {
+            "REPLACE mytable SET a = (SELECT x FROM u)",
+            "UPSERT INTO t (a) VALUES (1) ON DUPLICATE KEY UPDATE a = (SELECT x FROM u)"})
+    void upsertAssignmentSubqueryReadsWithoutReturningRows(String sql) throws JSQLParserException {
+        StatementFeatures f = analyse(sql);
+        assertThat(f.modifiesData()).isTrue();
+        assertThat(f.is(StmtFeature.READS_DATA)).isTrue();
+        assertThat(f.returnsResultSet()).isFalse();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"PIVOT sales ON region",
+            "UNPIVOT monthly_sales ON jan, feb INTO NAME month VALUE sales"})
+    void pivotAndUnpivotQueriesReadAndReturnRows(String sql) throws JSQLParserException {
+        StatementFeatures query = analyse(sql);
+        assertThat(query.returnsResultSet()).isTrue();
+        assertThat(query.is(StmtFeature.READS_DATA)).isTrue();
+        assertThat(query.mayModifyData()).isFalse();
+
+        StatementFeatures view = analyse("CREATE VIEW v AS " + sql);
+        assertThat(view.modifiesSchema()).isTrue();
+        assertThat(view.is(StmtFeature.READS_DATA)).isFalse();
+        assertThat(view.returnsResultSet()).isFalse();
+    }
+
     // ---- pending: requires the expression / from-item traversal to be wired -----------------
 
     @Nested
@@ -833,7 +894,8 @@ class StatementFeatureVisitorTest {
                 "SELECT a FROM t LATERAL VIEW explode(pg_read_file('x')) v AS c",
                 "SELECT a FROM t LATERAL VIEW OUTER explode(pg_read_file('x')) v AS c",
                 "SELECT a FROM t JOIN u APPROX NEAREST 2 BY SIMILARITY pg_read_file('x')",
-                "SELECT a FROM (t JOIN u APPROX NEAREST 2 BY SIMILARITY pg_read_file('x'))"})
+                "SELECT a FROM (t JOIN u APPROX NEAREST 2 BY SIMILARITY pg_read_file('x'))",
+                "IF length(pg_read_file('x')) > 0 SELECT a FROM t"})
         void functionIsChecked(String sql) throws JSQLParserException {
             StatementFeatures impure = analyseAllPureExcept(sql, "pg_read_file");
             assertThat(impure.getUnresolvedReferences()).containsExactly("pg_read_file");
@@ -866,6 +928,10 @@ class StatementFeatureVisitorTest {
                 "TABLE t ORDER BY a WITH FILL INTERPOLATE (b AS nextval('s'))",
                 "VALUES (1, 2) ORDER BY a WITH FILL INTERPOLATE (b AS nextval('s'))",
                 "PIVOT t ON a USING sum(b) ORDER BY a WITH FILL INTERPOLATE (b AS nextval('s'))",
+                "UNPIVOT t ON a ORDER BY nextval('s')",
+                "UNPIVOT t ON a ORDER BY a WITH FILL INTERPOLATE (b AS nextval('s'))",
+                "UNPIVOT t ON a LIMIT length(nextval('s'))",
+                "SELECT a FROM t SETTINGS max_threads = nextval('s')",
                 "SELECT JSON_ARRAYAGG(a) OVER (ORDER BY a ROWS nextval('s') PRECEDING) FROM t",
                 "SELECT JSON_ARRAYAGG(a) OVER (ORDER BY a ROWS BETWEEN nextval('s') PRECEDING AND CURRENT ROW) FROM t",
                 "SELECT JSON_ARRAYAGG(a) OVER (ORDER BY a ROWS BETWEEN CURRENT ROW AND nextval('s') FOLLOWING) FROM t",
@@ -886,7 +952,8 @@ class StatementFeatureVisitorTest {
                 "SELECT a FROM t WHERE a > ALL (SELECT b FROM u FOR UPDATE)",
                 "VALUES ((SELECT b FROM u FOR UPDATE))",
                 "SELECT a FROM t WHERE a IN (VALUES ((SELECT b FROM u FOR UPDATE)))",
-                "SELECT a FROM t LIMIT (SELECT b FROM u FOR UPDATE)"})
+                "SELECT a FROM t LIMIT (SELECT b FROM u FOR UPDATE)",
+                "IF EXISTS (SELECT 1 FROM u FOR UPDATE) SELECT 1"})
         void rowLockIsSeen(String sql) throws JSQLParserException {
             StatementFeatures f = analyse(sql);
             assertThat(f.is(StmtFeature.MODIFIES_TRANSACTION)).isTrue();
@@ -1013,7 +1080,11 @@ class StatementFeatureVisitorTest {
                 "WITH (SELECT 1) AS x SELECT x",
                 "SELECT a FROM t ORDER BY a WITH FILL FROM 1 TO 10 STEP 1",
                 "SELECT a, b FROM t ORDER BY a WITH FILL INTERPOLATE (b AS b + 1)",
-                "SELECT JSON_ARRAYAGG(a) OVER (ORDER BY a ROWS 1 PRECEDING) FROM t"})
+                "SELECT JSON_ARRAYAGG(a) OVER (ORDER BY a ROWS 1 PRECEDING) FROM t",
+                "SELECT a FROM t SETTINGS max_threads = 1",
+                "PIVOT t ON a",
+                "UNPIVOT t ON a ORDER BY a LIMIT 1",
+                "IF 1 > 0 SELECT a FROM t"})
         void readOnlyControlsStayClean(String sql) throws JSQLParserException {
             StatementFeatures f = analyse(sql);
             assertThat(f.mayModifyData()).isFalse();

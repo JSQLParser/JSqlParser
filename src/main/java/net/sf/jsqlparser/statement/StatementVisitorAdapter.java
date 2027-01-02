@@ -218,7 +218,7 @@ public class StatementVisitorAdapter<T> implements StatementVisitor<T> {
         selects.setStatementVisitor(this);
 
         this.selectVisitor = selects;
-        this.mergeOperationVisitor = new MergeOperationVisitorAdapter<>();
+        this.mergeOperationVisitor = new MergeOperationVisitorAdapter<>(expressions);
     }
 
     public StatementVisitorAdapter(ExpressionVisitor<T> expressionVisitor,
@@ -241,7 +241,7 @@ public class StatementVisitorAdapter<T> implements StatementVisitor<T> {
         this.pivotVisitor = selectVisitor.getPivotVisitor();
         this.selectItemVisitor = selectVisitor.getSelectItemVisitor();
         this.fromItemVisitor = selectVisitor.getFromItemVisitor();
-        this.mergeOperationVisitor = new MergeOperationVisitorAdapter<>();
+        this.mergeOperationVisitor = new MergeOperationVisitorAdapter<>(this.expressionVisitor);
     }
 
     /**
@@ -768,6 +768,14 @@ public class StatementVisitorAdapter<T> implements StatementVisitor<T> {
 
     @Override
     public <S> T visit(Upsert upsert, S context) {
+        fromItemVisitor.visitFromItem(upsert.getTable(), context);
+        expressionVisitor.visitExpressions(upsert.getColumns(), context);
+        expressionVisitor.visitExpressions(upsert.getExpressions(), context);
+        if (upsert.getSelect() != null) {
+            upsert.getSelect().accept(selectVisitor, context);
+        }
+        expressionVisitor.visitUpdateSets(upsert.getUpdateSets(), context);
+        expressionVisitor.visitUpdateSets(upsert.getDuplicateUpdateSets(), context);
         return null;
     }
 
@@ -944,6 +952,7 @@ public class StatementVisitorAdapter<T> implements StatementVisitor<T> {
 
     @Override
     public <S> T visit(IfElseStatement ifElseStatement, S context) {
+        expressionVisitor.visitExpression(ifElseStatement.getCondition(), context);
         ifElseStatement.getIfStatement().accept(this, context);
         if (ifElseStatement.getElseStatement() != null) {
             ifElseStatement.getElseStatement().accept(this, context);

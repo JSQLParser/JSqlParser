@@ -163,6 +163,7 @@ import net.sf.jsqlparser.statement.select.DataChangeTable;
 import net.sf.jsqlparser.statement.select.FromItemVisitor;
 import net.sf.jsqlparser.statement.select.FromItemVisitorAdapter;
 import net.sf.jsqlparser.statement.select.MySqlSelectIntoClause;
+import net.sf.jsqlparser.statement.select.PivotQuery;
 import net.sf.jsqlparser.statement.select.PivotVisitor;
 import net.sf.jsqlparser.statement.select.PivotVisitorAdapter;
 import net.sf.jsqlparser.statement.select.PlainSelect;
@@ -174,6 +175,7 @@ import net.sf.jsqlparser.statement.select.SelectVisitor;
 import net.sf.jsqlparser.statement.select.SelectVisitorAdapter;
 import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.TableStatement;
+import net.sf.jsqlparser.statement.select.UnPivotQuery;
 import net.sf.jsqlparser.statement.show.MySqlShowStatement;
 import net.sf.jsqlparser.statement.show.ShowCreateStatement;
 import net.sf.jsqlparser.statement.show.ShowFilter;
@@ -519,7 +521,7 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
     public <S> Void visit(Merge merge, S context) {
         boolean topLevel = analysis.claimTopLevel();
         analysis.certain(StmtFeature.MODIFIES_DATA, StmtFeature.READS_DATA);
-        resultClauses(topLevel, null, merge.getOutputClause());
+        resultClauses(topLevel, merge.getReturningClause(), merge.getOutputClause());
         return super.visit(merge, context);
     }
 
@@ -529,9 +531,8 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
         analysis.certain(StmtFeature.MODIFIES_DATA);
         if (upsert.getSelect() != null) {
             analysis.certain(StmtFeature.READS_DATA);
-            upsert.getSelect().accept(analysis.selects, context);
         }
-        return null;
+        return super.visit(upsert, context);
     }
 
     @Override
@@ -1422,6 +1423,18 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
                 analysis.certain(StmtFeature.MODIFIES_TRANSACTION);
             }
             return super.visit(setOperationList, context);
+        }
+
+        @Override
+        public <S> Void visit(PivotQuery pivotQuery, S context) {
+            analysis.certain(StmtFeature.READS_DATA);
+            return super.visit(pivotQuery, context);
+        }
+
+        @Override
+        public <S> Void visit(UnPivotQuery unPivotQuery, S context) {
+            analysis.certain(StmtFeature.READS_DATA);
+            return super.visit(unPivotQuery, context);
         }
 
         @Override

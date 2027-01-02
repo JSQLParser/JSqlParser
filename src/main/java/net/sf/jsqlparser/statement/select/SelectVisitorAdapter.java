@@ -75,14 +75,14 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
     public SelectVisitorAdapter(ExpressionVisitor<T> expressionVisitor,
             FromItemVisitor<T> fromItemVisitor) {
         this.expressionVisitor = expressionVisitor;
-        this.pivotVisitor = new PivotVisitorAdapter<>();
+        this.pivotVisitor = new PivotVisitorAdapter<>(this.expressionVisitor);
         this.selectItemVisitor = new SelectItemVisitorAdapter<>(this.expressionVisitor);
         this.fromItemVisitor = fromItemVisitor;
     }
 
     public SelectVisitorAdapter(ExpressionVisitor<T> expressionVisitor) {
         this.expressionVisitor = expressionVisitor;
-        this.pivotVisitor = new PivotVisitorAdapter<>();
+        this.pivotVisitor = new PivotVisitorAdapter<>(this.expressionVisitor);
         this.selectItemVisitor = new SelectItemVisitorAdapter<>(this.expressionVisitor);
         this.fromItemVisitor = new FromItemVisitorAdapter<>(this, this.expressionVisitor);
     }
@@ -255,6 +255,7 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
 
         visitOrderByAndInterpolate(plainSelect, context);
         visitLimitOffsetFetch(plainSelect, context);
+        expressionVisitor.visitUpdateSets(plainSelect.getSettings(), context);
 
         if (plainSelect.getMySqlProcedureAnalyse() != null) {
             expressionVisitor.visitExpression(
@@ -296,6 +297,8 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
         fromItemVisitor.visitFromItem(unPivotQuery.getFromItem(), context);
         expressionVisitor.visitExpressions(unPivotQuery.getOnExpressions(), context);
         expressionVisitor.visitExpressions(unPivotQuery.getValueColumns(), context);
+        visitOrderByAndInterpolate(unPivotQuery, context);
+        visitLimitOffsetFetch(unPivotQuery, context);
         return null;
     }
 
@@ -489,6 +492,7 @@ public class SelectVisitorAdapter<T> implements SelectVisitor<T> {
     @Override
     public <S> T visit(TableStatement tableStatement, S context) {
         visitWithItems(tableStatement.getWithItemsList(), context);
+        fromItemVisitor.visitFromItem(tableStatement.getTable(), context);
         visitOrderByAndInterpolate(tableStatement, context);
         visitLimitOffsetFetch(tableStatement, context);
         return null;

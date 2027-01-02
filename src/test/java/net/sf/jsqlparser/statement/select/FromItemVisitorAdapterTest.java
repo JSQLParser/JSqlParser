@@ -22,6 +22,7 @@ import net.sf.jsqlparser.expression.Function;
 import net.sf.jsqlparser.expression.JsonTableFunction;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
+import net.sf.jsqlparser.schema.Table;
 import net.sf.jsqlparser.statement.StatementFeatureVisitor;
 import net.sf.jsqlparser.statement.StatementFeatures;
 import org.junit.jupiter.api.Test;
@@ -114,6 +115,36 @@ class FromItemVisitorAdapterTest {
 
         assertEquals(List.of("f", "g", "h"), checkedFunctions);
         assertFalse(features.mayModifyData());
+    }
+
+    @Test
+    void selectAdapterWiresPivotAndTableStatementVisitors() throws JSQLParserException {
+        RecordingExpressions expressions = new RecordingExpressions();
+        List<String> visitedTables = new ArrayList<>();
+        FromItemVisitorAdapter<Void> fromItems = new FromItemVisitorAdapter<>(expressions) {
+            @Override
+            public <S> Void visit(Table table, S context) {
+                assertSame(expressions.context, context);
+                visitedTables.add(table.getFullyQualifiedName());
+                return super.visit(table, context);
+            }
+        };
+        SelectVisitorAdapter<Void> visitor = new SelectVisitorAdapter<>(expressions, fromItems);
+        fromItems.setSelectVisitor((SelectVisitor<Void>) visitor)
+                .setExpressionVisitor(expressions);
+
+        PlainSelect pivoted = parse("SELECT * FROM base PIVOT (sum(f(source_col)) FOR k IN (1))");
+        pivoted.setPivot(pivoted.getFromItem().getPivot());
+        pivoted.getFromItem().setPivot(null);
+        pivoted.accept(visitor, expressions.context);
+
+        Select subTable =
+                (Select) CCJSqlParserUtil.parse("SELECT * FROM (TABLE ds.t ORDER BY g(x))");
+        subTable.accept(visitor, expressions.context);
+
+        assertEquals(List.of("base", "ds.t"), visitedTables);
+        assertEquals(List.of("sum", "f", "g"), expressions.functions);
+        assertEquals(List.of("source_col", "k", "x"), expressions.columns);
     }
 
     private static PlainSelect parse(String sql) throws JSQLParserException {
