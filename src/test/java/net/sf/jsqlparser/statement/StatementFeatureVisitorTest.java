@@ -417,6 +417,15 @@ class StatementFeatureVisitorTest {
         }
 
         @Test
+        void compositeExpansionVisitsTheFunctionAndItsArguments() throws JSQLParserException {
+            StatementFeatures f =
+                    analyse("SELECT (make_row(normalize_price(price))).* FROM orders");
+
+            assertThat(f.getUnresolvedReferences()).containsExactlyInAnyOrder("make_row",
+                    "normalize_price");
+        }
+
+        @Test
         void unprovenFunctionIsPossibleNotCertain() throws JSQLParserException {
             StatementFeatures f = analyse("SELECT nextval('s')");
             assertThat(f.modifiesData()).isFalse();

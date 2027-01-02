@@ -42,6 +42,7 @@ class ExpressionChildVisitorTest {
     @CsvSource(delimiter = '|', value = {
             "a BETWEEN b AND f(c)        | [a/x, b/x, f()/x]",
             "f(a, g(b), c)               | [a/x, g()/x, c/x]",
+            "(f(a)).*                    | [f()/x]",
             "NOT a                       | [a/x]",
             "CAST(a AS INT)              | [a/x]",
             "a LIKE b ESCAPE c           | [a/x, b/x, c/x]"
