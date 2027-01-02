@@ -267,7 +267,7 @@ public abstract class BinaryExpression extends ASTNodeAccessImpl implements Expr
     public String toString() {
         return // (not ? "NOT " : "") +
         operandToString(getLeftExpression()) + " " + getStringExpression() + " "
-                + operandToString(getRightExpression());
+                + operandToString(getRightExpression(), true);
     }
 
     public abstract String getStringExpression();
@@ -296,8 +296,32 @@ public abstract class BinaryExpression extends ASTNodeAccessImpl implements Expr
                 && ((BinaryExpression) operand).getPrecedence() < getPrecedence();
     }
 
+    /**
+     * Whether a right operand has to be written within parentheses to keep the meaning of this
+     * expression. The grammar reads one level left to right, so a right operand of the same level
+     * parses back into a left nested tree. That still means the same for a chain of {@code +}, but
+     * not once a {@code -} follows, and at the multiplicative level and above not at all, a
+     * {@code %} or {@code /} nested inside the operand being enough to change the result.
+     * {@code AND} and {@code OR} keep their chains flat either way.
+     *
+     * @param operand the right operand about to be written
+     */
+    public boolean rightOperandNeedsParentheses(Expression operand) {
+        return operandNeedsParentheses(operand)
+                || operand instanceof BinaryExpression
+                        && ((BinaryExpression) operand).getPrecedence() == getPrecedence()
+                        && (getPrecedence() >= PRECEDENCE_MULTIPLICATIVE
+                                || this instanceof Subtraction);
+    }
+
     protected String operandToString(Expression operand) {
-        return operandNeedsParentheses(operand) ? "(" + operand + ")" : String.valueOf(operand);
+        return operandToString(operand, false);
+    }
+
+    protected String operandToString(Expression operand, boolean rightOperand) {
+        boolean parentheses = rightOperand ? rightOperandNeedsParentheses(operand)
+                : operandNeedsParentheses(operand);
+        return parentheses ? "(" + operand + ")" : String.valueOf(operand);
     }
 
     public <E extends Expression> E getLeftExpression(Class<E> type) {

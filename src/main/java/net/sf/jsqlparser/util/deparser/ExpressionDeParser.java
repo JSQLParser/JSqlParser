@@ -747,13 +747,19 @@ public class ExpressionDeParser extends AbstractDeParser<Expression>
             String operator, S context) {
         deparseOperand(binaryExpression, binaryExpression.getLeftExpression(), context);
         builder.append(operator);
-        deparseOperand(binaryExpression, binaryExpression.getRightExpression(), context);
+        deparseOperand(binaryExpression, binaryExpression.getRightExpression(), true, context);
 
     }
 
     protected <S> void deparseOperand(BinaryExpression binaryExpression, Expression operand,
             S context) {
-        boolean parentheses = binaryExpression.operandNeedsParentheses(operand);
+        deparseOperand(binaryExpression, operand, false, context);
+    }
+
+    protected <S> void deparseOperand(BinaryExpression binaryExpression, Expression operand,
+            boolean rightOperand, S context) {
+        boolean parentheses = rightOperand ? binaryExpression.rightOperandNeedsParentheses(operand)
+                : binaryExpression.operandNeedsParentheses(operand);
         if (parentheses) {
             builder.append("(");
         }

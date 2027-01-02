@@ -410,6 +410,57 @@ public class ExpressionPrecedenceTest {
     }
 
     @Test
+    public void testRightOperandOfTheSameLevelKeepsItsGrouping() throws JSQLParserException {
+        Expression sum = CCJSqlParserUtil.parseExpression("20 + 5");
+        Assertions.assertEquals("100 - (20 + 5)",
+                new Subtraction().withLeftExpression(new LongValue(100)).withRightExpression(sum)
+                        .toString());
+        Assertions.assertEquals("10 - (5 - 2)",
+                new Subtraction(new LongValue(10), CCJSqlParserUtil.parseExpression("5 - 2"))
+                        .toString());
+
+        Expression product = CCJSqlParserUtil.parseExpression("5 * 2");
+        Assertions.assertEquals("100 / (5 * 2)",
+                new Division().withLeftExpression(new LongValue(100)).withRightExpression(product)
+                        .toString());
+        Assertions.assertEquals("100 / (10 / 2)",
+                new Division(new LongValue(100), CCJSqlParserUtil.parseExpression("10 / 2"))
+                        .toString());
+        Assertions.assertEquals("7 * (5 % 3)",
+                new Multiplication(new LongValue(7), CCJSqlParserUtil.parseExpression("5 % 3"))
+                        .toString());
+
+        // a % inside the operand changes the result, so * within * is parenthesized too
+        Expression moduloProduct = new Multiplication(
+                new Modulo(new Column("b"), new Column("c")), new Column("d"));
+        Assertions.assertEquals("a * (b % c * d)",
+                new Multiplication(new Column("a"), moduloProduct).toString());
+
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse("SELECT 1 FROM t");
+        select.setWhere(new EqualsTo().withLeftExpression(new Column("a"))
+                .withRightExpression(new Subtraction(new LongValue(100), sum)));
+        StringBuilder builder = new StringBuilder();
+        select.accept(new StatementDeParser(builder), null);
+        Assertions.assertEquals("SELECT 1 FROM t WHERE a = 100 - (20 + 5)", builder.toString());
+    }
+
+    @Test
+    public void testRightOperandOfAnAdditiveChainStaysFlat() throws JSQLParserException {
+        Assertions.assertEquals("1 + 2 + 3",
+                new Addition(new LongValue(1), CCJSqlParserUtil.parseExpression("2 + 3"))
+                        .toString());
+        Assertions.assertEquals("1 + 2 - 3",
+                new Addition(new LongValue(1), CCJSqlParserUtil.parseExpression("2 - 3"))
+                        .toString());
+
+        Expression and = CCJSqlParserUtil.parseCondExpression("b AND c");
+        Assertions.assertEquals("a AND b AND c",
+                new AndExpression(new Column("a"), and).toString());
+        Expression or = CCJSqlParserUtil.parseCondExpression("b OR c");
+        Assertions.assertEquals("a OR b OR c", new OrExpression(new Column("a"), or).toString());
+    }
+
+    @Test
     public void testParsedStatementsStillDeparseUnchanged() throws JSQLParserException {
         TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT * FROM t WHERE a = 1 OR b = 2 AND c = 3");
         TestUtils.assertSqlCanBeParsedAndDeparsed(
@@ -418,5 +469,7 @@ public class ExpressionPrecedenceTest {
         TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT a & b | c << d >> e FROM t");
         TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT a + b * c ^ d FROM t");
         TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT * FROM t WHERE a = b + c * d");
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT 100 - (20 + 5) FROM t");
+        TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT 100 / (5 * 2) FROM t");
     }
 }
