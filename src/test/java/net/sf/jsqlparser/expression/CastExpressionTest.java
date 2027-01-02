@@ -13,6 +13,7 @@ import static net.sf.jsqlparser.test.TestUtils.assertSqlCanBeParsedAndDeparsed;
 
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
+import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.statement.create.table.ColDataType;
@@ -21,6 +22,8 @@ import net.sf.jsqlparser.test.TestUtils;
 import net.sf.jsqlparser.util.deparser.StatementDeParser;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  *
@@ -87,6 +90,42 @@ public class CastExpressionTest {
         // BigQuery wraps JSON literals in functions, e. g. BOOL(JSON 'true')
         sqlStr = "SELECT BOOL(JSON 'true') AS vacancy";
         TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"bit", "box", "citext", "inet", "int4range", "jsonb", "name", "path",
+            "point", "text", "tsquery", "xml", "\"MyType\""})
+    void testImplicitCastPostgreSqlTypeName(String type) throws JSQLParserException {
+        String sqlStr = "SELECT f(" + type + " '1', 2), " + type + " '1' AS a FROM t WHERE b = "
+                + type + " '1' AND c = 2";
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sqlStr, true,
+                parser -> parser.withDialect(Dialect.POSTGRESQL));
+
+        CastExpression cast =
+                Assertions.assertInstanceOf(CastExpression.class,
+                        select.getSelectItem(1).getExpression());
+        Assertions.assertEquals(type, cast.getColDataType().getDataType());
+        Assertions.assertEquals("a", select.getSelectItem(1).getAlias().getName());
+    }
+
+    @Test
+    void testImplicitCastPostgreSqlJsonArray() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse(
+                "SELECT JSON_ARRAY('a', jsonb '[1]')",
+                parser -> parser.withDialect(Dialect.POSTGRESQL));
+
+        JsonFunction array = (JsonFunction) select.getSelectItem(0).getExpression();
+        Assertions.assertEquals(2, array.getExpressions().size());
+    }
+
+    @Test
+    void testStringAliasWithoutPostgreSqlDialect() throws JSQLParserException {
+        PlainSelect select =
+                (PlainSelect) assertSqlCanBeParsedAndDeparsed("SELECT a 'x' FROM t",
+                        true);
+
+        Assertions.assertInstanceOf(Column.class, select.getSelectItem(0).getExpression());
+        Assertions.assertEquals("'x'", select.getSelectItem(0).getAlias().getName());
     }
 
     @Test
