@@ -139,6 +139,28 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
     public final static Logger LOGGER = Logger.getLogger(CCJSqlParser.class.getName());
     public int bracketsCounter = 0;
     public int caseCounter = 0;
+
+    // current recursive-descent depth through Expression() / Select(): deeply nested
+    // input (parentheses, function calls, CASE, sub-selects) recurses once per level,
+    // so without a bound a few KB of crafted SQL overflow the JVM stack with a
+    // StackOverflowError instead of failing as a parse error (see Feature.maxParseDepth)
+    private int parseDepth = 0;
+
+    private void enterParseDepth() throws ParseException {
+        int maxParseDepth = getAsInt(Feature.maxParseDepth);
+        parseDepth++;
+        if (maxParseDepth >= 0 && parseDepth > maxParseDepth) {
+            parseDepth--;
+            throw new ParseException(
+                    "Maximum parse depth of " + maxParseDepth + " exceeded: "
+                            + "the statement is nested too deeply");
+        }
+    }
+
+    private void exitParseDepth() {
+        parseDepth--;
+    }
+
     public volatile boolean interrupted = false;
 
     public CCJSqlParser withConfiguration(FeatureConfiguration configuration) {
@@ -13576,6 +13598,7 @@ Select Select() #Select:
     Alias alias = null;
 }
 {
+    { enterParseDepth(); }
     [ with=WithList() ]
     (
         LOOKAHEAD(3, { !isFromFirstSelectAhead() }) select = FromQuery()
@@ -13611,6 +13634,7 @@ Select Select() #Select:
         )
     )
     {
+        exitParseDepth();
         linkAST(select, jjtThis);
         return select.withWithItemsList(with);
     }
@@ -17222,10 +17246,11 @@ Expression Expression() #Expression :
     Token first;
 }
 {
-    { first = getToken(1); }
+    { enterParseDepth(); first = getToken(1); }
     expression=Condition()
     { expression = prattExpressionRest(expression, first, 2); }
     {
+        exitParseDepth();
         linkAST(expression,jjtThis);
         return expression;
     }

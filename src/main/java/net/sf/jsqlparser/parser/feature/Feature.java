@@ -1457,6 +1457,13 @@ public enum Feature {
      */
     allowedNestingDepth(10),
 
+    /**
+     * maximum recursive-descent depth (nested expressions and sub-selects) accepted while
+     * parsing; deeper input is rejected with a parse error instead of overflowing the JVM
+     * stack, can be set to -1 to disable the limit
+     */
+    maxParseDepth(256),
+
     dialect(null),
 
     /**
