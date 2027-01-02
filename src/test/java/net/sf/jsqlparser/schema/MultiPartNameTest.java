@@ -10,6 +10,7 @@
 package net.sf.jsqlparser.schema;
 
 import java.time.Duration;
+import java.util.List;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import org.assertj.core.api.Assertions;
@@ -50,5 +51,24 @@ class MultiPartNameTest {
         assertEquals("a" + quotes + ".b",
                 assertTimeoutPreemptively(Duration.ofSeconds(2),
                         () -> MultiPartName.unquote("\"a" + quotes + ".b\"")));
+    }
+
+    @Test
+    void backtickNameWithDoubleQuoteStaysOneIdentifier() {
+        // `a"b.c` is a BigQuery-style name whose first part contains a double quote;
+        // re-quoting it in double quotes has to double that quote, not let it close early
+        List<String> parts = MultiPartName.splitNameParts("`a\"b.c`");
+        assertEquals(List.of("\"a\"\"b\"", "\"c\""), parts);
+        assertEquals("a\"b", MultiPartName.decodeIdentifier(parts.get(0)));
+        assertEquals("\"a\"\"b\".\"c\"",
+                new Table("`a\"b.c`").getFullyQualifiedName());
+        assertEquals("\"a\"\"b\"",
+                MultiPartName.replaceBackticksWithDoubleQuotes("`a\"b`"));
+        // a doubled backtick is one backtick in the name, and a trailing double quote
+        // belongs to the name too; neither may be eaten by stripping the outer quotes
+        assertEquals(List.of("\"a`b\"", "\"c\""),
+                MultiPartName.splitNameParts("`a``b.c`"));
+        assertEquals(List.of("\"a\"", "\"b\"\"\""),
+                MultiPartName.splitNameParts("`a.b\"`"));
     }
 }
