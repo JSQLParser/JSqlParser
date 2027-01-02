@@ -9,7 +9,9 @@
  */
 package net.sf.jsqlparser.util;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -804,7 +806,7 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(AndExpression andExpression, S context) {
-        visitBinaryExpression(andExpression);
+        visitLogicalExpression(andExpression);
         return null;
     }
 
@@ -1041,13 +1043,13 @@ public class TablesNamesFinder<Void>
 
     @Override
     public <S> Void visit(OrExpression orExpression, S context) {
-        visitBinaryExpression(orExpression);
+        visitLogicalExpression(orExpression);
         return null;
     }
 
     @Override
     public <S> Void visit(XorExpression xorExpression, S context) {
-        visitBinaryExpression(xorExpression);
+        visitLogicalExpression(xorExpression);
         return null;
     }
 
@@ -1084,6 +1086,37 @@ public class TablesNamesFinder<Void>
     public <S> Void visit(BitwiseLeftShift expr, S context) {
         visitBinaryExpression(expr);
         return null;
+    }
+
+    private static boolean isLogicalOperator(Expression expression) {
+        Class<?> type = expression.getClass();
+        return type == AndExpression.class || type == OrExpression.class
+                || type == XorExpression.class;
+    }
+
+    private void visitLogicalExpression(BinaryExpression root) {
+        // Subclasses can override visit or accept anywhere in the chain.
+        if (getClass() != TablesNamesFinder.class || !isLogicalOperator(root)
+                || !isLogicalOperator(root.getLeftExpression())
+                        && !isLogicalOperator(root.getRightExpression())) {
+            visitBinaryExpression(root);
+            return;
+        }
+
+        Deque<BinaryExpression> pending = new ArrayDeque<>();
+        Expression current = root;
+        while (true) {
+            while (isLogicalOperator(current)) {
+                BinaryExpression operator = (BinaryExpression) current;
+                pending.push(operator);
+                current = operator.getLeftExpression();
+            }
+            current.accept(this, null);
+            if (pending.isEmpty()) {
+                return;
+            }
+            current = pending.pop().getRightExpression();
+        }
     }
 
     public void visitBinaryExpression(BinaryExpression binaryExpression) {

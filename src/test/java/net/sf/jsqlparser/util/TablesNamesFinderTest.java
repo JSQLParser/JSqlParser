@@ -24,8 +24,13 @@ import java.util.List;
 import java.util.Set;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.Alias;
+import net.sf.jsqlparser.expression.Expression;
+import net.sf.jsqlparser.expression.ExpressionVisitor;
 import net.sf.jsqlparser.expression.LongValue;
 import net.sf.jsqlparser.expression.OracleHint;
+import net.sf.jsqlparser.expression.operators.conditional.AndExpression;
+import net.sf.jsqlparser.expression.operators.conditional.OrExpression;
+import net.sf.jsqlparser.expression.operators.conditional.XorExpression;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
 import net.sf.jsqlparser.schema.Table;
@@ -66,6 +71,49 @@ public class TablesNamesFinderTest {
     public void testGetTablesWithXor() throws Exception {
         String sqlStr = "SELECT * FROM MY_TABLE1 WHERE true XOR false";
         assertThat(TablesNamesFinder.findTables(sqlStr)).containsExactlyInAnyOrder("MY_TABLE1");
+    }
+
+    @Test
+    void findsTablesOnBothSidesOfLongLogicalChains() throws JSQLParserException {
+        Expression left = CCJSqlParserUtil.parseExpression("id IN (SELECT id FROM first_table)");
+        Expression right = CCJSqlParserUtil.parseExpression("id IN (SELECT id FROM last_table)");
+        Expression term = new Column(new Table("middle_table"), "flag");
+        for (int i = 0; i < 50000; i++) {
+            left = new OrExpression(left, term);
+            right = new AndExpression(term, right);
+        }
+
+        Expression condition = new XorExpression(left, right);
+        assertThat(new TablesNamesFinder<>().getTables(condition))
+                .containsExactlyInAnyOrder("first_table", "middle_table", "last_table");
+    }
+
+    @Test
+    void respectsCustomVisitsInsideALogicalChain() throws JSQLParserException {
+        TablesNamesFinder<Void> finder = new TablesNamesFinder<>() {
+            @Override
+            public <S> Void visit(AndExpression expression, S context) {
+                return null;
+            }
+        };
+        Expression condition = CCJSqlParserUtil.parseExpression(
+                "t1.id = 1 OR t2.id = 2 AND t3.id = 3");
+        assertThat(finder.getTables(condition)).containsExactly("t1");
+    }
+
+    @Test
+    void respectsCustomExpressionsInsideALogicalChain() {
+        Expression custom = new OrExpression(new Column(new Table("t1"), "id"),
+                new Column(new Table("t2"), "id")) {
+            @Override
+            public <T, S> T accept(ExpressionVisitor<T> visitor, S context) {
+                return getLeftExpression().accept(visitor, context);
+            }
+        };
+        Expression condition = new AndExpression(custom,
+                new OrExpression(new Column(new Table("t3"), "id"), new LongValue(1)));
+        assertThat(new TablesNamesFinder<>().getTables(condition))
+                .containsExactlyInAnyOrder("t1", "t3");
     }
 
     @Test
