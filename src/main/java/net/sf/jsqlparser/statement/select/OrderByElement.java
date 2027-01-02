@@ -9,6 +9,8 @@
  */
 package net.sf.jsqlparser.statement.select;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import net.sf.jsqlparser.expression.Expression;
 import net.sf.jsqlparser.parser.ASTNodeAccessImpl;
@@ -86,6 +88,25 @@ public class OrderByElement extends ASTNodeAccessImpl {
 
     public void setExpression(Expression expression) {
         this.expression = expression;
+    }
+
+    /** Returns the sort key followed by the expressions of the WITH FILL modifier, if any. */
+    public List<Expression> getAllExpressions() {
+        List<Expression> expressions = new ArrayList<>();
+        expressions.add(expression);
+        if (withFill != null) {
+            addIfPresent(expressions, withFill.getFrom());
+            addIfPresent(expressions, withFill.getTo());
+            addIfPresent(expressions, withFill.getStep());
+            addIfPresent(expressions, withFill.getStaleness());
+        }
+        return expressions;
+    }
+
+    private static void addIfPresent(List<Expression> expressions, Expression expression) {
+        if (expression != null) {
+            expressions.add(expression);
+        }
     }
 
     @Override

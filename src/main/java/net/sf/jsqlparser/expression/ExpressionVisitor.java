@@ -106,7 +106,9 @@ public interface ExpressionVisitor<T> {
     default <S> T visitOrderBy(List<OrderByElement> orderByElements, S context) {
         if (orderByElements != null) {
             for (OrderByElement orderByElement : orderByElements) {
-                orderByElement.getExpression().accept(this, context);
+                for (Expression expression : orderByElement.getAllExpressions()) {
+                    expression.accept(this, context);
+                }
             }
         }
         return null;

@@ -174,7 +174,6 @@ import net.sf.jsqlparser.statement.select.SelectVisitor;
 import net.sf.jsqlparser.statement.select.SelectVisitorAdapter;
 import net.sf.jsqlparser.statement.select.SetOperationList;
 import net.sf.jsqlparser.statement.select.TableStatement;
-import net.sf.jsqlparser.statement.select.WithItem;
 import net.sf.jsqlparser.statement.show.MySqlShowStatement;
 import net.sf.jsqlparser.statement.show.ShowCreateStatement;
 import net.sf.jsqlparser.statement.show.ShowFilter;
@@ -210,19 +209,6 @@ import net.sf.jsqlparser.statement.upsert.Upsert;
  * The first statement visit claims the top level; every nested statement - reached through a
  * data-modifying CTE, a subquery or an IF block - finds it already claimed and can therefore
  * contribute {@code MODIFIES_DATA} but never {@code RETURNS_RESULT_SET}.
- *
- * <h2>Two upstream defects this class works around</h2>
- *
- * <ol>
- * <li>{@code SelectVisitorAdapter#visit(WithItem)} calls {@code withItem.getSelect()}, an unchecked
- * cast to {@code ParenthesedSelect}. A data-modifying CTE reached through the <em>select</em> path
- * - i.e. from a subquery, via {@code ExpressionVisitorAdapter#visit(Select)} - throws
- * ClassCastException. {@link FeatureSelectVisitor} routes through {@code getParenthesedStatement()}
- * instead. Worth fixing in the adapter itself.</li>
- * <li>{@code StatementVisitorAdapter#visit(Delete)} never calls {@code visitReturningClause},
- * unlike its Insert and Update counterparts, so expressions in {@code DELETE .. RETURNING f(x)} are
- * not traversed. Walked explicitly here.</li>
- * </ol>
  */
 @SuppressWarnings({"PMD.CyclomaticComplexity", "PMD.TooManyMethods", "PMD.ExcessiveImports"})
 public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
@@ -469,7 +455,7 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
         }
     }
 
-    /** Works around defect (2): the adapter does not walk DELETE's RETURNING expressions. */
+    /** Walks the RETURNING expressions of a DELETE. */
     private void walkReturning(ReturningClause returning) {
         if (returning == null) {
             return;
@@ -1449,23 +1435,6 @@ public class StatementFeatureVisitor extends StatementVisitorAdapter<Void> {
         public <S> Void visit(FromQuery fromQuery, S context) {
             analysis.certain(StmtFeature.READS_DATA);
             return super.visit(fromQuery, context);
-        }
-
-        /**
-         * Replaces the inherited implementation, which casts the CTE body to ParenthesedSelect and
-         * therefore throws on {@code WITH c AS (DELETE .. RETURNING *)}. Routing to the statement
-         * visitor is also what makes a data-modifying CTE contribute MODIFIES_DATA.
-         */
-        @Override
-        public <S> Void visit(WithItem<?> withItem, S context) {
-            ParenthesedStatement body = withItem.getParenthesedStatement();
-            if (body instanceof Statement) {
-                ((Statement) body).accept(analysis.statements, context);
-            }
-            if (withItem.getExpression() != null) {
-                withItem.getExpression().accept(new FeatureExpressionVisitor(analysis), context);
-            }
-            return null;
         }
     }
 

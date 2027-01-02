@@ -10,6 +10,8 @@
 package net.sf.jsqlparser.expression;
 
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
 
@@ -50,6 +52,23 @@ public class WindowElement implements Serializable {
 
     public void setExclusion(Exclusion exclusion) {
         this.exclusion = exclusion;
+    }
+
+    /** Returns the expressions of the frame bounds. */
+    public List<Expression> getAllExpressions() {
+        List<Expression> expressions = new ArrayList<>();
+        if (range != null) {
+            addOffsetExpression(expressions, range.getStart());
+            addOffsetExpression(expressions, range.getEnd());
+        }
+        addOffsetExpression(expressions, offset);
+        return expressions;
+    }
+
+    private static void addOffsetExpression(List<Expression> expressions, WindowOffset offset) {
+        if (offset != null && offset.getExpression() != null) {
+            expressions.add(offset.getExpression());
+        }
     }
 
     @Override
