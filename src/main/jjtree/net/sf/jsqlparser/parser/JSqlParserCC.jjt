@@ -23554,11 +23554,13 @@ TableElement TableIndexSpec(boolean createContext):
     TableElement index;
     Boolean nullsDistinct = null;
     IndexOptions.Clustering clustering = null;
+    boolean ifNotExists = false;
 }
 {
     (
         typeToken=<K_PRIMARY> keywordToken=<K_KEY>
         clustering=SqlServerIndexClustering()
+        [ LOOKAHEAD(2) <K_IF> <K_NOT> <K_EXISTS> { ifNotExists = true; } ]
         [ LOOKAHEAD({ clustering == null && getToken(1).kind != OPENING_BRACKET
                 && getToken(1).kind != K_USING }) indexName=ObjectName() ]
         // MySQL's index_type may also precede the key list: PRIMARY KEY USING BTREE (id)
@@ -23580,6 +23582,7 @@ TableElement TableIndexSpec(boolean createContext):
         } ]
         [ LOOKAHEAD(2) (keywordToken=<K_KEY> | keywordToken=<K_INDEX>) ]
         clustering=SqlServerIndexClustering()
+        [ LOOKAHEAD(2) <K_IF> <K_NOT> <K_EXISTS> { ifNotExists = true; } ]
         [ LOOKAHEAD({ clustering == null && getToken(1).kind != OPENING_BRACKET
                 && getToken(1).kind != K_USING }) indexName=ObjectName() ]
         [ using=UsingIndexType() ]
@@ -23603,6 +23606,7 @@ TableElement TableIndexSpec(boolean createContext):
         }
         |
         ( typeToken=<K_INDEX> | typeToken=<K_KEY> )
+        [ LOOKAHEAD(2) <K_IF> <K_NOT> <K_EXISTS> { ifNotExists = true; } ]
         [ LOOKAHEAD({ getToken(1).kind != OPENING_BRACKET
                 && getToken(1).kind != K_USING }) indexName=ObjectName() ]
         clustering=SqlServerIndexClustering()
@@ -23618,6 +23622,7 @@ TableElement TableIndexSpec(boolean createContext):
         |
         (typeToken=<K_FULLTEXT> | typeToken=<K_SPATIAL>)
         [ LOOKAHEAD(2) (keywordToken=<K_INDEX> | keywordToken=<K_KEY>) ]
+        [ LOOKAHEAD(2) <K_IF> <K_NOT> <K_EXISTS> { ifNotExists = true; } ]
         [ LOOKAHEAD({ getToken(1).kind != OPENING_BRACKET }) indexName=ObjectName() ]
         columns=IndexColumnsWithParamsList()
         TableIndexOptions(createContext, indexOptions)
@@ -23630,7 +23635,8 @@ TableElement TableIndexSpec(boolean createContext):
                     .withName(indexName).withColumns(columns).withSpecOptions(indexOptions);
         }
     )
-    { ((IndexOptionSource) index).setNullsDistinct(nullsDistinct);
+    { ((NamedTableElement) index).setIfNotExists(ifNotExists);
+      ((IndexOptionSource) index).setNullsDistinct(nullsDistinct);
       ((IndexOptionSource) index).setClustering(clustering); }
     PostgreSqlConstraintOptions((IndexOptionSource) index)
     { return index; }
@@ -26015,6 +26021,7 @@ ForeignKeyConstraint ForeignKeySpec(String constraintName):
 }
 {
     tk=<K_FOREIGN> tk2=<K_KEY>
+    [ LOOKAHEAD(2) <K_IF> <K_NOT> <K_EXISTS> { fkIndex.setIfNotExists(true); } ]
     [ LOOKAHEAD(2) indexName=ObjectName() { fkIndex.setIndexName(indexName); } ]
     colNames = ForeignKeyColumns(true)
     {
@@ -27631,6 +27638,7 @@ AlterExpression AlterExpressionDrop():
         |
         LOOKAHEAD(2) (
            ( tk=<K_INDEX> | tk=<K_KEY> )
+           [ LOOKAHEAD(2) <K_IF> <K_EXISTS> { alterExp.setUsingIfExists(true); } ]
            name=ObjectName() {
                index = new Index().withType(tk.image).withName(name);
                alterExp.setIndex(index);
@@ -27680,6 +27688,7 @@ void MySqlDropNamedConstraint(AlterExpression alterExp):
 { String name; }
 {
     ( <K_FOREIGN> <K_KEY> { alterExp.setOperation(AlterOperation.DROP_FOREIGN_KEY); }
+        [ LOOKAHEAD(2) <K_IF> <K_EXISTS> { alterExp.setUsingIfExists(true); } ]
       | <K_CHECK> { alterExp.setOperation(AlterOperation.DROP_CHECK); } )
     name=ObjectName() { alterExp.setConstraintName(name); }
 }
@@ -28050,6 +28059,7 @@ AlterExpression AlterExpressionRenameOp():
                 <K_INDEX> { alterExp.setOperation(AlterOperation.RENAME_INDEX); }
                 | <K_KEY> { alterExp.setOperation(AlterOperation.RENAME_KEY); }
             )
+            [ LOOKAHEAD(2) <K_IF> <K_EXISTS> { alterExp.setUsingIfExists(true); } ]
             |
             <K_CONSTRAINT> { alterExp.setOperation(AlterOperation.RENAME_CONSTRAINT); }
         )
@@ -28082,7 +28092,8 @@ AlterExpression AlterExpressionRenameOp():
         LOOKAHEAD(3)
         (
             { alterExp.setOperation(AlterOperation.RENAME); }
-            [ LOOKAHEAD(2) <K_COLUMN> { alterExp.hasColumn(true); } ]
+            [ LOOKAHEAD(2) <K_COLUMN> { alterExp.hasColumn(true); }
+                [ LOOKAHEAD(2) <K_IF> <K_EXISTS> { alterExp.setUsingIfExists(true); } ] ]
             name=ObjectName() { alterExp.setColOldName(name); }
             <K_TO>
             newName=ObjectName() { alterExp.setColumnName(newName); }
@@ -28213,6 +28224,7 @@ AlterExpression AlterExpression():
         { alterExp = new AlterExpression(); }
         <K_CHANGE> { alterExp.setOperation(AlterOperation.CHANGE); }
         [ LOOKAHEAD(2) <K_COLUMN> { alterExp.hasColumn(true); alterExp.setOptionalSpecifier("COLUMN"); } ]
+        [ LOOKAHEAD(2) <K_IF> <K_EXISTS> { alterExp.setUsingIfExists(true); } ]
         (
           { AlterExpression.ColumnDataType alterExpressionColumnDataType; }
           sk3=ObjectName()

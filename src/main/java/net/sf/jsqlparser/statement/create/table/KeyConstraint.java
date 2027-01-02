@@ -154,6 +154,9 @@ public class KeyConstraint extends NamedConstraint implements KeyColumnSource, I
         appendConstraintPrefixTo(sql);
         sql.append(getType()).append(nullsDistinctClause()).append(keyword)
                 .append(clusteringClause());
+        if (isIfNotExists()) {
+            sql.append(" IF NOT EXISTS");
+        }
         if (indexName != null) {
             sql.append(' ').append(indexName);
         }
