@@ -98,6 +98,13 @@ public class FromItemVisitorAdapter<T> implements FromItemVisitor<T> {
         return null;
     }
 
+    @Override
+    public <S> T visit(PivotedFromItem pivotedFromItem, S context) {
+        T result = pivotedFromItem.getInput().accept(this, context);
+        visitPivots(pivotedFromItem, context);
+        return result;
+    }
+
     /** Walks the PIVOT / UNPIVOT clause the grammar may attach to any FROM item. */
     private <S> void visitPivots(FromItem fromItem, S context) {
         PivotVisitorAdapter<T> pivots = new PivotVisitorAdapter<>(expressionVisitor);

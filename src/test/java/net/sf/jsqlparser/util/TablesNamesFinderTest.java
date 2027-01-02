@@ -1215,6 +1215,14 @@ public class TablesNamesFinderTest {
     }
 
     @Test
+    void testChainedPivotXml() throws JSQLParserException {
+        assertThat(TablesNamesFinder.findTables("SELECT * FROM (SELECT * FROM t1)"
+                + " PIVOT XML (sum(a) FOR b IN (SELECT x FROM t2))"
+                + " PIVOT XML (sum(c) FOR d IN (SELECT y FROM t3))"))
+                .containsExactlyInAnyOrder("t1", "t2", "t3");
+    }
+
+    @Test
     void testParenthesedOrderByLimitSubquery() throws JSQLParserException {
         String sqlStr =
                 "(SELECT A FROM MY_TABLE1) ORDER BY (SELECT B FROM MY_TABLE2) LIMIT (SELECT C FROM MY_TABLE3)";

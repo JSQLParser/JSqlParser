@@ -305,6 +305,7 @@ import net.sf.jsqlparser.statement.select.Pivot;
 import net.sf.jsqlparser.statement.select.PivotQuery;
 import net.sf.jsqlparser.statement.select.PivotVisitor;
 import net.sf.jsqlparser.statement.select.PivotXml;
+import net.sf.jsqlparser.statement.select.PivotedFromItem;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectItem;
@@ -757,6 +758,18 @@ public class TablesNamesFinder<Void>
             matchRecognize.forEachPatternExpression(expression -> expression.accept(this, context));
         } finally {
             rowPatternVariables = previous;
+        }
+        return null;
+    }
+
+    @Override
+    public <S> Void visit(PivotedFromItem pivotedFromItem, S context) {
+        pivotedFromItem.getInput().accept(this, context);
+        if (pivotedFromItem.getPivot() != null) {
+            pivotedFromItem.getPivot().accept(this, context);
+        }
+        if (pivotedFromItem.getUnPivot() != null) {
+            pivotedFromItem.getUnPivot().accept(this, context);
         }
         return null;
     }

@@ -3066,6 +3066,42 @@ public class SelectTest {
         assertFalse(select.getFromItem().getUnPivot().isBeforePivot());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "(SELECT * FROM t) PIVOT (sum(a) FOR b IN (1, 2)) PIVOT (sum(c) FOR d IN (3, 4))",
+            "(SELECT * FROM t) UNPIVOT (a FOR b IN (c, d)) UNPIVOT (e FOR f IN (g, h))",
+            "(SELECT * FROM t) PIVOT (sum(a) FOR b IN (1)) UNPIVOT (e FOR f IN (g)) PIVOT (sum(c) FOR d IN (3))",
+            "(SELECT * FROM t) UNPIVOT (a FOR b IN (c)) UNPIVOT INCLUDE NULLS (e FOR f IN (g)) PIVOT (sum(c) FOR d IN (3))",
+            "(SELECT * FROM t) s PIVOT (sum(a) FOR b IN ([1])) p1 PIVOT (sum(c) FOR d IN ([3])) p2",
+            "t PIVOT (sum(a) FOR b IN (1)) AS p1 PIVOT (sum(c) FOR d IN (3)) AS p2 PIVOT (sum(e) FOR f IN (5)) AS p3",
+            "t PIVOT (sum(a) FOR b IN (1)) UNPIVOT (e FOR f IN (g))",
+            "t UNPIVOT (a FOR b IN (c)) AS u1 UNPIVOT (e FOR f IN (g)) AS u2 JOIN x ON x.id = u2.id",
+            "x JOIN t PIVOT (sum(a) FOR b IN (1)) p1 PIVOT (sum(c) FOR d IN (3)) p2 ON x.id = p2.id",
+            "(a JOIN b ON a.id = b.id) j PIVOT (sum(a) FOR b IN (1)) PIVOT XML (sum(c) FOR d IN (ANY))",
+            "VALUES (1, 2), (3, 4) AS v(a, b) PIVOT (sum(a) FOR b IN (2, 4))",
+            "VALUES (1, 2) AS v(a, b) UNPIVOT (e FOR f IN (a, b))"})
+    public void testChainedPivots(String fromItem) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed("SELECT * FROM " + fromItem + " WHERE z = 1", true);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"WITH (NOLOCK)", "USE INDEX (i)"})
+    public void testHintAfterChainedPivotsIsNotDropped(String hint) {
+        Assertions.assertThrows(JSQLParserException.class, () -> CCJSqlParserUtil.parse(
+                "SELECT * FROM t PIVOT (sum(a) FOR b IN (1)) PIVOT (sum(c) FOR d IN (3)) " + hint));
+    }
+
+    @Test
+    public void testChainedPivotsAreNestedInTheOrderTheyApply() throws JSQLParserException {
+        String sqlStr =
+                "SELECT * FROM (SELECT * FROM t) PIVOT (sum(a) FOR b IN (1)) PIVOT (sum(c) FOR d IN (3))";
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse(sqlStr);
+        PivotedFromItem second = assertInstanceOf(PivotedFromItem.class, select.getFromItem());
+        assertEquals("PIVOT (sum(c) FOR d IN (3))", second.getPivot().toString());
+        ParenthesedSelect first = assertInstanceOf(ParenthesedSelect.class, second.getInput());
+        assertEquals("PIVOT (sum(a) FOR b IN (1))", first.getPivot().toString());
+    }
+
     @Test
     public void testPivotWithAlias() throws JSQLParserException {
         assertSqlCanBeParsedAndDeparsed(

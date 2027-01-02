@@ -55,6 +55,17 @@ public interface FromItemVisitor<T> {
     }
 
     /**
+     * Existing visitors continue through the input relation; adapters also visit the clause.
+     */
+    default <S> T visit(PivotedFromItem pivotedFromItem, S context) {
+        return pivotedFromItem.getInput().accept(this, context);
+    }
+
+    default void visit(PivotedFromItem pivotedFromItem) {
+        visit(pivotedFromItem, null);
+    }
+
+    /**
      * The changed rows come from a statement, which only visitors of statements can walk.
      */
     default <S> T visit(DataChangeTable dataChangeTable, S context) {

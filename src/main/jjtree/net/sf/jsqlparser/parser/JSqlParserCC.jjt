@@ -1711,6 +1711,19 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 && !function.isUnique();
     }
 
+    /** Whether the FROM item keeps its first PIVOT and UNPIVOT clause itself, which VALUES does not. */
+    private static boolean holdsPivots(FromItem fromItem) {
+        return !(fromItem instanceof Values);
+    }
+
+    private boolean isPivotClauseAhead() {
+        int kind = getToken(1).kind;
+        int next = getToken(2).kind;
+        return kind == K_PIVOT && (next == OPENING_BRACKET || next == K_XML)
+                || kind == K_UNPIVOT && (next == OPENING_BRACKET || next == K_INCLUDE
+                        || next == K_EXCLUDE);
+    }
+
     private boolean isKeywordArgumentAhead() {
         Token t = getToken(1);
         if (t.kind == EOF || t.image.equals(")")) return false;
@@ -15795,6 +15808,7 @@ FromItem FromItem() #FromItem:
     Select select;
 
     String timeTravelStr = null;
+    Token first = getToken(1);
 }
 {
     (
@@ -15869,8 +15883,10 @@ FromItem FromItem() #FromItem:
         [ LOOKAHEAD(2) sampleClause=SampleClause() { fromItem.setSampleClause(sampleClause); } ]
         |
         [ LOOKAHEAD(2) sampleClause = SampleClause() { fromItem.setSampleClause(sampleClause); } ]
-        [ LOOKAHEAD(2) unpivot=UnPivot() { fromItem.setUnPivot(unpivot); } ]
-        [ LOOKAHEAD(2) ( LOOKAHEAD(2) pivot=PivotXml() | pivot=Pivot() )
+        [ LOOKAHEAD(2, { holdsPivots(fromItem) && fromItem.getUnPivot() == null })
+            unpivot=UnPivot() { fromItem.setUnPivot(unpivot); } ]
+        [ LOOKAHEAD(2, { holdsPivots(fromItem) && fromItem.getPivot() == null })
+            ( LOOKAHEAD(2) pivot=PivotXml() | pivot=Pivot() )
             {
                 fromItem.setPivot(pivot);
                 // UNPIVOT was read before this PIVOT, also when it precedes the alias of a subquery
@@ -15878,8 +15894,24 @@ FromItem FromItem() #FromItem:
             }
         ]
     )
+    // each further clause works on the result of the one before it
+    (
+        LOOKAHEAD({ isPivotClauseAhead() })
+        {
+            linkASTIfMissing(fromItem, first);
+            widen(fromItem, null, getToken(0));
+            fromItem = new PivotedFromItem(fromItem);
+        }
+        (
+            ( LOOKAHEAD(2) pivot=PivotXml() | pivot=Pivot() ) { fromItem.setPivot(pivot); }
+            |
+            unpivot=UnPivot() { fromItem.setUnPivot(unpivot); }
+        )
+        { linkAST(fromItem, first); }
+    )*
     [
-        LOOKAHEAD(2)
+        // a hint belongs to a table, not to the result of the clauses above
+        LOOKAHEAD(2, { !(fromItem instanceof PivotedFromItem) })
         (
             indexHints = MySQLIndexHints() {
                 if (fromItem instanceof Table)

@@ -62,6 +62,7 @@ import net.sf.jsqlparser.statement.select.PivotQuery;
 import net.sf.jsqlparser.statement.select.UnPivotQuery;
 import net.sf.jsqlparser.statement.select.PivotVisitor;
 import net.sf.jsqlparser.statement.select.PivotXml;
+import net.sf.jsqlparser.statement.select.PivotedFromItem;
 import net.sf.jsqlparser.statement.select.PlainSelect;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectItem;
@@ -107,6 +108,14 @@ public class SelectValidator extends AbstractValidator<SelectItem<?>>
         validateOptionalOrderByElements(matchRecognize.getOrderByElements());
         getValidator(MatchRecognizeValidator.class).validate(matchRecognize);
         getValidator(ExpressionValidator.class).validateMatchRecognizeExpressions(matchRecognize);
+        return null;
+    }
+
+    @Override
+    public <S> Void visit(PivotedFromItem pivotedFromItem, S context) {
+        validateOptionalFromItem(pivotedFromItem.getInput());
+        validateOptional(pivotedFromItem.getPivot(), p -> p.accept(this, context));
+        validateOptional(pivotedFromItem.getUnPivot(), p -> p.accept(this, context));
         return null;
     }
 
