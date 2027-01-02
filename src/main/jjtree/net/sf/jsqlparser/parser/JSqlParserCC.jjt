@@ -6358,7 +6358,7 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
             return null;
         }
         return name + " (" + precision + (first.length == 2 ? " " + first[1] : "")
-                + (scale != null ? ", " + Integer.valueOf(scale) : "") + ")";
+                + (scale != null ? ", " + new java.math.BigInteger(scale) : "") + ")";
     }
 
     /**
@@ -6374,6 +6374,21 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                     arguments.subList(nameArguments, arguments.size()));
         }
         return spelling.equals(type.getTypeName()) ? null : spelling;
+    }
+
+    /**
+     * Only the scale is read as an int, and it can only be the last argument. That token is null when
+     * a nested type took the arguments, as in app.TEXT(12)(3).
+     */
+    private void readLegacyDataType(ColDataType type, String legacyDataType,
+            Token lastArgument) throws ParseException {
+        try {
+            type.withLegacyDataType(legacyDataType);
+        } catch (NumberFormatException e) {
+            Token token = lastArgument != null ? lastArgument : getToken(0);
+            throw new ParseException("Integer out of range at line " + token.beginLine
+                    + ", column " + token.beginColumn + ".");
+        }
     }
 
     /** NATIONAL VARCHAR, NATIONAL CHARACTER VARYING and NVARCHAR vary in length; the others do not. */
@@ -24587,6 +24602,7 @@ ColDataType DataType():
     String type = null;
     boolean zoned = false;
     int nameArguments = 0;
+    Token lastArgument = null;
     ColDataType arrayType;
     Token first = getToken(1);
     // x::long raw is a cast to LONG with the alias raw
@@ -24632,34 +24648,37 @@ ColDataType DataType():
             }
         )
     )
-    [ LOOKAHEAD(2) TypeArguments(colDataType) ]
+    [ LOOKAHEAD(2) lastArgument=TypeArguments(colDataType) ]
     {
-        colDataType.withLegacyDataType(
-                type == null ? null : legacyDataType(colDataType, type, nameArguments));
+        readLegacyDataType(colDataType,
+                type == null ? null : legacyDataType(colDataType, type, nameArguments),
+                lastArgument);
         return linked(colDataType, first);
     }
 }
 
 /**
  * The parenthesized, comma-separated arguments of a type, added to its arguments as written. Empty
- * parentheses add none.
+ * parentheses add none. Returns the first token of the last argument, or null.
  */
-void TypeArguments(ColDataType type):
+Token TypeArguments(ColDataType type):
 {
     List<String> arguments = new ArrayList<String>();
     String argument;
+    Token last = null;
 }
 {
     "("
     [
-        argument=TypeArgument(type, true) { arguments.add(argument); }
-        ( "," argument=TypeArgument(type, false) { arguments.add(argument); } )*
+        { last = getToken(1); } argument=TypeArgument(type, true) { arguments.add(argument); }
+        ( "," { last = getToken(1); } argument=TypeArgument(type, false) { arguments.add(argument); } )*
     ]
     ")"
     {
         if (!arguments.isEmpty()) {
             type.addArgumentsStringList(arguments);
         }
+        return last;
     }
 }
 
@@ -24763,6 +24782,7 @@ ColDataType ColDataType():
     String spelling = null;
     String qualifiedLegacyDataType = null;
     int nameArguments = 0;
+    Token lastArgument = null;
     String type="";
     List<String> fields = new ArrayList<String>();
     List<Integer> array = new ArrayList<Integer>();
@@ -24887,7 +24907,7 @@ ColDataType ColDataType():
         }
     )
 
-    [ LOOKAHEAD(2) TypeArguments(colDataType) ]
+    [ LOOKAHEAD(2) lastArgument=TypeArguments(colDataType) ]
     ( LOOKAHEAD(1) typeModifier=MySqlTypeModifier()
         { colDataType.addTypeModifier(typeModifier); } )*
     (
@@ -24932,9 +24952,9 @@ ColDataType ColDataType():
                 "Typed XML cannot have additional type arguments");
         // DataType() records the reading of a built-in type itself
         if (!builtIn) {
-            colDataType.withLegacyDataType(nested ? qualifiedLegacyDataType
+            readLegacyDataType(colDataType, nested ? qualifiedLegacyDataType
                     : zoned ? legacyDataType(colDataType, spelling, nameArguments)
-                    : null);
+                    : null, lastArgument);
         }
         linkAST(colDataType, first);
         return colDataType;
