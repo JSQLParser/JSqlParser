@@ -20,12 +20,10 @@ import net.sf.jsqlparser.statement.select.SampleClause;
 import net.sf.jsqlparser.statement.select.Select;
 import net.sf.jsqlparser.statement.select.SelectVisitor;
 import net.sf.jsqlparser.statement.select.UnPivot;
-import net.sf.jsqlparser.statement.select.WithItem;
 
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Spliterator;
 import java.util.function.Consumer;
@@ -283,14 +281,13 @@ public class FromQuery extends Select {
     public StringBuilder appendTo(StringBuilder builder) {
         if (withItemsList != null && !withItemsList.isEmpty()) {
             builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = withItemsList.iterator(); iter.hasNext();) {
-                WithItem withItem = iter.next();
-                builder.append(withItem);
-                if (iter.hasNext()) {
-                    builder.append(",");
+            for (int i = 0; i < withItemsList.size(); i++) {
+                if (i > 0) {
+                    builder.append(withItemsList.get(i).separatorAfter(withItemsList.get(i - 1)));
                 }
-                builder.append(" ");
+                builder.append(withItemsList.get(i));
             }
+            builder.append(" ");
         }
 
         if (usingFromKeyword) {
