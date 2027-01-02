@@ -1073,4 +1073,29 @@ public class CCJSqlParserUtilTest {
         assertEquals("SELECT 'ab'", CCJSqlParserUtil.parse("SELECT 'a'\n'b'",
                 p -> p.withAdjacentStringLiterals()).toString());
     }
+
+    @Test
+    void outOfRangeTypeScalesReportParseErrors() throws JSQLParserException {
+        for (String sqlType : new String[] {"DECIMAL", "custom_type", "myschema.custom_type"}) {
+            for (String overflowingScale : new String[] {"2147483648", "-2147483649"}) {
+                String invalidType = sqlType + "(12," + overflowingScale + ")";
+                JSQLParserException typeError = assertThrows(JSQLParserException.class,
+                        () -> CCJSqlParserUtil.parseColDataType(invalidType));
+                assertInstanceOf(ParseException.class, typeError.getCause());
+                JSQLParserException castError = assertThrows(JSQLParserException.class,
+                        () -> CCJSqlParserUtil.parseExpression("CAST(x AS " + invalidType + ")"));
+                assertInstanceOf(ParseException.class, castError.getCause());
+            }
+        }
+
+        assertEquals(Integer.MAX_VALUE,
+                CCJSqlParserUtil.parseColDataType("DECIMAL(12,2147483647)").getScale());
+        assertEquals(Integer.MIN_VALUE,
+                CCJSqlParserUtil.parseColDataType("custom_type(12,-2147483648)").getScale());
+        assertEquals("myschema.custom_type (12, 7)",
+                CCJSqlParserUtil.parseColDataType("myschema.custom_type(12,7)").toString());
+        assertEquals("2147483648",
+                CCJSqlParserUtil.parseColDataType("DECIMAL(2147483648)").getTypeArguments().get(0));
+    }
+
 }

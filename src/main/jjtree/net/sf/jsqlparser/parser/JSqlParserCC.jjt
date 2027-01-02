@@ -6376,6 +6376,20 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
         return spelling.equals(type.getTypeName()) ? null : spelling;
     }
 
+    private static void setCheckedLegacyDataType(ColDataType type, String spelling,
+            int nameArguments, String fixedLegacy) throws ParseException {
+        try {
+            type.withLegacyDataType(spelling == null ? fixedLegacy
+                    : legacyDataType(type, spelling, nameArguments));
+        } catch (NumberFormatException exception) {
+            ParseException error = new ParseException(
+                    "Invalid data type scale for " + type.getTypeName() + ": "
+                            + exception.getMessage());
+            error.initCause(exception);
+            throw error;
+        }
+    }
+
     /** NATIONAL VARCHAR, NATIONAL CHARACTER VARYING and NVARCHAR vary in length; the others do not. */
     private static ColDataType.NationalCharacterType nationalCharacterType(String name) {
         String upper = name.toUpperCase(Locale.ROOT);
@@ -24633,8 +24647,7 @@ ColDataType DataType():
     )
     [ LOOKAHEAD(2) TypeArguments(colDataType) ]
     {
-        colDataType.withLegacyDataType(
-                type == null ? null : legacyDataType(colDataType, type, nameArguments));
+        setCheckedLegacyDataType(colDataType, type, nameArguments, null);
         return linked(colDataType, first);
     }
 }
@@ -24931,9 +24944,8 @@ ColDataType ColDataType():
                 "Typed XML cannot have additional type arguments");
         // DataType() records the reading of a built-in type itself
         if (!builtIn) {
-            colDataType.withLegacyDataType(nested ? qualifiedLegacyDataType
-                    : zoned ? legacyDataType(colDataType, spelling, nameArguments)
-                    : null);
+            setCheckedLegacyDataType(colDataType, !nested && zoned ? spelling : null,
+                    nameArguments, nested ? qualifiedLegacyDataType : null);
         }
         linkAST(colDataType, first);
         return colDataType;
