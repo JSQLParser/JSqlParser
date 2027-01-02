@@ -32,6 +32,11 @@ public class Multiplication extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_MULTIPLICATIVE;
+    }
+
+    @Override
     public Multiplication withLeftExpression(Expression arg0) {
         return (Multiplication) super.withLeftExpression(arg0);
     }

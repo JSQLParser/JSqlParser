@@ -32,6 +32,11 @@ public class BitwiseAnd extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_BITWISE;
+    }
+
+    @Override
     public BitwiseAnd withLeftExpression(Expression arg0) {
         return (BitwiseAnd) super.withLeftExpression(arg0);
     }

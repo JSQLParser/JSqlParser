@@ -32,6 +32,11 @@ public class Addition extends BinaryExpression {
     }
 
     @Override
+    public int getPrecedence() {
+        return PRECEDENCE_ADDITIVE;
+    }
+
+    @Override
     public Addition withLeftExpression(Expression arg0) {
         return (Addition) super.withLeftExpression(arg0);
     }

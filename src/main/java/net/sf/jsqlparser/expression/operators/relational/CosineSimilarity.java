@@ -25,4 +25,9 @@ public class CosineSimilarity extends ComparisonOperator {
     public <T, S> T accept(ExpressionVisitor<T> expressionVisitor, S context) {
         return expressionVisitor.visit(this, context);
     }
+
+    @Override
+    public int getPrecedence() {
+        return PRECEDENCE_BITWISE;
+    }
 }

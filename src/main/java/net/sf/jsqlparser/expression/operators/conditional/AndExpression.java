@@ -43,6 +43,11 @@ public class AndExpression extends BinaryExpression {
         return useOperator ? "&&" : "AND";
     }
 
+    @Override
+    public int getPrecedence() {
+        return PRECEDENCE_AND;
+    }
+
     public AndExpression withUseOperator(boolean useOperator) {
         this.setUseOperator(useOperator);
         return this;
