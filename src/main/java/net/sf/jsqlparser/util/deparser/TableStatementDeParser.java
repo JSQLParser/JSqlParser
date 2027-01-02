@@ -92,7 +92,7 @@ public class TableStatementDeParser extends AbstractDeParser<TableStatement>
             builder.append("WITH ");
             for (int i = 0; i < withItemsList.size(); i++) {
                 if (i > 0) {
-                    builder.append(", ");
+                    builder.append(withItemsList.get(i).separatorAfter(withItemsList.get(i - 1)));
                 }
                 withItemsList.get(i).accept((SelectVisitor<?>) selectDeParser, context);
             }

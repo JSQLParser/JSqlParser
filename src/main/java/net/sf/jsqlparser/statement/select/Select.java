@@ -12,7 +12,6 @@ package net.sf.jsqlparser.statement.select;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
@@ -550,14 +549,13 @@ public abstract class Select extends ASTNodeAccessImpl implements Statement, Exp
     public StringBuilder appendTo(StringBuilder builder) {
         if (withItemsList != null && !withItemsList.isEmpty()) {
             builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = withItemsList.iterator(); iter.hasNext();) {
-                WithItem withItem = iter.next();
-                builder.append(withItem);
-                if (iter.hasNext()) {
-                    builder.append(",");
+            for (int i = 0; i < withItemsList.size(); i++) {
+                if (i > 0) {
+                    builder.append(withItemsList.get(i).separatorAfter(withItemsList.get(i - 1)));
                 }
-                builder.append(" ");
+                builder.append(withItemsList.get(i));
             }
+            builder.append(" ");
         }
 
         appendSelectBodyTo(builder);

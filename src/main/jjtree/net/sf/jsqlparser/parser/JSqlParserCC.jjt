@@ -13545,9 +13545,15 @@ Select SelectWithWithItems( List<WithItem<?>> withItems):
     Select select;
 }
 {
-    select = Select() { select.setWithItemsList( withItems );
-    return select;
-}
+    select = Select()
+    {
+        // a second WITH clause, which follows the inline functions of the first one
+        if (withItems != null && select.getWithItemsList() != null) {
+            withItems.addAll(select.getWithItemsList());
+        }
+        select.setWithItemsList(withItems);
+        return select;
+    }
 }
 
 Select Select() #Select:

@@ -16,6 +16,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
@@ -28,6 +30,7 @@ import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.parser.ParseException;
 import net.sf.jsqlparser.parser.Token;
 import net.sf.jsqlparser.test.TestUtils;
+import net.sf.jsqlparser.util.TablesNamesFinder;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -161,11 +164,42 @@ class WithItemTest {
                     "  FUNCTION takesArray(x array<double>)\n" +
                     "    RETURNS double\n" +
                     "    RETURN x[1] + x[2] + x[3]\n" +
-                    "SELECT takesArray(ARRAY[1.0, 2.0, 3.0]);"
-
+                    "SELECT takesArray(ARRAY[1.0, 2.0, 3.0]);",
+            "WITH\n" +
+                    "  FUNCTION doubleup(x integer)\n" +
+                    "    RETURNS integer\n" +
+                    "    RETURN x * 2,\n" +
+                    "  FUNCTION addone(x integer)\n" +
+                    "    RETURNS integer\n" +
+                    "    RETURN x + 1\n" +
+                    "WITH a AS (SELECT 3 AS v), b AS (SELECT 4 AS v)\n" +
+                    "SELECT doubleup(a.v), addone(b.v) FROM a, b;",
+            "WITH\n" +
+                    "  FUNCTION doubleup(x integer)\n" +
+                    "    RETURNS integer\n" +
+                    "    RETURN x * 2\n" +
+                    "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 4)\n"
+                    +
+                    "TABLE t;"
     })
     void testWithFunction(String sqlStr) throws JSQLParserException {
         TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+    }
+
+    @Test
+    void testWithClauseAfterWithFunction() throws JSQLParserException {
+        String sqlStr = "WITH FUNCTION doubleup(x integer) RETURNS integer RETURN x * 2 "
+                + "WITH t AS (SELECT v FROM source) SELECT doubleup(v) FROM t";
+
+        Select select = (Select) TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true);
+        List<WithItem<?>> withItems = select.getWithItemsList();
+        assertEquals(2, withItems.size());
+        assertEquals("doubleup",
+                withItems.get(0).getWithFunctionDeclaration().getFunctionName());
+        assertEquals("t", withItems.get(1).getUnquotedAliasName());
+
+        // the CTE is not a table, but the table it reads is
+        assertEquals(Set.of("source"), TablesNamesFinder.findTables(sqlStr));
     }
 
     @Test

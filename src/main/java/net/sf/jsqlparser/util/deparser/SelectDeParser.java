@@ -127,11 +127,11 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
         List<WithItem<?>> items = select.getWithItemsList();
         if (items != null && !items.isEmpty()) {
             builder.append("WITH ");
-            for (Iterator<WithItem<?>> iter = items.iterator(); iter.hasNext();) {
-                iter.next().accept((SelectVisitor<?>) this, context);
-                if (iter.hasNext()) {
-                    builder.append(", ");
+            for (int i = 0; i < items.size(); i++) {
+                if (i > 0) {
+                    builder.append(items.get(i).separatorAfter(items.get(i - 1)));
                 }
+                items.get(i).accept((SelectVisitor<?>) this, context);
             }
             builder.append(' ');
         }
@@ -430,8 +430,7 @@ public class SelectDeParser extends AbstractDeParser<PlainSelect>
 
     @Override
     public <S> StringBuilder visit(UnPivotQuery unPivotQuery, S context) {
-        new DmlDeParserSupport(expressionVisitor, this, builder)
-                .deparseWithItems(unPivotQuery.getWithItemsList(), context);
+        deparseWithItems(unPivotQuery, context);
         unPivotQuery.appendSelectBodyTo(builder);
         return builder;
     }

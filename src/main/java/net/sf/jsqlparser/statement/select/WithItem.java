@@ -218,6 +218,19 @@ public class WithItem<K extends ParenthesedStatement> implements Serializable {
         return builder;
     }
 
+    /**
+     * Trino puts the WITH clause of the query after the one with the inline functions, like
+     * {@code WITH FUNCTION f(x int) RETURNS int RETURN x WITH t AS (SELECT 1) SELECT f(1) FROM t}.
+     *
+     * @param previous the item before this one in the list of WITH items
+     * @return the text between the two items
+     */
+    public String separatorAfter(WithItem<?> previous) {
+        return previous.withFunctionDeclaration != null && withFunctionDeclaration == null
+                ? " WITH "
+                : ", ";
+    }
+
     @Override
     public String toString() {
         StringBuilder builder = new StringBuilder();
