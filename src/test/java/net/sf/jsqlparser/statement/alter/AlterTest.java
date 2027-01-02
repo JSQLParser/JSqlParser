@@ -50,6 +50,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class AlterTest {
 
@@ -1237,6 +1238,45 @@ public class AlterTest {
                 Arguments.of("ALTER TABLE t MODIFY IF EXISTS c INT", true, false),
                 Arguments.of("ALTER TABLE t MODIFY COLUMN IF NOT EXISTS c INT", false, true),
                 Arguments.of("ALTER TABLE t MODIFY IF NOT EXISTS c INT", false, true));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ALTER TABLE t ALTER COLUMN IF EXISTS c SET DEFAULT 0",
+            "ALTER TABLE t ALTER COLUMN IF EXISTS c DROP DEFAULT",
+            "ALTER TABLE t ALTER COLUMN IF EXISTS c SET NOT NULL",
+            "ALTER TABLE t ALTER COLUMN IF EXISTS c DROP NOT NULL",
+            "ALTER TABLE t ALTER COLUMN IF EXISTS c SET INVISIBLE",
+            "ALTER TABLE t ALTER COLUMN IF EXISTS c SET DATA TYPE INT64",
+            "ALTER TABLE t ALTER IF EXISTS c SET DEFAULT 0",
+            "ALTER TABLE t MODIFY COLUMN IF EXISTS c DROP DEFAULT",
+            "ALTER TABLE t ALTER COLUMN IF EXISTS a DROP NOT NULL, ALTER COLUMN IF EXISTS b DROP DEFAULT"})
+    public void testAlterColumnIfExists(String sql) throws JSQLParserException {
+        Alter alter = (Alter) assertSqlCanBeParsedAndDeparsed(sql);
+        for (AlterExpression expression : alter.getAlterExpressions()) {
+            assertTrue(expression.isUsingIfExists());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ALTER TABLE t ALTER COLUMN IF EXISTS a DROP DEFAULT, ALTER COLUMN b DROP DEFAULT",
+            "ALTER TABLE t ALTER COLUMN IF EXISTS a DROP NOT NULL, ALTER COLUMN b DROP NOT NULL"})
+    public void testAlterColumnIfExistsAppliesToOneAction(String sql) throws JSQLParserException {
+        Alter alter = (Alter) assertSqlCanBeParsedAndDeparsed(sql);
+        assertTrue(alter.getAlterExpressions().get(0).isUsingIfExists());
+        assertFalse(alter.getAlterExpressions().get(1).isUsingIfExists());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "ALTER TABLE t ADD COLUMN IF NOT EXISTS (c INT, d INT)",
+            "ALTER TABLE t ADD COLUMN IF NOT EXISTS (c INT)",
+            "ALTER TABLE t ADD IF NOT EXISTS (c INT, d INT)",
+            "ALTER TABLE t ADD COLUMNS IF NOT EXISTS (c INT, d INT)"})
+    public void testAddColumnListIfNotExists(String sql) throws JSQLParserException {
+        Alter alter = (Alter) assertSqlCanBeParsedAndDeparsed(sql);
+        assertTrue(alter.getAlterExpressions().get(0).isUseIfNotExists());
     }
 
     @Test

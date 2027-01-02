@@ -1689,6 +1689,9 @@ public class AlterExpression implements Serializable {
         if (hasColumn) {
             b.append("COLUMN ");
         }
+        if (usingIfExists) {
+            b.append("IF EXISTS ");
+        }
         if (columnDropDefaultList != null && !columnDropDefaultList.isEmpty()) {
             b.append(PlainSelect.getStringList(columnDropDefaultList));
         } else if (columnSetDefaultList != null && !columnSetDefaultList.isEmpty()) {
@@ -1972,18 +1975,23 @@ public class AlterExpression implements Serializable {
                     b.append(optionalSpecifier).append(" ");
                 }
                 b.append(columnOldName).append(" ");
-            } else if (colDataTypeList.size() > 1 && !bareAddList) {
-                b.append("(");
             } else {
-                if (hasColumn) {
-                    b.append("COLUMN ");
-                } else if (hasColumns) {
-                    b.append("COLUMNS ");
+                boolean columnList = colDataTypeList.size() > 1 && !bareAddList;
+                // a list without IF [NOT] EXISTS is written without the optional COLUMN
+                if (!columnList || usingIfExists || useIfNotExists) {
+                    if (hasColumn) {
+                        b.append("COLUMN ");
+                    } else if (hasColumns) {
+                        b.append("COLUMNS ");
+                    }
+                    if (usingIfExists) {
+                        b.append("IF EXISTS ");
+                    } else if (useIfNotExists) {
+                        b.append("IF NOT EXISTS ");
+                    }
                 }
-                if (usingIfExists) {
-                    b.append("IF EXISTS ");
-                } else if (useIfNotExists) {
-                    b.append("IF NOT EXISTS ");
+                if (columnList) {
+                    b.append("(");
                 }
             }
             if (useBrackets && colDataTypeList.size() == 1) {
@@ -2007,13 +2015,13 @@ public class AlterExpression implements Serializable {
                 b.append(", ").append(constraint);
             }
         } else if (getColumnSetNotNullList() != null) {
-            b.append("COLUMN ");
+            appendColumnKeyword(b);
             b.append(PlainSelect.getStringList(columnSetNotNullList));
         } else if (getColumnDropNotNullList() != null) {
-            b.append("COLUMN ");
+            appendColumnKeyword(b);
             b.append(PlainSelect.getStringList(columnDropNotNullList));
         } else if (columnDropDefaultList != null && !columnDropDefaultList.isEmpty()) {
-            b.append("COLUMN ");
+            appendColumnKeyword(b);
             b.append(PlainSelect.getStringList(columnDropDefaultList));
         } else if (constraintName != null) {
             b.append("CONSTRAINT ");
@@ -2036,6 +2044,13 @@ public class AlterExpression implements Serializable {
         }
         if (getUseEqual()) {
             b.append('=');
+        }
+    }
+
+    private void appendColumnKeyword(StringBuilder b) {
+        b.append("COLUMN ");
+        if (usingIfExists) {
+            b.append("IF EXISTS ");
         }
     }
 
