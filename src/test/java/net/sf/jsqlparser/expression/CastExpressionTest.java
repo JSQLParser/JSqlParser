@@ -98,7 +98,7 @@ public class CastExpressionTest {
     void testImplicitCastPostgreSqlTypeName(String type) throws JSQLParserException {
         String sqlStr = "SELECT f(" + type + " '1', 2), " + type + " '1' AS a FROM t WHERE b = "
                 + type + " '1' AND c = 2";
-        PlainSelect select = (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed(sqlStr, true,
+        PlainSelect select = (PlainSelect) assertSqlCanBeParsedAndDeparsed(sqlStr, true,
                 parser -> parser.withDialect(Dialect.POSTGRESQL));
 
         CastExpression cast =
@@ -121,7 +121,7 @@ public class CastExpressionTest {
     @Test
     void testStringAliasWithoutPostgreSqlDialect() throws JSQLParserException {
         PlainSelect select =
-                (PlainSelect) TestUtils.assertSqlCanBeParsedAndDeparsed("SELECT a 'x' FROM t",
+                (PlainSelect) assertSqlCanBeParsedAndDeparsed("SELECT a 'x' FROM t",
                         true);
 
         Assertions.assertInstanceOf(Column.class, select.getSelectItem(0).getExpression());
