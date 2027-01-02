@@ -18,6 +18,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 import net.sf.jsqlparser.JSQLParserException;
 import net.sf.jsqlparser.expression.*;
 import net.sf.jsqlparser.expression.AliasedExpression;
@@ -344,6 +345,8 @@ public class TablesNamesFinder<Void>
         SelectItemVisitor<Void>, StatementVisitor<Void>, MergeOperationVisitor<Void>,
         PipeOperatorVisitor<Void, Void>, PivotVisitor<Void> {
 
+    private static final Pattern QUOTED_PLAIN_NAME = Pattern.compile("`\\w+`|\\[\\w+]");
+
     private final ExpressionChildVisitor<Void> children = new ExpressionChildVisitor<>(this);
     private Set<String> tables;
     private boolean allowColumnProcessing = false;
@@ -468,7 +471,7 @@ public class TablesNamesFinder<Void>
 
     private void enterWithItem(WithItem<?> withItem) {
         if (withItem.getAlias() != null) {
-            withItemsInScope.merge(withItem.getAlias().getName(), 1, Integer::sum);
+            withItemsInScope.merge(withItemKey(withItem.getAlias().getName()), 1, Integer::sum);
         }
     }
 
@@ -476,11 +479,23 @@ public class TablesNamesFinder<Void>
         if (withItemsList != null) {
             for (WithItem<?> withItem : withItemsList) {
                 if (withItem.getAlias() != null) {
-                    withItemsInScope.computeIfPresent(withItem.getAlias().getName(),
+                    withItemsInScope.computeIfPresent(withItemKey(withItem.getAlias().getName()),
                             (name, count) -> count > 1 ? count - 1 : null);
                 }
             }
         }
+    }
+
+    /**
+     * A plain name means the same with and without backticks or brackets, so {@code `a`} and
+     * {@code a} are the same WITH item. Any other spelling only matches itself: whether
+     * {@code "a"}, {@code a} and {@code A} are the same depends on the database, and a table must
+     * not be missed.
+     */
+    private static String withItemKey(String name) {
+        return name != null && QUOTED_PLAIN_NAME.matcher(name).matches()
+                ? name.substring(1, name.length() - 1)
+                : name;
     }
 
     /**
@@ -781,7 +796,7 @@ public class TablesNamesFinder<Void>
         String tableWholeName = extractTableName(table);
         if (table.isTableVariable()) {
             otherItemNames.add(tableWholeName);
-        } else if (!withItemsInScope.containsKey(table.getFullyQualifiedName())) {
+        } else if (!withItemsInScope.containsKey(withItemKey(table.getFullyQualifiedName()))) {
             tables.add(tableWholeName);
         }
         if (table.getPivot() != null) {

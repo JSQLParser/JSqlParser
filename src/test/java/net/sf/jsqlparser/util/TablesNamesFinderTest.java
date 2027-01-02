@@ -807,6 +807,44 @@ public class TablesNamesFinderTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
+            "WITH `a` AS (SELECT * FROM t) SELECT * FROM a",
+            "WITH a AS (SELECT * FROM t) SELECT * FROM `a`",
+            "WITH [a] AS (SELECT * FROM t) SELECT * FROM a",
+            "WITH a AS (SELECT * FROM t) SELECT * FROM [a]",
+            "WITH RECURSIVE `a` AS (SELECT id FROM t UNION ALL SELECT id FROM a) SELECT * FROM a",
+            // leaving the nested WITH does not end the enclosing one
+            "WITH `a` AS (SELECT * FROM t)"
+                    + " SELECT * FROM (WITH a AS (SELECT 1) SELECT * FROM a) AS s, a"})
+    void testQuotedWithItemInScopeIsNoTable(String sqlStr) throws JSQLParserException {
+        Statement statement =
+                CCJSqlParserUtil.parse(sqlStr, parser -> parser.withSquareBracketQuotation(true));
+        assertThat(new TablesNamesFinder<>().getTables(statement)).containsExactly("t");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            // the same name or another one, depending on the database
+            "WITH a AS (SELECT 1 AS id) SELECT * FROM \"a\"",
+            "WITH A AS (SELECT 1 AS id) SELECT * FROM a",
+            // quotes inside the quotes belong to the name
+            "WITH [\"a\"] AS (SELECT 1 AS id) SELECT * FROM \"a\"",
+            "WITH \"a\" AS (SELECT 1 AS id) SELECT * FROM [\"a\"]",
+            "WITH `\"a\"` AS (SELECT 1 AS id) SELECT * FROM \"a\"",
+            "WITH [`a`] AS (SELECT 1 AS id) SELECT * FROM `a`",
+            // a dot inside the quotes does not qualify the name
+            "WITH `s.a` AS (SELECT 1 AS id) SELECT * FROM s.a",
+            "WITH a AS (SELECT 1 AS id) SELECT * FROM [s].[a]",
+            // the scope of a quoted WITH item ends with its query
+            "SELECT * FROM (WITH `a` AS (SELECT 1 AS id) SELECT * FROM a) AS s, a"})
+    void testQuotedWithItemDoesNotHideOtherName(String sqlStr) throws JSQLParserException {
+        Statement statement =
+                CCJSqlParserUtil.parse(sqlStr, parser -> parser.withSquareBracketQuotation(true));
+        String table = sqlStr.substring(sqlStr.lastIndexOf(' ') + 1);
+        assertThat(new TablesNamesFinder<>().getTables(statement)).containsExactly(table);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
             "WITH dst AS (SELECT id FROM src), c AS (SELECT id FROM dst) SELECT id INTO dst FROM c",
             "WITH dst AS (SELECT id FROM src) SELECT id FROM dst INTO TEMP dst",
             "WITH dst AS (SELECT 1 AS id) INSERT INTO src (id) OUTPUT inserted.id INTO dst SELECT id FROM dst",
