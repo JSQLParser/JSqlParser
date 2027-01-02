@@ -1694,6 +1694,26 @@ public class CCJSqlParser extends AbstractJSqlParser<CCJSqlParser> {
                 && kind != K_OVERRIDING && kind != K_BY && kind != K_TABLE;
     }
 
+    /**
+     * Whether OVERWRITE is the keyword of {@code INSERT OVERWRITE [TABLE] t}. It is not reserved,
+     * so it can also be the target of an INSERT without INTO, as in
+     * {@code INSERT overwrite VALUES (1)}. TABLE is optional in the DATABRICKS dialect and without
+     * a dialect.
+     */
+    private boolean isInsertOverwriteAhead() {
+        if (getToken(1).kind != K_OVERWRITE) {
+            return false;
+        }
+        int kind = getToken(2).kind;
+        if (kind == K_TABLE) {
+            return true;
+        }
+        String dialect = getAsString(Feature.dialect);
+        return (dialect == null || Dialect.DATABRICKS.name().equals(dialect))
+                && (NameKeywords.isBaseName(kind) || NameKeywords.isNonReserved(kind))
+                && kind != K_OVERRIDING && kind != K_BY && kind != K_PARTITION;
+    }
+
     /** Whether {@code AS CHAR(} or {@code AS BINARY(} follows a function argument. */
     private boolean isFunctionCastTypeAhead() {
         int type = getToken(2).kind;
@@ -12484,10 +12504,12 @@ Insert Insert():
         )
         |
         (
-            [ LOOKAHEAD(2) (
-                <K_OVERWRITE> <K_TABLE> { insert.setOverwrite(true); insert.setTableKeyword(true); }
-                | <K_INTO> [ LOOKAHEAD(2) <K_TABLE> { insert.setTableKeyword(true); }]
-                )
+            [
+                LOOKAHEAD({ isInsertOverwriteAhead() })
+                <K_OVERWRITE> { insert.setOverwrite(true); }
+                [ LOOKAHEAD(2) <K_TABLE> { insert.setTableKeyword(true); } ]
+                |
+                <K_INTO> [ LOOKAHEAD(2) <K_TABLE> { insert.setTableKeyword(true); }]
             ]   table=TableReference()
             [ LOOKAHEAD(2) <K_PARTITION> "(" partitions=Partitions() ")" ]
 

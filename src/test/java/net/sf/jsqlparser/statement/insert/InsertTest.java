@@ -34,6 +34,8 @@ import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.operators.relational.ExistsExpression;
 import net.sf.jsqlparser.expression.operators.relational.ExpressionList;
 import net.sf.jsqlparser.expression.operators.relational.ParenthesedExpressionList;
+import net.sf.jsqlparser.parser.AbstractJSqlParser.Dialect;
+import net.sf.jsqlparser.parser.CCJSqlParser;
 import net.sf.jsqlparser.parser.CCJSqlParserManager;
 import net.sf.jsqlparser.parser.CCJSqlParserUtil;
 import net.sf.jsqlparser.schema.Column;
@@ -47,6 +49,8 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 public class InsertTest {
@@ -1140,6 +1144,81 @@ public class InsertTest {
         assertEquals("pt1", insert.getPartitions().get(0).getColumn().getColumnName());
         assertEquals("'pt1'", insert.getPartitions().get(0).getValue().toString());
         assertFalse(insert.isOverwrite());
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', quoteCharacter = '#', value = {
+            "INSERT OVERWRITE t SELECT * FROM a | t",
+            "INSERT OVERWRITE db.t SELECT * FROM a | db.t",
+            "INSERT OVERWRITE `t` SELECT * FROM a | `t`",
+            "INSERT OVERWRITE date SELECT * FROM a | date",
+            "INSERT OVERWRITE t (c1, c2) VALUES (1, 2) | t",
+            "INSERT OVERWRITE t PARTITION (pt1 = 'pt1', pt2) SELECT * FROM a | t",
+            "INSERT OVERWRITE t BY NAME SELECT * FROM a | t",
+            "INSERT OVERWRITE t WITH w AS (SELECT * FROM a) SELECT * FROM w | t"
+    })
+    void testInsertOverwriteWithoutTableKeyword(String sqlStr, String table)
+            throws JSQLParserException {
+        for (Dialect dialect : new Dialect[] {null, Dialect.DATABRICKS}) {
+            Insert insert = (Insert) assertSqlCanBeParsedAndDeparsed(sqlStr, true,
+                    parser -> withDialect(parser, dialect));
+            assertEquals(table, insert.getTable().getFullyQualifiedName());
+            assertNull(insert.getTable().getAlias());
+            assertTrue(insert.isOverwrite());
+            assertFalse(insert.isTableKeyword());
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = Dialect.class, mode = EnumSource.Mode.EXCLUDE, names = "DATABRICKS")
+    void testInsertOverwriteNeedsTableKeywordInOtherDialects(Dialect dialect)
+            throws JSQLParserException {
+        for (String sqlStr : new String[] {
+                "INSERT OVERWRITE db.t SELECT * FROM a",
+                "INSERT OVERWRITE t PARTITION (pt1 = 'pt1', pt2) SELECT * FROM a"}) {
+            assertThrows(JSQLParserException.class,
+                    () -> CCJSqlParserUtil.parse(sqlStr, parser -> withDialect(parser, dialect)),
+                    sqlStr);
+        }
+
+        Insert insert = (Insert) CCJSqlParserUtil.parse("INSERT OVERWRITE t SELECT * FROM a",
+                parser -> withDialect(parser, dialect));
+        assertEquals("OVERWRITE", insert.getTable().getName());
+        assertFalse(insert.isOverwrite());
+    }
+
+    @ParameterizedTest
+    @EnumSource(Dialect.class)
+    void testInsertOverwriteTableInEveryDialect(Dialect dialect) throws JSQLParserException {
+        Insert insert = (Insert) assertSqlCanBeParsedAndDeparsed(
+                "INSERT OVERWRITE TABLE t SELECT * FROM a", true,
+                parser -> withDialect(parser, dialect));
+        assertEquals("t", insert.getTable().getName());
+        assertTrue(insert.isOverwrite());
+        assertTrue(insert.isTableKeyword());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "INSERT INTO overwrite SELECT * FROM a",
+            "INSERT INTO overwrite o VALUES (1)",
+            "INSERT overwrite VALUES (1)",
+            "INSERT overwrite (c1) VALUES (1)",
+            "INSERT overwrite PARTITION (p0) VALUES (1)",
+            "INSERT overwrite SET c1 = 1",
+            "INSERT overwrite SELECT * FROM a"
+    })
+    void testInsertIntoTableNamedOverwrite(String sqlStr) throws JSQLParserException {
+        for (Dialect dialect : new Dialect[] {null, Dialect.DATABRICKS}) {
+            Insert insert = (Insert) CCJSqlParserUtil.parse(sqlStr,
+                    parser -> withDialect(parser, dialect));
+            assertEquals("overwrite", insert.getTable().getName());
+            assertFalse(insert.isOverwrite());
+        }
+    }
+
+    private static CCJSqlParser withDialect(CCJSqlParser parser, Dialect dialect) {
+        return dialect == null ? parser : parser.withDialect(dialect);
     }
 
     @Test
