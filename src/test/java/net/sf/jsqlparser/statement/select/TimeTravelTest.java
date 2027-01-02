@@ -67,6 +67,7 @@ public class TimeTravelTest {
     @ValueSource(strings = {
             "SELECT * FROM delta.`/delta/events` @ 20240618093000000;\n",
             "SELECT * FROM delta.`/delta/events` @V 5;\n",
+            "SELECT * FROM events @v 5 AS e WHERE e.id = @v;\n",
             "SELECT * FROM delta.`/delta/events` TIMESTAMP AS OF '2024-06-01T00:00:00';\n",
             "SELECT * FROM delta.`/delta/events` VERSION AS OF 3;\n",
             "MERGE INTO target_table AS t\n"

@@ -53,6 +53,7 @@ import net.sf.jsqlparser.expression.SignedExpression;
 import net.sf.jsqlparser.expression.StringValue;
 import net.sf.jsqlparser.expression.TimeValue;
 import net.sf.jsqlparser.expression.TimestampValue;
+import net.sf.jsqlparser.expression.UserVariable;
 import net.sf.jsqlparser.expression.operators.arithmetic.Addition;
 import net.sf.jsqlparser.expression.operators.arithmetic.Multiplication;
 import net.sf.jsqlparser.expression.operators.arithmetic.Subtraction;
@@ -3572,6 +3573,22 @@ public class SelectTest {
     @Test
     public void testSelectUserVariable() throws JSQLParserException {
         assertSqlCanBeParsedAndDeparsed("SELECT @col FROM t1");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"SELECT @v", "SELECT @V FROM t1", "SELECT a FROM t1 WHERE b = @v",
+            "SELECT @v := @v + 1 FROM t1", "SELECT * FROM @v", "SET @v = 1",
+            "INSERT INTO t1 (a) VALUES (@v)", "DECLARE @v INT = 1", "EXEC p1 @v",
+            "UPDATE t1 SET a = @v WHERE b = @v"})
+    void testUserVariableNamedV(String sql) throws JSQLParserException {
+        assertSqlCanBeParsedAndDeparsed(sql);
+    }
+
+    @Test
+    void testUserVariableNamedVIsUserVariable() throws JSQLParserException {
+        PlainSelect select = (PlainSelect) CCJSqlParserUtil.parse("SELECT @v");
+        UserVariable variable = select.getSelectItem(0).getExpression(UserVariable.class);
+        assertEquals("v", variable.getName());
     }
 
     @Test

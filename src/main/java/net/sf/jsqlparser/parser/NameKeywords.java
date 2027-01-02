@@ -210,7 +210,7 @@ final class NameKeywords implements CCJSqlParserConstants {
 
     /**
      * Whether the token is a reserved keyword of one word, a token of {@code ReservedKeyword()}:
-     * the reserved keywords other than the symbols ",", "@", "@V", "=>" and ":=" and SIMILAR TO.
+     * the reserved keywords other than the symbols ",", "@", "=>" and ":=" and SIMILAR TO.
      * {@code NameKeywordsTest} checks that {@code ReservedKeyword()} lists every reserved keyword.
      */
     static boolean isReservedWord(Token token) {
